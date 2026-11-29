@@ -59,7 +59,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen>
     final user = ref.watch(currentUserProvider);
     final config = ref.watch(appConfigProvider);
     final giver = config.referralGiverAmount;
-    // Friend's benefit = standard new-user welcome bonus (instant on signup),
+    // Friend's benefit = standard new-user welcome bonus (after their first order is delivered),
     // not a stacked referral reward (referral_receiver_amount is 0).
     final friendBonus = config.welcomeBonusAmount.round();
     final minOrder = config.referralMinOrder.round();
@@ -272,7 +272,7 @@ class _InviteCardState extends ConsumerState<_InviteCard> {
         : context.tr('${rlm}دعوة للانضمام لباهي!', "You're invited to join Baahy!");
     final text =
         '$greeting\n'
-        '${context.tr('${rlm}احصل على ${widget.receiver} د.ل هدية ترحيبية فور انضمامك 🎁', 'Get ${widget.receiver} ${context.s.lydUnit} as a welcome gift as soon as you join 🎁')}\n'
+        '${context.tr('${rlm}احصل على ${widget.receiver} د.ل في محفظتك بعد توصيل طلبك الأول 🎁', 'Get ${widget.receiver} ${context.s.lydUnit} in your wallet after your first order is delivered 🎁')}\n'
         '$inviteLink';
     try {
       await SharePlus.instance.share(ShareParams(text: text));
@@ -312,8 +312,8 @@ class _InviteCardState extends ConsumerState<_InviteCard> {
               const SizedBox(height: 5),
               Text(
                 context.isAr
-                  ? 'صديقك يحصل على ${widget.receiver} د.ل عند انضمامه،\nوتحصل أنت على ${widget.giver} د.ل بعد أول طلب له'
-                  : 'Your friend gets ${widget.receiver} LD when they join,\nand you get ${widget.giver} LD after their first order',
+                  ? 'صديقك يحصل على ${widget.receiver} د.ل بعد توصيل طلبه الأول،\nوتحصل أنت على ${widget.giver} د.ل بعد أول طلب له'
+                  : 'Your friend gets ${widget.receiver} LD after their first order is delivered,\nand you get ${widget.giver} LD after their first order',
                 style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 12,
                   color: context.col.ink2, height: 1.45)),
               const SizedBox(height: 10),
@@ -688,8 +688,8 @@ class _FaqCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           context.isAr
-            ? 'يحصل صديقك على $friendBonus د.ل رصيد ترحيبي فور انضمامه للتطبيق. أمّا مكافأتك أنت ($giver د.ل) فتُضاف إلى رصيدك بعد أن يُكمل صديقك أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه بنجاح.'
-            : 'Your friend gets a $friendBonus LD welcome credit the moment they join. Your own $giver LD reward is added to your wallet after your friend completes and receives their first order of $minOrder LD or more.',
+            ? 'يحصل صديقك على $friendBonus د.ل في محفظته بعد توصيل طلبه الأول. أمّا مكافأتك أنت ($giver د.ل) فتُضاف إلى رصيدك بعد أن يُكمل صديقك أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه بنجاح.'
+            : 'Your friend gets $friendBonus LD in their wallet after their first order is delivered. Your own $giver LD reward is added to your wallet after your friend completes and receives their first order of $minOrder LD or more.',
           style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 13,
             color: context.col.ink2, height: 1.55)),
       ]),

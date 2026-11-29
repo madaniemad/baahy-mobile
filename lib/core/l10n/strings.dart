@@ -30,7 +30,8 @@ class AppStrings {
   // Account perks on the phone sign-in page — short, and true for new AND returning customers
   // (Emad, 2026-10-23: the long "once you sign in" list was messy). Amounts from /app-config.
   String get accountPerks   => isAr ? 'مزايا حسابك'                : 'Your account perks';
-  String perkWelcome(String a)   => isAr ? '$a د.ل رصيد ترحيبي'     : '$a LYD welcome credit';
+  // Since 2026-11-30 the welcome gift lands when the first order is delivered, not at sign-up (Emad).
+  String perkWelcome(String a)   => isAr ? '$a د.ل في محفظتك بعد توصيل طلبك الأول' : '$a LYD in your wallet after your first order is delivered';
   String perkFirstOrder(String p) => isAr ? 'خصم $p لأول طلب'        : '$p off your first order';
   String perkCashback(String p)  => isAr ? 'كاش باك حتى $p%'         : 'Up to $p% cashback';
   String perkInvite(String a)    => isAr ? '$a د.ل لكل صديق تدعوه'  : '$a LYD per friend you invite';
@@ -396,12 +397,12 @@ class AppStrings {
   String get viaSMS            => isAr ? 'رسالة'                   : 'Message';
   String get moreOptions       => isAr ? 'المزيد'                  : 'More';
   String referralSubtitle(int friendGets, int youGet, int minOrder) => isAr
-      ? 'شارك رمزك — يحصل صديقك على $friendGets د.ل فور انضمامه، وتحصل أنت على $youGet د.ل بعد أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه.'
-      : 'Share your code — your friend gets $friendGets LD when they join, and you get $youGet LD after their first order of $minOrder LD or more is delivered.';
+      ? 'شارك رمزك — يحصل صديقك على $friendGets د.ل في محفظته بعد توصيل طلبه الأول، وتحصل أنت على $youGet د.ل بعد أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه.'
+      : 'Share your code — your friend gets $friendGets LD in their wallet after their first order is delivered, and you get $youGet LD after their first order of $minOrder LD or more is delivered.';
   String get referralStep1     => isAr ? 'شارك رمزك مع صديق'      : 'Share your code with a friend';
   String referralStep2(int friendGets) => isAr
-      ? 'ينضم صديقك ويحصل على $friendGets د.ل رصيد ترحيبي'
-      : 'Your friend joins and gets $friendGets LD welcome credit';
+      ? 'ينضم صديقك ويحصل على $friendGets د.ل في محفظته بعد توصيل طلبه الأول'
+      : 'Your friend joins and gets $friendGets LD in their wallet after their first order is delivered';
   String referralStep3(int youGet, int minOrder) => isAr
       ? 'بعد أول طلب له بقيمة $minOrder د.ل أو أكثر واستلامه، تحصل أنت على $youGet د.ل'
       : 'After their first order of $minOrder LD or more is delivered, you get $youGet LD';
@@ -410,14 +411,14 @@ class AppStrings {
   String get statEarned        => isAr ? 'ربحت'                    : 'Earned';
   String get lydUnit           => isAr ? 'د.ل'                     : 'LD';
   String referralShareWhatsApp(String code, int amount) => isAr
-      ? 'جرّب تطبيق باهي للتسوق! سجّل برمزي $code واحصل على $amount د.ل هدية ترحيبية فور انضمامك 🛍️'
-      : 'Try the Baahy shopping app! Sign up with my code $code and get a $amount LD welcome gift 🛍️';
+      ? 'جرّب تطبيق باهي للتسوق! سجّل برمزي $code: خصم على طلبك الأول، و$amount د.ل في محفظتك بعد توصيله 🛍️'
+      : 'Try the Baahy shopping app! Sign up with my code $code: a discount on your first order, and $amount LD in your wallet once it is delivered 🛍️';
   String referralShareSMS(String code, int amount) => isAr
-      ? 'رمز باهي: $code · $amount د.ل هدية ترحيبية'
-      : 'Baahy code: $code · $amount LD welcome gift';
+      ? 'رمز باهي: $code · $amount د.ل في محفظتك بعد توصيل طلبك الأول'
+      : 'Baahy code: $code · $amount LD in your wallet after your first order is delivered';
   String referralShareGeneral(String code, int amount) => isAr
-      ? 'جرّب تطبيق باهي للتسوق! سجّل برمزي $code واحصل على $amount د.ل هدية ترحيبية فور انضمامك'
-      : 'Try the Baahy shopping app! Sign up with my code $code and get a $amount LD welcome gift';
+      ? 'جرّب تطبيق باهي للتسوق! سجّل برمزي $code: خصم على طلبك الأول، و$amount د.ل في محفظتك بعد توصيله'
+      : 'Try the Baahy shopping app! Sign up with my code $code: a discount on your first order, and $amount LD in your wallet once it is delivered';
 
   // ── Onboarding extras ────────────────────────────────────────────────────────
   String get startShopping     => isAr ? 'ابدأ التسوق'            : 'Start Shopping';

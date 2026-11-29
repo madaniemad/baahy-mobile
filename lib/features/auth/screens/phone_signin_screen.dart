@@ -118,8 +118,8 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
 
     // Redesigned 2026-10-23 (Emad): one phone box (+218 inside), WhatsApp named, the button right
     // under the field, plain benefit rows instead of tinted tiles, tappable terms, and the invite
-    // code says what it actually does. The 20 LYD welcome credit is for EVERY new account — it is
-    // not presented as the invite code's reward (see the referral rules).
+    // code says what it actually does. The 20 LYD welcome credit is for EVERY new account (paid when the
+    // first order is delivered, since 2026-11-30) — it is not presented as the invite code's reward.
     return Scaffold(
       backgroundColor: context.col.surface,
       appBar: AppBar(

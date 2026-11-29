@@ -180,7 +180,7 @@ class RewardsHubScreen extends ConsumerWidget {
                 refAsync: refAsync,
                 user: user,
                 giverAmount: config.referralGiverAmount,
-                // What the friend gets is the welcome credit on signup — there is no referral
+                // What the friend gets is the welcome gift (after their first order is delivered) — there is no referral
                 // reward for the friend (it was 0, so invites said «ستُضاف 0 د.ل»).
                 receiverAmount: config.welcomeBonusAmount.round(),
               ),
@@ -728,10 +728,10 @@ class _ReferralCardState extends ConsumerState<_ReferralCard> {
         '?from=$firstName&reward=${widget.receiverAmount}';
     final text = context.isAr
         ? '$firstName دعاك للانضمام لباهي!\n'
-          'ستُضاف ${widget.receiverAmount} د.ل لمحفظتك فور التسجيل 🎁\n'
+          'ستُضاف ${widget.receiverAmount} د.ل إلى محفظتك بعد توصيل طلبك الأول 🎁\n'
           '$inviteLink'
         : 'Join Baahy with my invite!\n'
-          'Get ${widget.receiverAmount} ${context.s.lydUnit} added to your wallet on signup 🎁\n'
+          'Get ${widget.receiverAmount} ${context.s.lydUnit} added to your wallet after your first order is delivered 🎁\n'
           '$inviteLink';
     try {
       await SharePlus.instance.share(ShareParams(text: text));

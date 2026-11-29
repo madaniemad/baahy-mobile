@@ -42,8 +42,8 @@ class ReferralScreen extends ConsumerWidget {
     final referralAsync = ref.watch(_referralProvider);
     final config = ref.watch(appConfigProvider);
     final giver = config.referralGiverAmount;
-    // The friend's benefit is the standard new-user welcome bonus (instant on
-    // signup), not a separate referral reward — referral_receiver_amount is 0.
+    // The friend's benefit is the standard new-user welcome bonus (paid when
+    // their first order is delivered, since 2026-11-30), not a separate referral reward.
     final friendBonus = config.welcomeBonusAmount.round();
     final minOrder = config.referralMinOrder.round();
 
