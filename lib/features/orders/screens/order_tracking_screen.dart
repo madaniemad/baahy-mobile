@@ -18,6 +18,7 @@ import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../widgets/bank_transfer_card.dart';
 import '../widgets/change_payment_method.dart';
+import '../widgets/use_wallet_card.dart';
 import '../../notifications/widgets/notifications_reminder.dart';
 import '../widgets/order_help.dart';
 import '../widgets/order_driver_live.dart';
@@ -568,6 +569,14 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
 
         // Notifications off while the order is on its way: the updates promised above reach nobody.
         if (isActive && order.status != 'pending_payment') const NotificationsReminder.order(),
+
+        // «استخدم رصيد محفظتك» (Emad 2026-11-30): the wallet pays first, the rest by transfer. Hidden when nothing to take.
+        if (order.status == 'pending_payment' && order.paymentStatus != 'paid')
+          UseWalletCard(
+            key: ValueKey('wallet-${order.id}-${order.walletAmount}'),
+            orderId: order.id,
+            onChanged: () => ref.invalidate(_orderDetailProvider(order.id)),
+          ),
 
         // Bank transfer instructions — while the order awaits a manual transfer.
         if (order.paymentMethod == 'lypay' && order.status == 'pending_payment') ...[
