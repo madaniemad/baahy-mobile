@@ -52,6 +52,9 @@ class AppConfig {
   final double shippingFee;
   final double collectionFee;
   final double freeShippingThreshold;
+  /// Most an order may be worth and still be paid in cash (server setting cod_max_order_total; 0 = no cap).
+  /// 2,000 LYD since 2026-12-01 (was a hard-coded 5,000).
+  final double codMaxTotal;
   final int returnDays;
   final int deliveryCitiesCount;
   final List<PaymentMethod> paymentMethods;
@@ -95,6 +98,7 @@ class AppConfig {
     required this.shippingFee,
     this.collectionFee = 0,
     required this.freeShippingThreshold,
+    this.codMaxTotal = 2000,
     this.returnDays = 7,
     this.deliveryCitiesCount = 12,
     required this.paymentMethods,
@@ -236,6 +240,7 @@ class AppConfig {
       shippingFee: _d(j['shipping_fee'] ?? defaults.shippingFee),
       collectionFee: _d(j['collection_fee'] ?? defaults.collectionFee),
       freeShippingThreshold: bronzeSh,
+      codMaxTotal: _d(j['cod_max_total'] ?? defaults.codMaxTotal),
       returnDays: bronzeRd, // the DEFAULT window; tiers extend it via tierReturnDays
       deliveryCitiesCount: (j['delivery_cities_count'] as num?)?.toInt() ?? defaults.deliveryCitiesCount,
       paymentMethods: (methods?.isNotEmpty == true) ? methods! : defaults.paymentMethods,

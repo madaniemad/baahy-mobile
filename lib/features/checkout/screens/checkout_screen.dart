@@ -1994,7 +1994,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final allMethods = (config.paymentMethods as List)
         .where((m) => m.enabled == true && m.id != 'wallet')
         .toList();
-    final codValueExceeded = effectiveTotal > 5000;
+    // Cash cap from the server (app-config cod_max_total, 2,000 LYD since 2026-12-01; 0 = none). The server refuses too.
+    final codMax = config.codMaxTotal;
+    final codValueExceeded = codMax > 0 && effectiveTotal > codMax;
     final codItemsExceeded = effectiveItems.length > 20;
     // A campaign that takes no cash on delivery (Baahy Friday): any of its products in the
     // order means prepaid only. The server refuses it too (2026-11-17).
@@ -2007,7 +2009,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final methods = codBlocked
         ? allMethods.where((m) => m.id != 'cash_on_delivery').toList()
         : allMethods;
-    // A remembered COD that is no longer allowed (customer blocked, over 5,000, over 20 items,
+    // A remembered COD that is no longer allowed (customer blocked, over the cash cap, over 20 items,
     // prepaid-only city) is cleared rather than left selected under a red note.
     if (codBlocked && _paymentMethod == 'cash_on_delivery' && !_codClearScheduled) {
       _codClearScheduled = true;
@@ -2369,8 +2371,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                       'Cash on delivery is not available for ${campaignNoCod.nameEn.isNotEmpty ? campaignNoCod.nameEn : 'campaign'} products')
                                   : codValueExceeded
                                   ? context.tr(
-                                      'الدفع عند الاستلام غير متاح — المجموع يتجاوز 5,000 د.ل',
-                                      'Cash on delivery is unavailable — total exceeds 5,000 ${context.s.lydUnit}')
+                                      'الدفع عند الاستلام غير متاح — المجموع يتجاوز ${_codCap(codMax)} د.ل، ادفع إلكترونياً مسبقاً',
+                                      'Cash on delivery is unavailable — total exceeds ${_codCap(codMax)} ${context.s.lydUnit}, please pay online in advance')
                                   : context.tr(
                                       'الدفع عند الاستلام غير متاح — الطلب يتجاوز 20 منتجاً',
                                       'Cash on delivery is unavailable — order exceeds 20 items'),
@@ -2850,6 +2852,9 @@ class _PaymentSheet extends StatefulWidget {
 /// used to leave a remainder that forced a second payment method for a few piastres).
 String _fmtAmt(double v) =>
     v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+/// The cash-on-delivery cap as shown to the customer: whole dinars with a thousands comma (2,000).
+String _codCap(double v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
 class _PaymentSheetState extends State<_PaymentSheet> {
   late bool _useWallet;
