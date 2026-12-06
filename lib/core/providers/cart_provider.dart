@@ -283,6 +283,26 @@ class CartNotifier extends StateNotifier<CartState> {
     await _refreshCouponDiscount();
   }
 
+  /// Cart split (2026-12-06): she unselected a delivery at checkout, so only part of the cart was
+  /// ordered. Take out exactly what was ordered (same product, variation and quantity); the lines she
+  /// left unselected stay in the cart for later.
+  Future<void> removeOrdered(List<({int productId, int? variationId, int quantity})> lines) async {
+    final items = [...state.items];
+    for (final l in lines) {
+      final i = items.indexWhere((c) => c.productId == l.productId && c.variationId == l.variationId);
+      if (i < 0) continue;
+      final left = items[i].quantity - l.quantity;
+      if (left <= 0) {
+        items.removeAt(i);
+      } else {
+        items[i] = items[i].copyWith(quantity: left);
+      }
+    }
+    state = state.copyWith(items: items);
+    await _save();
+    await _refreshCouponDiscount();
+  }
+
   Future<void> clear() async {
     state = CartState(fallbackShippingFee: state.fallbackShippingFee, collectionFee: state.collectionFee);
     final prefs = await SharedPreferences.getInstance();

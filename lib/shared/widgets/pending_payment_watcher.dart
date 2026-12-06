@@ -24,7 +24,15 @@ Future<PendingStatus?> settleStoredPendingCheckout(WidgetRef ref) async {
     case PendingOutcome.completed:
     case PendingOutcome.review:
       await svc.clear(p.ref);
-      if (p.clearCart) await ref.read(cartProvider.notifier).clear();
+      if (p.clearCart) {
+        // Cart split with a delivery unselected: only what was ordered leaves the cart.
+        final lines = p.orderedLines;
+        if (lines != null) {
+          await ref.read(cartProvider.notifier).removeOrdered(lines);
+        } else {
+          await ref.read(cartProvider.notifier).clear();
+        }
+      }
       ref.read(reorderSessionProvider.notifier).state = null;
       ref.invalidate(welcomeCouponProvider);
       return st;

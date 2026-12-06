@@ -461,26 +461,23 @@ class _OrderCard extends StatelessWidget {
                   Text('  ·  ', style: TextStyle(color: context.col.ink4)),
                   Text('${order.allItems.length} ${context.s.items}',
                     style: TextStyle(fontSize: 11.5, color: context.col.ink3)),
-                  // One of 2+ orders of one checkout (cart split): «توصيل طلب 1 من 2».
-                  if (order.isSplitPart && order.checkoutPart != null) ...[
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: context.col.surfaceSoft,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: context.col.border),
-                        ),
-                        child: Text(
-                          context.tr('توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
-                              'Delivery ${order.checkoutPart} of ${order.checkoutParts}'),
-                          maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.col.ink2)),
-                      ),
-                    ),
-                  ],
                 ]),
+                // One of 2+ orders of one checkout (cart split): a quiet grey
+                // line «توصيل طلب 1 من 2» with a link icon, no pill.
+                if (order.isSplitPart && order.checkoutPart != null) ...[
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Icon(Icons.link_rounded, size: 13, color: context.col.ink2),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        context.tr('توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
+                            'Delivery ${order.checkoutPart} of ${order.checkoutParts}'),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: context.col.ink2)),
+                    ),
+                  ]),
+                ],
                 const SizedBox(height: 6),
                 Text('${fmtPrice(order.total)} ${context.s.lyd}',
                   style: TextStyle(fontFamily: 'PlusJakartaSans',

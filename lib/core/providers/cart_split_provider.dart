@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 
@@ -123,10 +124,10 @@ CartSplitQuery? cartSplitQuery({
   String? coupon,
 }) {
   if (city.isEmpty) return null;
-  final lines = items.map((i) => '${i.productId}:${i.variationId ?? ''}:${i.quantity}').toList()..sort();
+  final lines = cartLinesKey(items);
   if (lines.isEmpty) return null;
   return (
-    lines: lines.join(','),
+    lines: lines,
     lat: (lat == null || lat == 0) ? null : lat,
     lng: (lng == null || lng == 0) ? null : lng,
     areaId: areaId,
@@ -142,15 +143,7 @@ CartSplitQuery? cartSplitQuery({
 final cartSplitProvider = FutureProvider.autoDispose.family<CartSplitPlan, CartSplitQuery>((ref, q) async {
   try {
     final res = await ApiClient.instance.dio.post('/cart/deliveries', data: {
-      'items': [
-        for (final l in q.lines.split(','))
-          if (l.split(':') case [final p, final v, final qty])
-            {
-              'product_id': int.parse(p),
-              if (v.isNotEmpty) 'variation_id': int.parse(v),
-              'quantity': int.parse(qty),
-            },
-      ],
+      'items': _itemsOf(q.lines),
       if (q.lat != null) 'lat': q.lat,
       if (q.lng != null) 'lng': q.lng,
       if (q.areaId != null) 'area_id': q.areaId,
@@ -163,5 +156,57 @@ final cartSplitProvider = FutureProvider.autoDispose.family<CartSplitPlan, CartS
     return plan.isSplit ? plan : CartSplitPlan(status: plan.status, splitFees: const [], deliveries: const []);
   } catch (_) {
     return CartSplitPlan.none;
+  }
+});
+
+/// The lines of a query (`pid:vid:qty`) as the server's `items` list.
+List<Map<String, dynamic>> _itemsOf(String lines) => [
+      for (final l in lines.split(','))
+        if (l.split(':') case [final p, final v, final qty])
+          {
+            'product_id': int.parse(p),
+            if (v.isNotEmpty) 'variation_id': int.parse(v),
+            'quantity': int.parse(qty),
+          },
+    ];
+
+/// The `pid:vid:qty` lines of a set of cart lines (sorted, comma-joined), as the queries use them.
+String cartLinesKey(Iterable<({int productId, int? variationId, int quantity})> items) =>
+    (items.map((i) => '${i.productId}:${i.variationId ?? ''}:${i.quantity}').toList()..sort()).join(',');
+
+/// What the cart's coupon is worth on the items she selected (cart split, one delivery unselected).
+typedef CouponQuoteQuery = ({String code, String lines, double subtotal});
+
+class CouponQuote {
+  /// False = the server refused the code for these items (under its minimum, no eligible item...).
+  final bool applies;
+  final double discount;
+  final bool freeShipping;
+  final bool blocksWallet;
+  const CouponQuote({required this.applies, this.discount = 0, this.freeShipping = false, this.blocksWallet = false});
+}
+
+/// POST /coupons/apply for the selected items only, exactly as the cart prices its coupon. A server
+/// refusal (400/404/422) = the coupon drops off this order; no answer = an error (the checkout then
+/// shows the total as unknown and asks again before ordering), never a silent drop.
+final subsetCouponProvider = FutureProvider.autoDispose.family<CouponQuote, CouponQuoteQuery>((ref, q) async {
+  try {
+    final res = await ApiClient.instance.dio.post('/coupons/apply', data: {
+      'code': q.code,
+      'order_total': q.subtotal,
+      'items': _itemsOf(q.lines),
+    });
+    final d = res.data is Map ? res.data['data'] : null;
+    final raw = d is Map ? (d['discount'] ?? d['discount_amount']) : null;
+    return CouponQuote(
+      applies: true,
+      discount: raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}') ?? 0.0,
+      freeShipping: d is Map && d['free_shipping'] == true,
+      blocksWallet: d is Map && d['blocks_wallet'] == true,
+    );
+  } on DioException catch (e) {
+    final code = e.response?.statusCode;
+    if (code == 400 || code == 404 || code == 422) return const CouponQuote(applies: false);
+    rethrow;
   }
 });

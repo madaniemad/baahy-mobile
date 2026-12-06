@@ -888,47 +888,53 @@ class _CheckoutPartsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final others = order.checkoutOrders.where((o) => o.id != order.id).toList()
       ..sort((a, b) => (a.checkoutPart ?? 0).compareTo(b.checkoutPart ?? 0));
-    return Container(
+    final label = order.checkoutPart != null
+        ? context.tr('هذا الطلب هو توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
+            'This order is delivery ${order.checkoutPart} of ${order.checkoutParts}')
+        : context.tr('طلبك في ${order.checkoutParts} توصيلات منفصلة',
+            'Your order is in ${order.checkoutParts} deliveries');
+    // One quiet row per other order of the same checkout; tapping it opens that order.
+    final rows = others.isEmpty ? [null] : others;
+    return Column(children: [
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0) const SizedBox(height: 8),
+        _partRow(context, label, rows[i]),
+      ],
+    ]);
+  }
+
+  Widget _partRow(BuildContext context, String label, CheckoutOrderRef? other) {
+    final number = other == null
+        ? ''
+        : (other.orderNumber.startsWith('#') ? other.orderNumber.substring(1) : other.orderNumber);
+    final row = Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: context.col.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: context.col.border),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(Icons.local_shipping_outlined, size: 18, color: AppColors.adaptive(context)),
+      child: Row(children: [
+        Expanded(
+          child: Text(label,
+            style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
+              fontSize: 13, color: context.col.ink1)),
+        ),
+        if (other != null) ...[
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              order.checkoutPart != null
-                  ? context.tr('هذا الطلب هو توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
-                      'Delivery ${order.checkoutPart} of ${order.checkoutParts}')
-                  : context.tr('طلبك في ${order.checkoutParts} توصيلات منفصلة', 'Your order is in ${order.checkoutParts} deliveries'),
-              style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'],
-                fontSize: 14, fontWeight: FontWeight.w700)),
-          ),
-        ]),
-        for (final o in others)
-          InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => safePush(context, '/orders/${o.id}'),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Row(children: [
-                Expanded(
-                  child: Text(
-                    '${o.checkoutPart != null ? context.tr('توصيل طلب ${o.checkoutPart}', 'Delivery ${o.checkoutPart}') : context.tr('الطلب الآخر', 'The other order')}: '
-                    '${o.orderNumber.startsWith('#') ? o.orderNumber : '#${o.orderNumber}'}',
-                    style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
-                      fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.adaptive(context))),
-                ),
-                Icon(Icons.chevron_right_rounded, size: 20, color: context.col.ink3),
-              ]),
-            ),
-          ),
+          Text(context.tr('الطلب $number', 'Order $number'),
+            style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
+              fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.adaptive(context))),
+          Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.adaptive(context)),
+        ],
       ]),
+    );
+    if (other == null) return row;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => safePush(context, '/orders/${other.id}'),
+      child: row,
     );
   }
 }

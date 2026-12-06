@@ -9,12 +9,16 @@ class PendingCheckout {
   final String method;
   /// False for a reorder session, which never touched the cart.
   final bool clearCart;
+  /// Cart split: she ordered only some deliveries. Then only these lines leave the cart once the
+  /// payment completes; null = the whole cart was ordered (clear it, as before).
+  final List<({int productId, int? variationId, int quantity})>? orderedLines;
   final DateTime startedAt;
   const PendingCheckout({
     required this.ref,
     required this.method,
     required this.clearCart,
     required this.startedAt,
+    this.orderedLines,
   });
 }
 
@@ -49,7 +53,8 @@ class PendingCheckoutService {
   /// polling). The app-resume check stays out of its way so the outcome is handled once.
   bool handledOnScreen = false;
 
-  Future<void> save(String ref, String method, {bool clearCart = true}) async {
+  Future<void> save(String ref, String method,
+      {bool clearCart = true, List<({int productId, int? variationId, int quantity})>? orderedLines}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
         _key,
@@ -57,6 +62,11 @@ class PendingCheckoutService {
           'ref': ref,
           'method': method,
           'clear_cart': clearCart,
+          if (orderedLines != null)
+            'ordered_lines': [
+              for (final l in orderedLines)
+                {'product_id': l.productId, 'variation_id': l.variationId, 'quantity': l.quantity},
+            ],
           'started_at': DateTime.now().toIso8601String(),
         }));
   }
@@ -72,6 +82,17 @@ class PendingCheckoutService {
         method: j['method'] as String? ?? '',
         clearCart: j['clear_cart'] != false,
         startedAt: DateTime.tryParse(j['started_at'] as String? ?? '') ?? DateTime.now(),
+        orderedLines: j['ordered_lines'] is List
+            ? [
+                for (final l in j['ordered_lines'] as List)
+                  if (l is Map && l['product_id'] is num)
+                    (
+                      productId: (l['product_id'] as num).toInt(),
+                      variationId: (l['variation_id'] as num?)?.toInt(),
+                      quantity: (l['quantity'] as num?)?.toInt() ?? 1,
+                    ),
+              ]
+            : null,
       );
       if (DateTime.now().difference(p.startedAt) > _maxAge) {
         await prefs.remove(_key);

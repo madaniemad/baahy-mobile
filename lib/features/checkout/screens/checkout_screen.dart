@@ -135,9 +135,26 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   CartSplitQuery? _splitOverrideFor;
 
   /// The placed checkout's product ids and item count: a split checkout's Purchase event covers
-  /// every order's items, not only delivery 1's.
+  /// every order's items, not only delivery 1's (and only what was ordered).
   List<String> _ckContentIds = const [];
   int _ckNumItems = 0;
+  /// Item count of each order of a split checkout (delivery N → order part N), for the confirmed screen.
+  List<int> _ckItemCounts = const [];
+  /// The lines this checkout ordered when she unselected a delivery; null = the whole cart.
+  /// After success only these leave the cart (every route, gateways resumed later included).
+  List<({int productId, int? variationId, int quantity})>? _ckOrderedLines;
+
+  /// Selection circles (cart split state 2): deliveries she unselected (SplitDelivery.index) in the
+  /// full cart's plan [_offSig]. A new plan with other deliveries resets to all selected.
+  final Set<int> _offDeliveries = {};
+  String? _offSig;
+
+  /// State 3: a `422 cart_split_changed` replaced the plan for [_changedFor]. While the screen still
+  /// orders that same question: the amber banner, and the old fees struck out beside the new ones.
+  CartSplitQuery? _changedFor;
+  Map<int, double> _changedCardFees = const {};
+  double? _changedFeeRow;
+  double? _changedTotal;
 
   @override
   void initState() {
@@ -367,6 +384,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       out['split_content_ids'] = _ckContentIds;
       out['split_num_items'] = _ckNumItems;
     }
+    if (_ckItemCounts.isNotEmpty) out['split_item_counts'] = _ckItemCounts;
     return out;
   }
 
@@ -385,15 +403,124 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
-  /// The split shown for [q], or null = today's single delivery (no answer yet, an error, or any
-  /// status but "split"). build() watches; _placeOrder reads the same value it showed.
-  CartSplitPlan? _splitPlanFor(CartSplitQuery? q, {bool watch = false}) {
-    if (q == null) return null;
+  /// The split for [q] — null = today's single delivery (no answer, an error, or any status but
+  /// "split"); a 422 override wins for its own question — and whether the answer is still coming.
+  /// build() watches; _placeOrder reads the same value it showed.
+  ({CartSplitPlan? plan, bool loading}) _splitStateFor(CartSplitQuery? q, {bool watch = false}) {
+    if (q == null) return (plan: null, loading: false);
     if (_splitOverride != null && _splitOverrideFor == q) {
-      return _splitOverride!.isSplit ? _splitOverride : null;
+      return (plan: _splitOverride!.isSplit ? _splitOverride : null, loading: false);
     }
-    final plan = (watch ? ref.watch(cartSplitProvider(q)) : ref.read(cartSplitProvider(q))).valueOrNull;
-    return plan != null && plan.isSplit ? plan : null;
+    final a = watch ? ref.watch(cartSplitProvider(q)) : ref.read(cartSplitProvider(q));
+    final plan = a.valueOrNull;
+    return (plan: plan != null && plan.isSplit ? plan : null, loading: !a.hasValue);
+  }
+
+  static String _planSig(CartSplitPlan p) => p.deliveries
+      .map((d) => d.items.map((l) => '${l.productId}:${l.variationId ?? ''}:${l.quantity}').join('+'))
+      .join('|');
+
+  /// Circle tapped: unselect / select a delivery. The last selected one stays selected.
+  void _toggleDelivery(int index) {
+    setState(() {
+      if (_offDeliveries.contains(index)) {
+        _offDeliveries.remove(index);
+      } else {
+        final plan = _selection().fullPlan;
+        final selected = plan?.deliveries.where((d) => !_offDeliveries.contains(d.index)).length ?? 0;
+        if (selected <= 1) return;
+        _offDeliveries.add(index);
+      }
+    });
+  }
+
+  /// What this checkout orders (cart split phase 2, approved board 2026-12-06).
+  ///
+  /// No split, a reorder, or every delivery selected: the real cart, exactly as before (a split then
+  /// sends the full plan's split_fees). A delivery unselected: only the selected deliveries' lines,
+  /// priced as their own cart — the coupon re-asked for them (it drops off when refused), and the fee
+  /// asked again from /cart/deliveries for them alone: a "split" answer gives its split_fees, anything
+  /// else is today's single-delivery fee logic on those lines. The cards keep the full cart's plan.
+  _CheckoutSel _selection({bool watch = false}) {
+    final rs = watch ? ref.watch(reorderSessionProvider) : ref.read(reorderSessionProvider);
+    final real = watch ? ref.watch(cartProvider) : ref.read(cartProvider);
+    final isReorder = rs != null;
+    final allItems = isReorder ? rs.items : real.items;
+    final fullQ = _splitQueryFor(allItems, isReorder ? null : real.couponCode);
+    final full = _splitStateFor(fullQ, watch: watch).plan;
+    _CheckoutSel whole() => _CheckoutSel(
+        fullPlan: full, cart: real, orderPlan: full, orderQuery: fullQ, fullQuery: fullQ);
+    if (full == null) {
+      _offDeliveries.clear();
+      _offSig = null;
+      return whole();
+    }
+    final sig = _planSig(full);
+    if (_offSig != sig) {
+      _offDeliveries.clear();
+      _offSig = sig;
+    }
+    if (isReorder || _offDeliveries.isEmpty) return whole();
+    final chosen = full.deliveries.where((d) => !_offDeliveries.contains(d.index)).toList();
+    if (chosen.isEmpty) {
+      _offDeliveries.clear();
+      return whole();
+    }
+    final items = <CartItem>[];
+    for (final d in chosen) {
+      for (final l in d.items) {
+        for (final c in real.items) {
+          if (c.productId == l.productId && c.variationId == l.variationId) {
+            items.add(c.quantity == l.quantity ? c : c.copyWith(quantity: l.quantity));
+            break;
+          }
+        }
+      }
+    }
+    if (items.isEmpty) return whole();
+    final lines = [for (final i in items) (productId: i.productId, variationId: i.variationId, quantity: i.quantity)];
+    var sub = real.copyWith(items: items, clearCoupon: true);
+    var pending = false;
+    CouponQuoteQuery? couponQ;
+    final code = real.couponCode ?? '';
+    if (code.isNotEmpty) {
+      couponQ = (code: code, lines: cartLinesKey(lines), subtotal: sub.subtotal);
+      final a = watch ? ref.watch(subsetCouponProvider(couponQ)) : ref.read(subsetCouponProvider(couponQ));
+      final q = a.valueOrNull;
+      if (q == null) {
+        pending = true; // loading, or no answer: unknown, never silently dropped
+      } else if (q.applies) {
+        sub = sub.copyWith(
+            couponCode: code,
+            discountAmount: q.discount,
+            couponFreeShipping: q.freeShipping,
+            couponBlocksWallet: q.blocksWallet);
+      }
+    }
+    final subQ = _splitQueryFor(items, sub.couponCode);
+    final st = _splitStateFor(subQ, watch: watch);
+    return _CheckoutSel(
+      fullPlan: full,
+      cart: sub,
+      orderPlan: st.plan,
+      orderQuery: subQ,
+      fullQuery: fullQ,
+      subset: true,
+      orderedLines: lines,
+      pending: pending || st.loading,
+      couponQuery: couponQ,
+    );
+  }
+
+  /// After success: take out of the cart what was ordered — all of it, or only the selected
+  /// deliveries' lines when she unselected one.
+  Future<void> _emptyCart() async {
+    final lines = _ckOrderedLines;
+    if (lines != null) {
+      await ref.read(cartProvider.notifier).removeOrdered(lines);
+    } else {
+      await ref.read(cartProvider.notifier).clear();
+    }
   }
 
   /// The gateway took the money but the server could not turn it into an order: show the
@@ -401,7 +528,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Future<void> _paymentReview(String? message,
       {required bool clearCart, String? pendingRef}) async {
     if (pendingRef != null) await PendingCheckoutService.instance.clear(pendingRef);
-    if (clearCart) await ref.read(cartProvider.notifier).clear();
+    if (clearCart) await _emptyCart();
     ref.read(reorderSessionProvider.notifier).state = null;
     ref.invalidate(welcomeCouponProvider);
     if (!mounted) return;
@@ -531,7 +658,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       switch (st.outcome) {
         case PendingOutcome.completed:
           await PendingCheckoutService.instance.clear(pendingRef);
-          if (clearCart) await ref.read(cartProvider.notifier).clear();
+          if (clearCart) await _emptyCart();
           ref.read(reorderSessionProvider.notifier).state = null;
           ref.invalidate(welcomeCouponProvider);
           await _goConfirmed(st.orderId, st.orderNumber, st.data);
@@ -587,7 +714,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   void _showPaymentSheet(List methods, double cartTotal) {
-    final cart = ref.read(cartProvider);
+    // The cart this checkout orders (only the selected deliveries' lines when one is unselected).
+    final cart = _selection().cart;
     final blocks = _offerBlocksWallet(cart);
     showModalBottomSheet(
       context: context,
@@ -753,8 +881,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     // Large items go only to Tripoli (2026-11-17): name them; the server refuses them too.
+    // Only what is ordered counts (cart split: an unselected delivery stays in the cart).
     final farNote = _tripoliOnlyNote(
-        isReorder ? reorderSession.items : ref.read(cartProvider).items);
+        isReorder ? reorderSession.items : _selection().cart.items);
     if (farNote != null) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(farNote), backgroundColor: AppColors.danger));
@@ -762,8 +891,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     if (!isReorder) {
-      // Pre-flight: variable items without a chosen variation.
-      final allItems = ref.read(cartProvider).items;
+      // Pre-flight: variable items without a chosen variation (among the items ordered).
+      final allItems = _selection().cart.items;
       final unresolved = allItems
           .where((i) =>
               i.variationId == null && i.product.productType == 'variable')
@@ -813,17 +942,37 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
     _watchToken++;
 
-    // The split this screen showed (cart split phase 2), and the question it answered: a
-    // `422 cart_split_changed` replaces the plan for this same question.
-    final splitQuery = _splitQueryFor(
-        isReorder ? reorderSession.items : ref.read(cartProvider).items,
-        isReorder ? null : ref.read(cartProvider).couponCode);
+    // What this checkout orders (cart split): the cart, or only the selected deliveries' lines. With
+    // a delivery unselected, its own fee and coupon must be known before ordering: wait for them.
+    var sel = _selection();
+    for (var round = 0; round < 2 && sel.pending; round++) {
+      try {
+        await Future.wait<Object?>([
+          if (sel.couponQuery != null) ref.read(subsetCouponProvider(sel.couponQuery!).future),
+          if (sel.orderQuery != null) ref.read(cartSplitProvider(sel.orderQuery!).future),
+        ]).timeout(const Duration(seconds: 15));
+      } catch (_) {}
+      if (!mounted) return;
+      sel = _selection();
+    }
+    if (sel.pending) {
+      // No answer (offline): ask again, and let her press the button once it is there.
+      if (sel.couponQuery != null) ref.invalidate(subsetCouponProvider(sel.couponQuery!));
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.s.orderError), backgroundColor: AppColors.danger));
+      return;
+    }
+    // The split this screen showed, and the question it answered: a `422 cart_split_changed`
+    // replaces the plan for this same question.
+    final splitQuery = sel.orderQuery;
+    double? shownFee;
+    double? shownTotal;
     try {
-      final orderItems =
-          isReorder ? reorderSession.items : ref.read(cartProvider).items;
-      final cart = ref.read(cartProvider);
+      final cart = sel.cart;
+      final orderItems = isReorder ? reorderSession.items : cart.items;
       final orderSubtotal = isReorder ? reorderSession.subtotal : cart.subtotal;
-      final split = _splitPlanFor(splitQuery);
+      final split = sel.orderPlan;
       // Wallet coverage must use the SAME base the UI shows the customer: the full
       // payable total INCLUDING shipping (and any coupon), not the subtotal. Otherwise an
       // order whose balance sits between subtotal and total is sent as "fully covered by
@@ -839,6 +988,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       final orderTotal = isReorder
           ? orderSubtotal + orderDeliveryFee
           : cart.subtotal - cart.discountAmount + orderDeliveryFee;
+      shownFee = orderDeliveryFee;
+      shownTotal = orderTotal;
       final couponCode = isReorder ? null : cart.couponCode;
       final addr = _selectedAddress!;
       // Same rule as the build method: the wallet cap follows the coupon actually applied, and
@@ -899,6 +1050,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       };
       _ckContentIds = [for (final i in orderItems) '${i.productId}'];
       _ckNumItems = orderItems.fold(0, (n, i) => n + i.quantity);
+      _ckItemCounts = split != null ? [for (final d in split.deliveries) d.itemCount] : const [];
+      _ckOrderedLines = sel.subset ? sel.orderedLines : null;
       // Same order as the attempt that got no answer → same key, so the server returns that
       // order instead of creating a second one. Anything changed → a new attempt, a new key.
       final sig = jsonEncode(body);
@@ -923,7 +1076,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         // Remember the payment before leaving for the gateway: if the app is killed or the page
         // closed mid-payment, the next open / resume asks the server how it ended.
         await PendingCheckoutService.instance
-            .save(pendingRef, sentMethod, clearCart: !isReorder);
+            .save(pendingRef, sentMethod, clearCart: !isReorder, orderedLines: _ckOrderedLines);
         PendingCheckoutService.instance.handledOnScreen = true;
         if (sentMethod == 'paypal') {
           await _handlePayPalPayment(pendingRef, clearCart: !isReorder);
@@ -987,7 +1140,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         };
         ref.read(reorderSessionProvider.notifier).state = null;
         ref.invalidate(welcomeCouponProvider);
-        if (!isReorder) await ref.read(cartProvider.notifier).clear();
+        if (!isReorder) await _emptyCart();
         if (mounted)
           context.pushReplacement('/order-confirmed', extra: orderData);
       }
@@ -1005,16 +1158,25 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           final data = e.response?.data;
           if (data is Map && data['message'] != null)
             msg = data['message'].toString();
-          // The delivery split changed since it was shown (nothing placed or charged): show the
-          // new deliveries / fees; she reviews them and presses the button again.
+          // State 3: the delivery split changed since it was shown (nothing placed or charged). The
+          // page stays, with the amber banner and the old fees struck out beside the new ones; she
+          // presses the button again. Never retried automatically.
           if (e.response?.statusCode == 422 && data is Map && data['code'] == 'cart_split_changed' && splitQuery != null) {
             final plan = CartSplitPlan.fromJson(data);
+            final oldCards = splitQuery == sel.fullQuery && sel.fullPlan != null
+                ? {for (final d in sel.fullPlan!.deliveries) d.index: d.fee}
+                : const <int, double>{};
             setState(() {
               _splitOverride = plan;
               _splitOverrideFor = splitQuery;
+              _changedFor = splitQuery;
+              _changedCardFees = oldCards;
+              _changedFeeRow = shownFee;
+              _changedTotal = shownTotal;
             });
             // Back to one delivery: read the single-delivery fee again.
             if (!plan.isSplit) ref.invalidate(distanceFeeProvider);
+            return; // the banner says it; no snackbar on top
           }
           // The server wants a map location this app did not ask for: open the map right away.
           needsPin = e.response?.statusCode == 422 && data is Map && data['errors'] is Map
@@ -1084,7 +1246,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         } catch (_) {}
         orderData = {...orderData, ..._splitExtra(captureRes.data)};
         await PendingCheckoutService.instance.clear(pendingRef);
-        if (clearCart) await ref.read(cartProvider.notifier).clear();
+        if (clearCart) await _emptyCart();
         ref.read(reorderSessionProvider.notifier).state = null;
         ref.invalidate(welcomeCouponProvider);
         if (mounted) {
@@ -1237,7 +1399,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       orderData = {...orderData, ..._splitExtra(result)};
 
       await PendingCheckoutService.instance.clear(pendingRef);
-      if (clearCart) await ref.read(cartProvider.notifier).clear();
+      if (clearCart) await _emptyCart();
       ref.read(reorderSessionProvider.notifier).state = null;
       ref.invalidate(welcomeCouponProvider);
       if (mounted) {
@@ -1572,7 +1734,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
     orderData = {...orderData, ..._splitExtra(result)};
 
-    if (clearCart) await ref.read(cartProvider.notifier).clear();
+    if (clearCart) await _emptyCart();
     ref.read(reorderSessionProvider.notifier).state = null;
     ref.invalidate(welcomeCouponProvider);
     if (mounted) context.pushReplacement('/order-confirmed', extra: orderData);
@@ -1871,7 +2033,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
     orderData = {...orderData, ..._splitExtra(result)};
 
-    if (clearCart) await ref.read(cartProvider.notifier).clear();
+    if (clearCart) await _emptyCart();
     ref.read(reorderSessionProvider.notifier).state = null;
     ref.invalidate(welcomeCouponProvider);
     if (mounted) context.pushReplacement('/order-confirmed', extra: orderData);
@@ -2048,7 +2210,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Widget _buildScaffold(BuildContext context) {
-    final cart = ref.watch(cartProvider);
+    // What this checkout orders. Without a split (or with every delivery selected) [cart] is the
+    // real cart, exactly as before; with a delivery unselected it holds only the selected lines and
+    // their own coupon, so the subtotal, coupon, wallet and totals below all follow them.
+    final sel = _selection(watch: true);
+    final cart = sel.cart;
     final reorderSession = ref.watch(reorderSessionProvider);
     final isReorder = reorderSession != null;
     final config = ref.watch(appConfigProvider);
@@ -2098,11 +2264,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final cartDelivery = _cartDelivery(cart);
     // Cart split (phase 2): the stores are far apart, so 2+ deliveries, each with its own fee.
     // The delivery line and the total then use the sum of those fees (no free delivery on a split
-    // cart, server rule). Null = today's single delivery, unchanged.
-    final splitPlan = _splitPlanFor(
-        _splitQueryFor(effectiveItems, isReorder ? null : cart.couponCode),
-        watch: true);
-    final deliveryKnown = splitPlan != null
+    // cart, server rule). Null = today's single delivery, unchanged. [fullSplit] = the cards.
+    final splitPlan = sel.orderPlan;
+    final fullSplit = sel.fullPlan;
+    // State 3 shows while the screen still orders the question whose plan changed.
+    final splitChanged = _changedFor != null && _changedFor == sel.orderQuery;
+    final deliveryKnown = sel.pending
+        ? false
+        : splitPlan != null
         ? true
         : isReorder
         ? (selectedRate != null || cart.cityRate != null)
@@ -2230,6 +2399,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // ── Cart split state 3: the delivery split changed ────
+                  if (splitChanged) ...[
+                    const SplitChangedBanner(),
+                    const SizedBox(height: 12),
+                  ],
                   // ── Account restricted from ordering ──────────────────
                   if (orderingBlocked) ...[
                     AccountRestrictedCard(
@@ -2670,11 +2844,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   const SizedBox(height: 24),
 
                   // ── Deliveries of a split cart (phase 2) ──────────────
-                  if (splitPlan != null) ...[
+                  // Always the full cart's plan; a circle per delivery except on a reorder.
+                  if (fullSplit != null) ...[
                     SplitDeliveriesCard(
-                        plan: splitPlan,
-                        items: effectiveItems,
-                        cashOnDelivery: _paymentMethod == 'cash_on_delivery' && !walletCoversAll && !nothingDue),
+                      plan: fullSplit,
+                      items: isReorder ? reorderSession.items : ref.watch(cartProvider).items,
+                      selectable: !isReorder,
+                      off: _offDeliveries,
+                      onToggle: _loading ? null : _toggleDelivery,
+                      oldFees: splitChanged ? _changedCardFees : const {},
+                    ),
                     const SizedBox(height: 12),
                   ],
 
@@ -2718,6 +2897,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           color: deliveryKnown && effectiveDeliveryFee == 0 && splitPlan == null
                               ? AppColors.success
                               : null,
+                          // State 3: the old fee struck out beside the new one.
+                          valueWidget: splitChanged &&
+                                  deliveryKnown &&
+                                  _changedFeeRow != null &&
+                                  (_changedFeeRow! - effectiveDeliveryFee).abs() > 0.0001
+                              ? ChangedAmount(
+                                  old: fmtPrice(_changedFeeRow!),
+                                  now: '${fmtPrice(effectiveDeliveryFee)} ${context.s.lydUnit}',
+                                  style: TextStyle(
+                                      fontFamily: 'PlusJakartaSans',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: context.col.ink0))
+                              : null,
                           ctx: context),
                       Divider(height: 20, color: context.col.border),
                       _SummaryRow(
@@ -2726,6 +2919,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               ? '${fmtPrice(effectiveTotal)} ${context.s.lydUnit}'
                               : '—',
                           bold: true,
+                          valueWidget: splitChanged &&
+                                  deliveryKnown &&
+                                  _changedTotal != null &&
+                                  (_changedTotal! - effectiveTotal).abs() > 0.0001
+                              ? HighlightedAmount(
+                                  text: '${fmtPrice(effectiveTotal)} ${context.s.lydUnit}',
+                                  style: TextStyle(
+                                      fontFamily: 'PlusJakartaSans',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: context.col.ink0))
+                              : null,
                           ctx: context),
                     ]),
                   ),
@@ -3599,20 +3804,52 @@ class _ImagePlaceholder extends StatelessWidget {
       );
 }
 
-/// The delivery line of a split cart: «رسوم التوصيلين» / «رسوم التوصيلات الثلاث».
+/// What one checkout orders: see _CheckoutScreenState._selection.
+class _CheckoutSel {
+  /// The full cart's split (the cards); null = no split block.
+  final CartSplitPlan? fullPlan;
+  /// The cart to price: the real cart, or a copy holding only the selected lines and their coupon.
+  final CartState cart;
+  /// The split sent with the order (cart_split + split_fees); null = one delivery, no cart_split.
+  final CartSplitPlan? orderPlan;
+  /// The /cart/deliveries question [orderPlan] answers; a 422 cart_split_changed replaces its plan.
+  final CartSplitQuery? orderQuery;
+  final CartSplitQuery? fullQuery;
+  /// A delivery is unselected: [cart] holds only [orderedLines].
+  final bool subset;
+  final List<({int productId, int? variationId, int quantity})>? orderedLines;
+  /// The selected lines' fee or coupon is not known yet: no total, no order.
+  final bool pending;
+  final CouponQuoteQuery? couponQuery;
+
+  const _CheckoutSel({
+    required this.fullPlan,
+    required this.cart,
+    required this.orderPlan,
+    required this.orderQuery,
+    required this.fullQuery,
+    this.subset = false,
+    this.orderedLines,
+    this.pending = false,
+    this.couponQuery,
+  });
+}
+
+/// The delivery line of a split cart: «رسوم التوصيلين» / «رسوم التوصيلات الثلاثة».
 String _splitFeesLabel(BuildContext context, int n) => n == 2
     ? context.tr('رسوم التوصيلين', 'Fees of the two deliveries')
     : n == 3
-        ? context.tr('رسوم التوصيلات الثلاث', 'Fees of the three deliveries')
+        ? context.tr('رسوم التوصيلات الثلاثة', 'Fees of the three deliveries')
         : context.tr('رسوم التوصيلات', 'Delivery fees');
 
 Widget _SummaryRow(String label, String value,
-        {Color? color, bool bold = false, required BuildContext ctx}) =>
+        {Color? color, bool bold = false, Widget? valueWidget, required BuildContext ctx}) =>
     Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Text(label, style: const TextStyle(fontSize: 14)),
-        Text(value,
+        // [valueWidget] replaces the plain value (cart split: a changed or highlighted amount).
+        valueWidget ?? Text(value,
             style: TextStyle(
                 fontFamily: 'PlusJakartaSans',
                 fontSize: 14,

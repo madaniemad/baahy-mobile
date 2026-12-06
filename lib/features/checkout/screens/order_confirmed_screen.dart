@@ -135,6 +135,9 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // One checkout that became 2+ orders (cart split): the approved board's screen. Every
+    // one-order checkout (an unselected delivery included) keeps the screen below unchanged.
+    if (_parts.length > 1) return SplitConfirmedBody(data: widget.data, parts: _parts);
     final data = widget.data;
     final orderNumber = data['order_number'] ?? '#${data['id']}';
     final orderId = data['id'];
@@ -146,11 +149,8 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
     final tierAsync = ref.watch(tierProvider);
     final tier = tierAsync.valueOrNull;
     final rawSubtotal = data['subtotal'];
-    final isSplit = _parts.length > 1;
-    // A split checkout earns cashback on all its orders.
-    final subtotal = isSplit && SplitOrderPart.sumSubtotal(_parts) != null
-        ? SplitOrderPart.sumSubtotal(_parts)!
-        : (rawSubtotal is num ? rawSubtotal.toDouble() : (total ?? 0.0));
+    final subtotal =
+        rawSubtotal is num ? rawSubtotal.toDouble() : (total ?? 0.0);
     // Use the shopper's own tier rate (Silver 1.5 → Black 5), not the base rate.
     final cbRate = (tier?.cashbackRate ?? 0) > 0 ? tier!.cashbackRate : config.cashbackRate;
     final cashbackAmount = subtotal >= config.cashbackMinOrder && cbRate > 0
@@ -241,14 +241,6 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // ── one checkout, 2+ orders (cart split) ──────────────────
-                if (isSplit) ...[
-                  SplitOrdersCard(
-                      parts: _parts,
-                      cashOnDelivery: const ['cash_on_delivery', 'cash']
-                          .contains((data['payment_method'] ?? '').toString())),
-                  const SizedBox(height: 12),
-                ] else ...[
                 // ── order number pill ─────────────────────────────────────
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -285,7 +277,6 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                ],
 
                 // thin divider
                 Container(height: 1, color: context.col.border),
@@ -295,12 +286,8 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                 if ((data['payment_method'] ?? '').toString() == 'lypay' && orderId != null) ...[
                   BankTransferCard(
                     orderId: orderId is int ? orderId : int.tryParse(orderId.toString()) ?? 0,
-                    // Amount to transfer = total minus what the wallet already covered; a split
-                    // checkout is ONE transfer of the whole checkout (server amount_due).
-                    total: isSplit
-                        ? SplitOrderPart.checkoutAmountDue(_parts, data) ?? _amountDue(total ?? 0, data['wallet_amount'])
-                        : _amountDue(total ?? 0, data['wallet_amount']),
-                    orderNumbers: isSplit ? [for (final p in _parts) p.orderNumber] : null,
+                    // Amount to transfer = total minus what the wallet already covered.
+                    total: _amountDue(total ?? 0, data['wallet_amount']),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -556,8 +543,7 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
               Expanded(
                 child: GestureDetector(
                   onTap: () {
-                    // Two orders: «طلباتي» lists both (each also opens from the card above).
-                    if (orderId != null && !isSplit) {
+                    if (orderId != null) {
                       context.go('/orders/$orderId');
                     } else {
                       context.go('/orders');
@@ -576,9 +562,7 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          isSplit
-                              ? (isAr ? 'طلباتي' : 'My orders')
-                              : (isAr ? 'تتبع الطلب' : 'Track Order'),
+                          isAr ? 'تتبع الطلب' : 'Track Order',
                           style: TextStyle(
                             fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
                             fontSize: 15,
