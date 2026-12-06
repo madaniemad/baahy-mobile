@@ -450,9 +450,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final isReorder = rs != null;
     final allItems = isReorder ? rs.items : real.items;
     final fullQ = _splitQueryFor(allItems, isReorder ? null : real.couponCode);
-    final full = _splitStateFor(fullQ, watch: watch).plan;
+    final fullSt = _splitStateFor(fullQ, watch: watch);
+    final full = fullSt.plan;
+    // Pending while the whole cart's split is still being asked (2026-12-07: a fast tap before the plan arrived
+    // placed the cart as one unsplit order). The provider never fails (an error = no split), so it always ends.
     _CheckoutSel whole() => _CheckoutSel(
-        fullPlan: full, cart: real, orderPlan: full, orderQuery: fullQ, fullQuery: fullQ);
+        fullPlan: full, cart: real, orderPlan: full, orderQuery: fullQ, fullQuery: fullQ, pending: fullSt.loading);
     if (full == null) {
       _offDeliveries.clear();
       _offSig = null;
