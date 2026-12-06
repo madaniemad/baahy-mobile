@@ -66,6 +66,13 @@ class Order {
   final Set<int> removableItemIds;
   /// Every line of the order is removable (removing the last one cancels the order).
   final bool removableAll;
+  /// Cart split (2026-12-06): one checkout made into 2+ orders. All null when the checkout made
+  /// one order (and on older servers). `checkoutParts > 1` = «التوصيلة {part} من {parts}».
+  final String? checkoutRef;
+  final int? checkoutPart;
+  final int? checkoutParts;
+  /// Every order of the checkout, this one included (`GET orders/{id}` only, when split).
+  final List<CheckoutOrderRef> checkoutOrders;
 
   const Order({
     required this.id,
@@ -95,7 +102,14 @@ class Order {
     this.deliveryDriver,
     this.removableItemIds = const {},
     this.removableAll = false,
+    this.checkoutRef,
+    this.checkoutPart,
+    this.checkoutParts,
+    this.checkoutOrders = const [],
   });
+
+  /// This order is one of 2+ orders of one checkout.
+  bool get isSplitPart => (checkoutParts ?? 0) > 1;
 
   List<OrderItem> get allItems =>
       vendorGroups.expand((g) => g.items).toList();
@@ -139,6 +153,37 @@ class Order {
         ? (j['removable_item_ids'] as List).map((v) => _i(v, -1)).where((v) => v > 0).toSet()
         : const {},
     removableAll: j['removable_all'] == true,
+    checkoutRef: j['checkout_ref']?.toString(),
+    checkoutPart: j['checkout_part'] == null ? null : _i(j['checkout_part']),
+    checkoutParts: j['checkout_parts'] == null ? null : _i(j['checkout_parts']),
+    checkoutOrders: (j['checkout_orders'] is List)
+        ? (j['checkout_orders'] as List).whereType<Map>()
+            .map((o) => CheckoutOrderRef.fromJson(Map<String, dynamic>.from(o)))
+            .where((o) => o.id > 0).toList()
+        : const [],
+  );
+}
+
+/// One order of a split checkout, as `GET orders/{id}` lists them (`checkout_orders`).
+class CheckoutOrderRef {
+  final int id;
+  final String orderNumber;
+  final int? checkoutPart;
+  final String status;
+  final double total;
+  const CheckoutOrderRef({
+    required this.id,
+    required this.orderNumber,
+    this.checkoutPart,
+    this.status = '',
+    this.total = 0,
+  });
+  factory CheckoutOrderRef.fromJson(Map<String, dynamic> j) => CheckoutOrderRef(
+    id: _i(j['id']),
+    orderNumber: (j['order_number'] ?? '#${j['id']}').toString(),
+    checkoutPart: j['checkout_part'] == null ? null : _i(j['checkout_part']),
+    status: (j['status'] ?? '').toString(),
+    total: _d(j['total']),
   );
 }
 

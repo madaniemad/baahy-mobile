@@ -17,10 +17,14 @@ class BankTransferCard extends StatefulWidget {
   final int orderId;
   final double total;
   final bool alreadyUploaded;
+  /// A checkout the cart split made into 2+ orders: their numbers, named under the amount (which
+  /// is then the whole checkout's). Null = one order, as before.
+  final List<String>? orderNumbers;
   const BankTransferCard({
     required this.orderId,
     required this.total,
     this.alreadyUploaded = false,
+    this.orderNumbers,
     super.key,
   });
 
@@ -155,6 +159,20 @@ class _BankTransferCardState extends State<BankTransferCard> {
               ' to one of the accounts below, then upload your receipt. We’ll confirm your order once payment is received.')),
           ],
         )),
+        if ((widget.orderNumbers?.length ?? 0) > 1) ...[
+          const SizedBox(height: 6),
+          Builder(builder: (_) {
+            final nums = widget.orderNumbers!.map((n) => n.startsWith('#') ? n.substring(1) : n).toList();
+            final ar = nums.length == 2
+                ? 'الطلبان ${nums[0]} و${nums[1]}'
+                : 'الطلبات ${nums.join(' و')}';
+            return Text(
+              context.tr('حوّل المبلغ كاملاً مرة واحدة: $amount · $ar',
+                  'Transfer the full amount once: $amount · orders ${nums.join(' and ')}'),
+              style: TextStyle(fontSize: 13, height: 1.5, fontWeight: FontWeight.w700, color: ink,
+                fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal']));
+          }),
+        ],
         // Unpaid transfers are cancelled after 60 minutes (Emad, 2026-11-01).
         if (!_uploaded) ...[
           const SizedBox(height: 8),

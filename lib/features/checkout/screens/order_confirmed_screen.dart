@@ -13,6 +13,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../orders/widgets/bank_transfer_card.dart';
+import '../widgets/split_orders_card.dart';
 
 class OrderConfirmedScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> data;
@@ -43,11 +44,32 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
     return deliveryArrivalPhrase(DateTime.now(), days, isAr);
   }
 
+  /// One checkout that became 2+ orders (cart split); empty for a one-order checkout.
+  late final List<SplitOrderPart> _parts = SplitOrderPart.parse(widget.data);
+
   @override
   void initState() {
     super.initState();
     // Purchase event (Firebase Analytics → GA4/Google Ads; Meta/TikTok added once their SDKs wire in).
-    {
+    // A split checkout fires it ONCE, as the server's CAPI does: delivery 1's order number, the
+    // summed value of all its orders and all their items.
+    if (_parts.length > 1) {
+      final total = SplitOrderPart.sumTotal(_parts, widget.data);
+      final oid = _parts.first.orderNumber.isNotEmpty
+          ? _parts.first.orderNumber
+          : (widget.data['order_number'] ?? widget.data['id'] ?? '').toString();
+      final rawIds = widget.data['split_content_ids'];
+      final ids = rawIds is List ? rawIds.map((e) => e.toString()).toList() : <String>[];
+      final n = widget.data['split_num_items'];
+      if (total > 0 && oid.isNotEmpty) {
+        Analytics.instance.purchase(
+          orderId: oid,
+          total: total,
+          contentIds: ids,
+          numItems: n is num ? n.toInt() : ids.length,
+        );
+      }
+    } else {
       final t = widget.data['total'];
       final total = t is num ? t.toDouble() : (double.tryParse('${t ?? ''}') ?? 0);
       final oid = (widget.data['order_number'] ?? widget.data['id'] ?? '').toString();
@@ -124,8 +146,11 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
     final tierAsync = ref.watch(tierProvider);
     final tier = tierAsync.valueOrNull;
     final rawSubtotal = data['subtotal'];
-    final subtotal =
-        rawSubtotal is num ? rawSubtotal.toDouble() : (total ?? 0.0);
+    final isSplit = _parts.length > 1;
+    // A split checkout earns cashback on all its orders.
+    final subtotal = isSplit && SplitOrderPart.sumSubtotal(_parts) != null
+        ? SplitOrderPart.sumSubtotal(_parts)!
+        : (rawSubtotal is num ? rawSubtotal.toDouble() : (total ?? 0.0));
     // Use the shopper's own tier rate (Silver 1.5 → Black 5), not the base rate.
     final cbRate = (tier?.cashbackRate ?? 0) > 0 ? tier!.cashbackRate : config.cashbackRate;
     final cashbackAmount = subtotal >= config.cashbackMinOrder && cbRate > 0
@@ -216,6 +241,14 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                 ),
                 const SizedBox(height: 12),
 
+                // ── one checkout, 2+ orders (cart split) ──────────────────
+                if (isSplit) ...[
+                  SplitOrdersCard(
+                      parts: _parts,
+                      cashOnDelivery: const ['cash_on_delivery', 'cash']
+                          .contains((data['payment_method'] ?? '').toString())),
+                  const SizedBox(height: 12),
+                ] else ...[
                 // ── order number pill ─────────────────────────────────────
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -252,6 +285,7 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                ],
 
                 // thin divider
                 Container(height: 1, color: context.col.border),
@@ -261,8 +295,12 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                 if ((data['payment_method'] ?? '').toString() == 'lypay' && orderId != null) ...[
                   BankTransferCard(
                     orderId: orderId is int ? orderId : int.tryParse(orderId.toString()) ?? 0,
-                    // Amount to transfer = total minus what the wallet already covered.
-                    total: _amountDue(total ?? 0, data['wallet_amount']),
+                    // Amount to transfer = total minus what the wallet already covered; a split
+                    // checkout is ONE transfer of the whole checkout (server amount_due).
+                    total: isSplit
+                        ? SplitOrderPart.checkoutAmountDue(_parts, data) ?? _amountDue(total ?? 0, data['wallet_amount'])
+                        : _amountDue(total ?? 0, data['wallet_amount']),
+                    orderNumbers: isSplit ? [for (final p in _parts) p.orderNumber] : null,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -518,7 +556,8 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
               Expanded(
                 child: GestureDetector(
                   onTap: () {
-                    if (orderId != null) {
+                    // Two orders: «طلباتي» lists both (each also opens from the card above).
+                    if (orderId != null && !isSplit) {
                       context.go('/orders/$orderId');
                     } else {
                       context.go('/orders');
@@ -537,7 +576,9 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          isAr ? 'تتبع الطلب' : 'Track Order',
+                          isSplit
+                              ? (isAr ? 'طلباتي' : 'My orders')
+                              : (isAr ? 'تتبع الطلب' : 'Track Order'),
                           style: TextStyle(
                             fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
                             fontSize: 15,

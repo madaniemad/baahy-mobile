@@ -548,6 +548,12 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
         ),
         const SizedBox(height: 14),
 
+        // One of 2+ orders of one checkout (cart split): which delivery this is, and the other(s).
+        if (order.isSplitPart) ...[
+          _CheckoutPartsCard(order: order),
+          const SizedBox(height: 14),
+        ],
+
         // Where he is — only once Baahy's own driver has started her delivery (`live`, server-decided; never Vanex);
         // the card asks GET orders/{id}/driver-live every 15 s while this page is on screen, and hides when it ends.
         if (isActive && order.deliveryDriver?.live == true) ...[
@@ -867,6 +873,61 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
             ),
           ),
         ),
+      ]),
+    );
+  }
+}
+
+/// «التوصيلة 1 من 2» and a line to open each other order of the same checkout
+/// («التوصيلة 2: #113543043»). Functional placeholder; the design team restyles it.
+class _CheckoutPartsCard extends StatelessWidget {
+  final Order order;
+  const _CheckoutPartsCard({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final others = order.checkoutOrders.where((o) => o.id != order.id).toList()
+      ..sort((a, b) => (a.checkoutPart ?? 0).compareTo(b.checkoutPart ?? 0));
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: context.col.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.col.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.local_shipping_outlined, size: 18, color: AppColors.adaptive(context)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              order.checkoutPart != null
+                  ? context.tr('التوصيلة ${order.checkoutPart} من ${order.checkoutParts}',
+                      'Delivery ${order.checkoutPart} of ${order.checkoutParts}')
+                  : context.tr('طلبك على ${order.checkoutParts} توصيلات', 'Your order is in ${order.checkoutParts} deliveries'),
+              style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'],
+                fontSize: 14, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        for (final o in others)
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => safePush(context, '/orders/${o.id}'),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    '${o.checkoutPart != null ? context.tr('التوصيلة ${o.checkoutPart}', 'Delivery ${o.checkoutPart}') : context.tr('التوصيلة الأخرى', 'The other delivery')}: '
+                    '${o.orderNumber.startsWith('#') ? o.orderNumber : '#${o.orderNumber}'}',
+                    style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
+                      fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.adaptive(context))),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: context.col.ink3),
+              ]),
+            ),
+          ),
       ]),
     );
   }

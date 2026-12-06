@@ -15,6 +15,9 @@ import '../../../core/providers/reorder_provider.dart';
 import '../../../core/providers/app_config_provider.dart';
 import '../../../core/providers/tier_provider.dart';
 import '../../../core/providers/shipping_provider.dart';
+import '../../../core/providers/cart_split_provider.dart';
+import '../../../core/models/cart.dart';
+import '../widgets/split_deliveries_card.dart';
 import '../../../core/providers/welcome_coupon_provider.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/services/pending_checkout_service.dart';
@@ -125,6 +128,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// Set when the server refused this order / payment with `account_restricted`; the card at the
   /// top then shows the server's own message.
   AccountRestriction? _restriction;
+
+  /// Cart split (phase 2): the plan a `422 cart_split_changed` sent back, for the query it answered.
+  /// It replaces the /cart/deliveries answer for that same cart + address + coupon.
+  CartSplitPlan? _splitOverride;
+  CartSplitQuery? _splitOverrideFor;
+
+  /// The placed checkout's product ids and item count: a split checkout's Purchase event covers
+  /// every order's items, not only delivery 1's.
+  List<String> _ckContentIds = const [];
+  int _ckNumItems = 0;
 
   @override
   void initState() {
@@ -298,14 +311,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final st = await settleStoredPendingCheckout(ref);
     if (st == null || !mounted) return;
     if (st.outcome == PendingOutcome.completed && st.orderId != null) {
-      await _goConfirmed(st.orderId, st.orderNumber);
+      await _goConfirmed(st.orderId, st.orderNumber, st.data);
     } else if (st.outcome == PendingOutcome.review) {
       await showPaymentReviewDialog(context, st.message);
       if (mounted) context.go('/home');
     }
   }
 
-  Future<void> _goConfirmed(dynamic orderId, String orderNumber) async {
+  Future<void> _goConfirmed(dynamic orderId, String orderNumber, [Map? src]) async {
     Map<String, dynamic> orderData = {'id': orderId, 'order_number': orderNumber};
     try {
       final orderRes = await ApiClient.instance.dio.get('/orders/$orderId');
@@ -313,7 +326,74 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     } catch (_) {}
     if (!mounted) return;
     setState(() => _loading = false);
-    context.pushReplacement('/order-confirmed', extra: orderData);
+    context.pushReplacement('/order-confirmed', extra: {...orderData, ..._splitExtra(src)});
+  }
+
+  /// The split keys of a payment answer (`orders`, `order_ids`, `order_numbers`, `amount_due`),
+  /// carried through the Mobicash / Masarat sheets' results.
+  static Map<String, dynamic> _carrySplit(dynamic d) => d is Map
+      ? {
+          for (final k in const ['orders', 'order_ids', 'order_numbers', 'amount_due'])
+            if (d[k] != null) k: d[k],
+        }
+      : const {};
+
+  /// One checkout that became 2+ orders (cart split): what the confirmation screen needs to show
+  /// them all — `split_orders` (each with its number, stores and amount when the answer has them),
+  /// `split_amount_due` (the whole checkout) and the checkout's items for the Purchase event.
+  /// Empty for a one-order checkout, so that screen stays exactly as before.
+  Map<String, dynamic> _splitExtra(dynamic src) {
+    if (src is! Map) return const {};
+    final out = <String, dynamic>{};
+    final orders = src['orders'];
+    final nums = src['order_numbers'];
+    if (orders is List && orders.length > 1) {
+      out['split_orders'] = orders;
+    } else if (nums is List && nums.length > 1) {
+      final ids = src['order_ids'] is List ? src['order_ids'] as List : const [];
+      out['split_orders'] = [
+        for (var i = 0; i < nums.length; i++)
+          {
+            'order_number': nums[i],
+            if (i < ids.length) 'id': ids[i],
+            'checkout_part': i + 1,
+            'checkout_parts': nums.length,
+          },
+      ];
+    }
+    if (out.isEmpty) return out;
+    if (src['amount_due'] != null) out['split_amount_due'] = src['amount_due'];
+    if (_ckContentIds.isNotEmpty) {
+      out['split_content_ids'] = _ckContentIds;
+      out['split_num_items'] = _ckNumItems;
+    }
+    return out;
+  }
+
+  /// The /cart/deliveries question for these lines and the chosen address; null with no city yet.
+  CartSplitQuery? _splitQueryFor(List<CartItem> items, String? coupon) {
+    if (!_hasAddressCity) return null;
+    final a = _selectedAddress!;
+    final areaId = a['area_id'];
+    return cartSplitQuery(
+      items: items.map((i) => (productId: i.productId, variationId: i.variationId, quantity: i.quantity)),
+      city: _addressCity,
+      lat: double.tryParse('${a['latitude'] ?? ''}'),
+      lng: double.tryParse('${a['longitude'] ?? ''}'),
+      areaId: areaId is num ? areaId.toInt() : int.tryParse('${areaId ?? ''}'),
+      coupon: coupon,
+    );
+  }
+
+  /// The split shown for [q], or null = today's single delivery (no answer yet, an error, or any
+  /// status but "split"). build() watches; _placeOrder reads the same value it showed.
+  CartSplitPlan? _splitPlanFor(CartSplitQuery? q, {bool watch = false}) {
+    if (q == null) return null;
+    if (_splitOverride != null && _splitOverrideFor == q) {
+      return _splitOverride!.isSplit ? _splitOverride : null;
+    }
+    final plan = (watch ? ref.watch(cartSplitProvider(q)) : ref.read(cartSplitProvider(q))).valueOrNull;
+    return plan != null && plan.isSplit ? plan : null;
   }
 
   /// The gateway took the money but the server could not turn it into an order: show the
@@ -454,7 +534,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           if (clearCart) await ref.read(cartProvider.notifier).clear();
           ref.read(reorderSessionProvider.notifier).state = null;
           ref.invalidate(welcomeCouponProvider);
-          await _goConfirmed(st.orderId, st.orderNumber);
+          await _goConfirmed(st.orderId, st.orderNumber, st.data);
           return;
         case PendingOutcome.review:
           await _paymentReview(st.message, clearCart: clearCart, pendingRef: pendingRef);
@@ -733,16 +813,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
     _watchToken++;
 
+    // The split this screen showed (cart split phase 2), and the question it answered: a
+    // `422 cart_split_changed` replaces the plan for this same question.
+    final splitQuery = _splitQueryFor(
+        isReorder ? reorderSession.items : ref.read(cartProvider).items,
+        isReorder ? null : ref.read(cartProvider).couponCode);
     try {
       final orderItems =
           isReorder ? reorderSession.items : ref.read(cartProvider).items;
       final cart = ref.read(cartProvider);
       final orderSubtotal = isReorder ? reorderSession.subtotal : cart.subtotal;
+      final split = _splitPlanFor(splitQuery);
       // Wallet coverage must use the SAME base the UI shows the customer: the full
       // payable total INCLUDING shipping (and any coupon), not the subtotal. Otherwise an
       // order whose balance sits between subtotal and total is sent as "fully covered by
       // wallet" with the shipping fee silently unaccounted (mirrors effectiveTotal in build).
-      final orderDeliveryFee = isReorder
+      final orderDeliveryFee = split != null
+          ? split.feeTotal
+          : isReorder
           ? (_selectedRate != null
               ? (_selectedRate!.effectiveRate(orderSubtotal) > 0 ? (_distanceFee(_selectedRate, reorderSession.items.map((i) => i.productId), orderSubtotal) ?? _selectedRate!.effectiveRate(orderSubtotal) + _farAreaFee(_selectedRate)) : 0.0)
               : (cart.cityRate?.effectiveRate(orderSubtotal) ??
@@ -803,7 +891,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           'distance_fee': 1,
         if (couponCode != null) 'coupon_code': couponCode,
         if (_notesCtrl.text.trim().isNotEmpty) 'notes': _notesCtrl.text.trim(),
+        // Only when the screen showed the split: exactly the fees shown, in the same order.
+        if (split != null) ...{
+          'cart_split': 1,
+          'split_fees': split.splitFees,
+        },
       };
+      _ckContentIds = [for (final i in orderItems) '${i.productId}'];
+      _ckNumItems = orderItems.fold(0, (n, i) => n + i.quantity);
       // Same order as the attempt that got no answer → same key, so the server returns that
       // order instead of creating a second one. Anything changed → a new attempt, a new key.
       final sig = jsonEncode(body);
@@ -886,7 +981,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         }
       } else {
         // COD / wallet / bank transfer (lypay) — order created immediately
-        final orderData = Map<String, dynamic>.from(resData['data'] as Map);
+        final orderData = {
+          ...Map<String, dynamic>.from(resData['data'] as Map),
+          ..._splitExtra(resData),
+        };
         ref.read(reorderSessionProvider.notifier).state = null;
         ref.invalidate(welcomeCouponProvider);
         if (!isReorder) await ref.read(cartProvider.notifier).clear();
@@ -907,6 +1005,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           final data = e.response?.data;
           if (data is Map && data['message'] != null)
             msg = data['message'].toString();
+          // The delivery split changed since it was shown (nothing placed or charged): show the
+          // new deliveries / fees; she reviews them and presses the button again.
+          if (e.response?.statusCode == 422 && data is Map && data['code'] == 'cart_split_changed' && splitQuery != null) {
+            final plan = CartSplitPlan.fromJson(data);
+            setState(() {
+              _splitOverride = plan;
+              _splitOverrideFor = splitQuery;
+            });
+            // Back to one delivery: read the single-delivery fee again.
+            if (!plan.isSplit) ref.invalidate(distanceFeeProvider);
+          }
           // The server wants a map location this app did not ask for: open the map right away.
           needsPin = e.response?.statusCode == 422 && data is Map && data['errors'] is Map
               && ((data['errors'] as Map).containsKey('shipping_lat') || (data['errors'] as Map).containsKey('shipping_area_id'));
@@ -973,6 +1082,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           final orderRes = await ApiClient.instance.dio.get('/orders/$orderId');
           orderData = Map<String, dynamic>.from(orderRes.data['data'] as Map);
         } catch (_) {}
+        orderData = {...orderData, ..._splitExtra(captureRes.data)};
         await PendingCheckoutService.instance.clear(pendingRef);
         if (clearCart) await ref.read(cartProvider.notifier).clear();
         ref.read(reorderSessionProvider.notifier).state = null;
@@ -1124,6 +1234,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         final orderRes = await ApiClient.instance.dio.get('/orders/$orderId');
         orderData = Map<String, dynamic>.from(orderRes.data['data'] as Map);
       } catch (_) {}
+      orderData = {...orderData, ..._splitExtra(result)};
 
       await PendingCheckoutService.instance.clear(pendingRef);
       if (clearCart) await ref.read(cartProvider.notifier).clear();
@@ -1340,6 +1451,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                       'id': r.data['order_id'],
                                       'order_number':
                                           r.data['order_number'] ?? '',
+                                      ..._carrySplit(r.data),
                                     });
                                   }
                                 } catch (e) {
@@ -1375,6 +1487,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                         'id': done['order_id'],
                                         'order_number':
                                             done['order_number'] ?? '',
+                                        ..._carrySplit(done),
                                       });
                                       return;
                                     }
@@ -1457,6 +1570,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         orderData = Map<String, dynamic>.from(orderRes.data['data'] as Map);
       } catch (_) {}
     }
+    orderData = {...orderData, ..._splitExtra(result)};
 
     if (clearCart) await ref.read(cartProvider.notifier).clear();
     ref.read(reorderSessionProvider.notifier).state = null;
@@ -1637,6 +1751,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                       'id': r.data['order_id'],
                                       'order_number':
                                           r.data['order_number'] ?? '',
+                                      ..._carrySplit(r.data),
                                     });
                                   }
                                 } catch (e) {
@@ -1672,6 +1787,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                         'id': done['order_id'],
                                         'order_number':
                                             done['order_number'] ?? '',
+                                        ..._carrySplit(done),
                                       });
                                       return;
                                     }
@@ -1753,6 +1869,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         orderData = Map<String, dynamic>.from(orderRes.data['data'] as Map);
       } catch (_) {}
     }
+    orderData = {...orderData, ..._splitExtra(result)};
 
     if (clearCart) await ref.read(cartProvider.notifier).clear();
     ref.read(reorderSessionProvider.notifier).state = null;
@@ -1979,10 +2096,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         : _distanceQuery(_hasAddressCity ? _selectedRate : cart.cityRate, cart.items.map((i) => i.productId), cart.subtotal);
     if (distanceQuery != null) ref.watch(distanceFeeProvider(distanceQuery));
     final cartDelivery = _cartDelivery(cart);
-    final deliveryKnown = isReorder
+    // Cart split (phase 2): the stores are far apart, so 2+ deliveries, each with its own fee.
+    // The delivery line and the total then use the sum of those fees (no free delivery on a split
+    // cart, server rule). Null = today's single delivery, unchanged.
+    final splitPlan = _splitPlanFor(
+        _splitQueryFor(effectiveItems, isReorder ? null : cart.couponCode),
+        watch: true);
+    final deliveryKnown = splitPlan != null
+        ? true
+        : isReorder
         ? (selectedRate != null || cart.cityRate != null)
         : cartDelivery.known;
-    final effectiveDeliveryFee = isReorder
+    final effectiveDeliveryFee = splitPlan != null
+        ? splitPlan.feeTotal
+        : isReorder
         ? (selectedRate != null
             ? (selectedRate.effectiveRate(effectiveSubtotal) > 0 ? (_distanceFee(selectedRate, effectiveItems.map((i) => i.productId), effectiveSubtotal) ?? selectedRate.effectiveRate(effectiveSubtotal) + _farAreaFee(selectedRate)) : 0.0)
             : (cart.cityRate?.effectiveRate(effectiveSubtotal) ?? 0))
@@ -2221,7 +2348,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                           Text(
                                               // Show the SAME delivery fee as the order summary — i.e. incl. the
                                               // per-vendor collection fee (and free-shipping) — not the raw base rate.
-                                              '${!deliveryKnown ? '—' : effectiveDeliveryFee == 0 ? context.s.freeText : '${fmtPrice(effectiveDeliveryFee)} ${context.s.lydUnit}'} · ${dayCountLabel(_selectedRate!.deliveryDays, context.isAr)}',
+                                              '${!deliveryKnown ? '—' : effectiveDeliveryFee == 0 && splitPlan == null ? context.s.freeText : '${fmtPrice(effectiveDeliveryFee)} ${context.s.lydUnit}'} · ${dayCountLabel(_selectedRate!.deliveryDays, context.isAr)}',
                                               style: TextStyle(
                                                   fontSize: 11.5,
                                                   color: context.col.ink2,
@@ -2542,6 +2669,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ],
                   const SizedBox(height: 24),
 
+                  // ── Deliveries of a split cart (phase 2) ──────────────
+                  if (splitPlan != null) ...[
+                    SplitDeliveriesCard(
+                        plan: splitPlan,
+                        items: effectiveItems,
+                        cashOnDelivery: _paymentMethod == 'cash_on_delivery' && !walletCoversAll && !nothingDue),
+                    const SizedBox(height: 12),
+                  ],
+
                   // ── Price summary ─────────────────────────────────────
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -2561,6 +2697,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       // A delivery-only coupon discounts nothing, so it gets its own line
                       // instead of a "− 0" that reads like the code was ignored.
                       if (!isReorder &&
+                          splitPlan == null &&
                           cart.discountAmount == 0 &&
                           cart.couponFreeShipping)
                         _SummaryRow(context.s.couponDiscount,
@@ -2569,13 +2706,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       // Blank, not zero, until the city's rate is loaded — zero reads as
                       // free delivery. The total is unknowable for the same reason.
                       _SummaryRow(
-                          context.s.shippingCost,
+                          splitPlan != null
+                              ? _splitFeesLabel(context, splitPlan.deliveries.length)
+                              : context.s.shippingCost,
                           !deliveryKnown
                               ? '—'
-                              : effectiveDeliveryFee == 0
+                              // A split cart's fees never read «مجاني» (Emad 2026-12-06).
+                              : effectiveDeliveryFee == 0 && splitPlan == null
                                   ? context.s.freeText
                                   : '${fmtPrice(effectiveDeliveryFee)} ${context.s.lydUnit}',
-                          color: deliveryKnown && effectiveDeliveryFee == 0
+                          color: deliveryKnown && effectiveDeliveryFee == 0 && splitPlan == null
                               ? AppColors.success
                               : null,
                           ctx: context),
@@ -3458,6 +3598,13 @@ class _ImagePlaceholder extends StatelessWidget {
             size: size * 0.36, color: context.col.ink3),
       );
 }
+
+/// The delivery line of a split cart: «رسوم التوصيلتين» / «رسوم التوصيلات الثلاث».
+String _splitFeesLabel(BuildContext context, int n) => n == 2
+    ? context.tr('رسوم التوصيلتين', 'Fees of the two deliveries')
+    : n == 3
+        ? context.tr('رسوم التوصيلات الثلاث', 'Fees of the three deliveries')
+        : context.tr('رسوم التوصيلات', 'Delivery fees');
 
 Widget _SummaryRow(String label, String value,
         {Color? color, bool bold = false, required BuildContext ctx}) =>
