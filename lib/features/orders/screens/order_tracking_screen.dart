@@ -586,12 +586,21 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
 
         // Bank transfer instructions — while the order awaits a manual transfer.
         if (order.paymentMethod == 'lypay' && order.status == 'pending_payment') ...[
-          BankTransferCard(
-            orderId: order.id,
-            // Amount to transfer = what is still owed (total minus what the wallet already covered).
-            total: amountDue,
-            alreadyUploaded: order.paymentSlip != null && order.paymentSlip!.isNotEmpty,
-          ),
+          Builder(builder: (_) {
+            // A split checkout is paid with ONE transfer (audit 2026-12-06): the whole checkout's amount and every
+            // order it covers, as on the confirmed screen — not this order's share alone.
+            final waiting = order.isSplitPart
+                ? order.checkoutOrders.where((o) => o.status == 'pending_payment').toList()
+                : const <CheckoutOrderRef>[];
+            final whole = waiting.length > 1 && waiting.every((o) => o.amountDue != null);
+            return BankTransferCard(
+              orderId: order.id,
+              // Amount to transfer = what is still owed (total minus what the wallet already covered).
+              total: whole ? waiting.fold<double>(0, (s, o) => s + o.amountDue!) : amountDue,
+              orderNumbers: whole ? [for (final o in waiting) o.orderNumber] : null,
+              alreadyUploaded: order.paymentSlip != null && order.paymentSlip!.isNotEmpty,
+            );
+          }),
           const SizedBox(height: 14),
         ],
 
@@ -891,7 +900,7 @@ class _CheckoutPartsCard extends StatelessWidget {
     final label = order.checkoutPart != null
         ? context.tr('هذا الطلب هو توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
             'This order is delivery ${order.checkoutPart} of ${order.checkoutParts}')
-        : context.tr('طلبك في ${order.checkoutParts} توصيلات منفصلة',
+        : context.tr(order.checkoutParts == 2 ? 'طلبك في توصيلين منفصلين' : 'طلبك في ${order.checkoutParts} توصيلات منفصلة',
             'Your order is in ${order.checkoutParts} deliveries');
     // One quiet row per other order of the same checkout; tapping it opens that order.
     final rows = others.isEmpty ? [null] : others;

@@ -80,13 +80,16 @@ class CartSplitPlan {
   /// Send back exactly these at checkout (`split_fees`), in this order.
   final List<num> splitFees;
   final List<SplitDelivery> deliveries;
+  /// Every delivery's fee came from the server (audit 2026-12-06: a failed distance lookup sends `fee: null`; read as 0
+  /// it showed «توصيل بدون رسوم» and every press then got the same 422). An unknown fee is not a split.
+  final bool feesKnown;
 
-  const CartSplitPlan({required this.status, required this.splitFees, required this.deliveries});
+  const CartSplitPlan({required this.status, required this.splitFees, required this.deliveries, this.feesKnown = true});
 
   static const none = CartSplitPlan(status: 'off', splitFees: [], deliveries: []);
 
   bool get isSplit =>
-      status == 'split' && deliveries.length >= 2 && splitFees.length == deliveries.length;
+      status == 'split' && feesKnown && deliveries.length >= 2 && splitFees.length == deliveries.length;
 
   /// Delivery total shown and charged on a split cart: the sum of the deliveries' fees.
   double get feeTotal => deliveries.fold(0.0, (s, d) => s + d.fee);
@@ -102,10 +105,13 @@ class CartSplitPlan {
     final fees = j['split_fees'] is List
         ? [for (final f in j['split_fees'] as List) f is num ? f : _num(f)]
         : <num>[for (final d in deliveries) d.fee];
+    final known = raw.every((d) => d is Map && d['fee'] != null) &&
+        (j['split_fees'] is! List || (j['split_fees'] as List).every((f) => f != null));
     return CartSplitPlan(
       status: (j['status'] ?? 'off').toString(),
       splitFees: fees,
       deliveries: deliveries,
+      feesKnown: known,
     );
   }
 }

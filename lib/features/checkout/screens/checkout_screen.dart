@@ -152,6 +152,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// State 3: a `422 cart_split_changed` replaced the plan for [_changedFor]. While the screen still
   /// orders that same question: the amber banner, and the old fees struck out beside the new ones.
   CartSplitQuery? _changedFor;
+  /// The amber banner, scrolled into view when it appears (audit 2026-12-06: she presses the bottom button, possibly
+  /// scrolled down, and the banner at the top was the only answer).
+  final _changedBannerKey = GlobalKey();
   Map<int, double> _changedCardFees = const {};
   double? _changedFeeRow;
   double? _changedTotal;
@@ -1176,6 +1179,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             });
             // Back to one delivery: read the single-delivery fee again.
             if (!plan.isSplit) ref.invalidate(distanceFeeProvider);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final c = _changedBannerKey.currentContext;
+              if (c != null && c.mounted) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+            });
             return; // the banner says it; no snackbar on top
           }
           // The server wants a map location this app did not ask for: open the map right away.
@@ -2401,7 +2408,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 children: [
                   // ── Cart split state 3: the delivery split changed ────
                   if (splitChanged) ...[
-                    const SplitChangedBanner(),
+                    SplitChangedBanner(key: _changedBannerKey),
                     const SizedBox(height: 12),
                   ],
                   // ── Account restricted from ordering ──────────────────

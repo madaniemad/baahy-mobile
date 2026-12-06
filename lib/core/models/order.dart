@@ -171,12 +171,17 @@ class CheckoutOrderRef {
   final int? checkoutPart;
   final String status;
   final double total;
+  /// Still owed after the wallet (server 2d934bb0); null from an older server.
+  final double? amountDue;
+  final String paymentMethod;
   const CheckoutOrderRef({
     required this.id,
     required this.orderNumber,
     this.checkoutPart,
     this.status = '',
     this.total = 0,
+    this.amountDue,
+    this.paymentMethod = '',
   });
   factory CheckoutOrderRef.fromJson(Map<String, dynamic> j) => CheckoutOrderRef(
     id: _i(j['id']),
@@ -184,6 +189,8 @@ class CheckoutOrderRef {
     checkoutPart: j['checkout_part'] == null ? null : _i(j['checkout_part']),
     status: (j['status'] ?? '').toString(),
     total: _d(j['total']),
+    amountDue: j['amount_due'] == null ? null : _d(j['amount_due']),
+    paymentMethod: (j['payment_method'] ?? '').toString(),
   );
 }
 
