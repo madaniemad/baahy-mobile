@@ -461,7 +461,7 @@ class _OrderCard extends StatelessWidget {
                   Text('  ·  ', style: TextStyle(color: context.col.ink4)),
                   Text('${order.allItems.length} ${context.s.items}',
                     style: TextStyle(fontSize: 11.5, color: context.col.ink3)),
-                  // One of 2+ orders of one checkout (cart split): «التوصيلة 1 من 2».
+                  // One of 2+ orders of one checkout (cart split): «توصيل طلب 1 من 2».
                   if (order.isSplitPart && order.checkoutPart != null) ...[
                     const SizedBox(width: 8),
                     Flexible(
@@ -473,7 +473,7 @@ class _OrderCard extends StatelessWidget {
                           border: Border.all(color: context.col.border),
                         ),
                         child: Text(
-                          context.tr('التوصيلة ${order.checkoutPart} من ${order.checkoutParts}',
+                          context.tr('توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
                               'Delivery ${order.checkoutPart} of ${order.checkoutParts}'),
                           maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.col.ink2)),

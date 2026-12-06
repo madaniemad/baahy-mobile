@@ -878,8 +878,8 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
   }
 }
 
-/// «التوصيلة 1 من 2» and a line to open each other order of the same checkout
-/// («التوصيلة 2: #113543043»). Functional placeholder; the design team restyles it.
+/// «توصيل طلب 1 من 2» and a line to open each other order of the same checkout
+/// («توصيل طلب 2: #113543043»). Functional placeholder; the design team restyles it.
 class _CheckoutPartsCard extends StatelessWidget {
   final Order order;
   const _CheckoutPartsCard({required this.order});
@@ -903,9 +903,9 @@ class _CheckoutPartsCard extends StatelessWidget {
           Expanded(
             child: Text(
               order.checkoutPart != null
-                  ? context.tr('التوصيلة ${order.checkoutPart} من ${order.checkoutParts}',
+                  ? context.tr('هذا الطلب هو توصيل طلب ${order.checkoutPart} من ${order.checkoutParts}',
                       'Delivery ${order.checkoutPart} of ${order.checkoutParts}')
-                  : context.tr('طلبك على ${order.checkoutParts} توصيلات', 'Your order is in ${order.checkoutParts} deliveries'),
+                  : context.tr('طلبك في ${order.checkoutParts} توصيلات منفصلة', 'Your order is in ${order.checkoutParts} deliveries'),
               style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'],
                 fontSize: 14, fontWeight: FontWeight.w700)),
           ),
@@ -919,7 +919,7 @@ class _CheckoutPartsCard extends StatelessWidget {
               child: Row(children: [
                 Expanded(
                   child: Text(
-                    '${o.checkoutPart != null ? context.tr('التوصيلة ${o.checkoutPart}', 'Delivery ${o.checkoutPart}') : context.tr('التوصيلة الأخرى', 'The other delivery')}: '
+                    '${o.checkoutPart != null ? context.tr('توصيل طلب ${o.checkoutPart}', 'Delivery ${o.checkoutPart}') : context.tr('الطلب الآخر', 'The other order')}: '
                     '${o.orderNumber.startsWith('#') ? o.orderNumber : '#${o.orderNumber}'}',
                     style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
                       fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.adaptive(context))),

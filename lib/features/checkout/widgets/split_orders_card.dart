@@ -95,9 +95,9 @@ class SplitOrderPart {
   }
 }
 
-/// Confirmation screen block for a checkout that became 2+ orders («توصيلة», never «دفعة», which
+/// Confirmation screen block for a checkout that became 2+ orders (masculine «توصيل», never «توصيلة» or «دفعة», which
 /// also means a payment — Emad 2026-12-06): each order number with its stores and amount due, and
-/// «تتبّع التوصيلة N» to open it. Functional placeholder; the design team restyles it.
+/// «تتبّع توصيل طلب N» to open it. Functional placeholder; the design team restyles it.
 class SplitOrdersCard extends StatelessWidget {
   final List<SplitOrderPart> parts;
   /// Cash on delivery: each driver is paid his own delivery's amount.
@@ -118,9 +118,9 @@ class SplitOrdersCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
             n == 2
-                ? context.tr('يصلك على توصيلتين، ولكل توصيلة رقم طلب خاص بها.',
+                ? context.tr('يصلك في توصيلين منفصلين، ولكل توصيل رقم طلب خاص به.',
                     'It arrives in two deliveries, each with its own order number.')
-                : context.tr('يصلك على $n توصيلات، ولكل توصيلة رقم طلب خاص بها.',
+                : context.tr('يصلك في $n توصيلات منفصلة، ولكل توصيل رقم طلب خاص به.',
                     'It arrives in $n deliveries, each with its own order number.'),
             style: const TextStyle(fontSize: 14, height: 1.5, fontWeight: FontWeight.w700)),
         if (cashOnDelivery) ...[
@@ -141,7 +141,7 @@ class SplitOrdersCard extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text.rich(TextSpan(children: [
                       TextSpan(
-                          text: context.tr('التوصيلة ${p.part}  ', 'Delivery ${p.part}  '),
+                          text: context.tr('توصيل طلب ${p.part}  ', 'Delivery ${p.part}  '),
                           style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       TextSpan(
                           text: p.orderNumber.startsWith('#') ? p.orderNumber : '#${p.orderNumber}',
@@ -157,7 +157,7 @@ class SplitOrdersCard extends StatelessWidget {
                           style: TextStyle(fontSize: 12.5, color: context.col.ink1)),
                     ],
                     const SizedBox(height: 4),
-                    Text(context.tr('تتبّع التوصيلة ${p.part}', 'Track delivery ${p.part}'),
+                    Text(context.tr('تتبّع توصيل طلب ${p.part}', 'Track delivery ${p.part}'),
                         style: TextStyle(
                             fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.adaptive(context))),
                   ]),
@@ -175,6 +175,10 @@ class SplitOrdersCard extends StatelessWidget {
             ),
           ),
         ],
+        Divider(height: 18, color: context.col.border),
+        Text(context.tr('يصلك كل توصيل مع مندوب منفصل، وسنوافيك بتحديثات كل طلب.',
+                'Each delivery comes with a separate driver, and we will keep you updated on each order.'),
+            style: TextStyle(fontSize: 12.5, height: 1.5, color: context.col.ink2)),
       ]),
     );
   }

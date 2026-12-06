@@ -3599,9 +3599,9 @@ class _ImagePlaceholder extends StatelessWidget {
       );
 }
 
-/// The delivery line of a split cart: «رسوم التوصيلتين» / «رسوم التوصيلات الثلاث».
+/// The delivery line of a split cart: «رسوم التوصيلين» / «رسوم التوصيلات الثلاث».
 String _splitFeesLabel(BuildContext context, int n) => n == 2
-    ? context.tr('رسوم التوصيلتين', 'Fees of the two deliveries')
+    ? context.tr('رسوم التوصيلين', 'Fees of the two deliveries')
     : n == 3
         ? context.tr('رسوم التوصيلات الثلاث', 'Fees of the three deliveries')
         : context.tr('رسوم التوصيلات', 'Delivery fees');

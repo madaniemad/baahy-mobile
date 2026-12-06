@@ -29,11 +29,13 @@ class SplitDeliveriesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = plan.deliveries.length;
     final title = n == 2
-        ? context.tr('يصلك طلبك على توصيلتين', 'Your order arrives in two deliveries')
-        : context.tr('يصلك طلبك على $n توصيلات', 'Your order arrives in $n deliveries');
+        ? context.tr('طلبك يحتاج توصيلين منفصلين', 'Your order needs two separate deliveries')
+        : context.tr('طلبك يحتاج $n توصيلات منفصلة', 'Your order needs $n separate deliveries');
     final why = n == 2
-        ? context.tr('قد تصل التوصيلتان في وقتين مختلفين.', 'The two deliveries may arrive at different times.')
-        : context.tr('قد تصل التوصيلات في أوقات مختلفة.', 'The deliveries may arrive at different times.');
+        ? context.tr('متاجر المنتجات في طلبك بعيدة كثيراً عن بعضها وتحتاج توصيلين مع مندوبين منفصلين.',
+            'The stores in your order are far apart, so it needs two deliveries with separate drivers.')
+        : context.tr('متاجر المنتجات في طلبك بعيدة كثيراً عن بعضها وتحتاج $n توصيلات مع مندوبين منفصلين.',
+            'The stores in your order are far apart, so it needs $n deliveries with separate drivers.');
 
     return Container(
       width: double.infinity,
@@ -86,10 +88,10 @@ class _DeliveryRow extends StatelessWidget {
     final fee = context.tr('التوصيل ${fmtPrice(d.fee)} د.ل', 'Delivery ${fmtPrice(d.fee)} LD');
     // Never «مجاني» (Emad 2026-12-06): say why this delivery costs less or nothing.
     final why = noFee
-        ? context.tr('توصيل بدون رسوم لأن التوصيلة ضمن الطلب نفسه',
+        ? context.tr('توصيل بدون رسوم لأنه ضمن الطلب نفسه',
             'No delivery fee because this delivery is part of the same order')
         : d.reduced
-            ? context.tr('توصيل مخفّض لأن التوصيلة ضمن الطلب نفسه',
+            ? context.tr('توصيل مخفّض لأنه ضمن الطلب نفسه',
                 'Reduced delivery because this delivery is part of the same order')
             : null;
     final count = d.itemCount;
@@ -97,7 +99,7 @@ class _DeliveryRow extends StatelessWidget {
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(context.tr('التوصيلة $number', 'Delivery $number'),
+            Text(context.tr('توصيل طلب $number', 'Delivery $number'),
                 style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
             if (d.storeNames.isNotEmpty) ...[
               const SizedBox(height: 2),
