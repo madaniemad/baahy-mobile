@@ -1088,6 +1088,33 @@ class _BannerSliderState extends State<_BannerSlider> {
       color: context.col.surface,
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
       child: LayoutBuilder(builder: (context, constraints) {
+        // One banner fills the row (Emad 2026-12-14: «banner looks wrong»). The 88% width only makes sense
+        // when the next banner peeks in beside it; alone it sat against one side with a gap on the other.
+        if (widget.banners.length == 1) {
+          final banner = widget.banners.first;
+          return AspectRatio(
+            aspectRatio: 2.6,
+            child: GestureDetector(
+              onTap: () {
+                if (banner.action != null && banner.action!.isNotEmpty) {
+                  safePush(context, banner.action!);
+                }
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: CachedNetworkImage(
+                  imageUrl: banner.imageUrl,
+                  fit: BoxFit.cover,
+                  memCacheWidth: 1000,
+                  placeholder: (_, __) =>
+                      Container(color: context.col.cardImageBg),
+                  errorWidget: (_, __, ___) =>
+                      Container(color: context.col.cardImageBg),
+                ),
+              ),
+            ),
+          );
+        }
         final itemW = constraints.maxWidth * 0.88;
         final sliderH = itemW / 2.6;
         return Column(
