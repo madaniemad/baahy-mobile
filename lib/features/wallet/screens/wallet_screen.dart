@@ -16,6 +16,7 @@ import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../checkout/screens/payment_webview_screen.dart';
+import '../../business/business_screens.dart';
 
 final _walletProvider = FutureProvider.autoDispose<List<dynamic>>((ref) async {
   final res = await ApiClient.instance.dio.get('/wallet/transactions');
@@ -89,6 +90,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 onQr: () => _showQrSheet(context, user),
               ),
             ),
+            // «بزنس مع باهي»: her earnings balance (hidden while the programme is off for her).
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: BizWalletRow()),
             const SizedBox(height: 16),
 
             walletAsync.when(

@@ -2880,7 +2880,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           '${fmtPrice(effectiveSubtotal)} ${context.s.lydUnit}',
                           ctx: context),
                       if (!isReorder && cart.discountAmount > 0)
-                        _SummaryRow(context.s.couponDiscount,
+                        // «بزنس مع باهي» (S8): a promoter's code reads «خصم 10% على طلبك الأول (رمز NOOR25)».
+                        _SummaryRow(_bizDiscountLabel(ref, cart.couponCode) ?? context.s.couponDiscount,
                             '− ${fmtPrice(cart.discountAmount)} ${context.s.lydUnit}',
                             color: AppColors.success, ctx: context),
                       // A delivery-only coupon discounts nothing, so it gets its own line
@@ -3904,4 +3905,12 @@ class _QtyBtn extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The summary label when the applied code is the promoter offer /coupons/welcome holds for her (S8).
+String? _bizDiscountLabel(WidgetRef ref, String? applied) {
+  final o = ref.watch(welcomeCouponProvider).valueOrNull;
+  if (o == null || applied == null || !o.isBusiness) return null;
+  if (o.code.toUpperCase() != applied.toUpperCase()) return null;
+  return o.appliedAr.isNotEmpty ? o.appliedAr : null;
 }

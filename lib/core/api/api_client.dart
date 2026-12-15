@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show Random, min;
 
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -55,6 +55,26 @@ class ApiClient {
   Future<void> _preloadToken() async {
     await _loadRoute();
     _token = await _secureStorage.read(key: _kToken);
+    _deviceId = await _loadDeviceId();
+  }
+
+  /// This install's id, sent as X-Device-Id. «بزنس مع باهي» uses it to tell whether the app was opened on
+  /// this phone before an account signed up (a promoter is paid for genuinely new customers only). Kept in
+  /// the Keychain, so on iPhone it survives a reinstall; on Android it lasts as long as the install.
+  String? _deviceId;
+  static const _kDeviceId = 'install_device_id';
+
+  static Future<String?> _loadDeviceId() async {
+    try {
+      final saved = await _secureStorage.read(key: _kDeviceId);
+      if (saved != null && saved.length >= 16) return saved;
+      final r = Random.secure();
+      final id = 'app:${List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join()}';
+      await _secureStorage.write(key: _kDeviceId, value: id);
+      return id;
+    } catch (_) {
+      return null;
+    }
   }
 
   static void setUnauthorizedCallback(OnUnauthorized cb) {
@@ -103,6 +123,7 @@ class ApiClient {
         if (_token != null) {
           options.headers['Authorization'] = 'Bearer $_token';
         }
+        if (_deviceId != null) options.headers['X-Device-Id'] = _deviceId;
         if (outsideTripoli && options.method.toUpperCase() == 'GET') {
           options.queryParameters = {...options.queryParameters, 'outside_tripoli': '1'};
         }

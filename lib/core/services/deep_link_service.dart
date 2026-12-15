@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
+import '../api/api_client.dart';
+import '../../features/business/business_api.dart';
 
 const _kPendingReferralCode = 'pending_referral_code';
 
@@ -47,6 +50,9 @@ class DeepLinkService {
     // ONCE on first launch and stash the code as the pending referral — it then surfaces
     // pre-filled + locked on the sign-in screen, exactly like a captured deep link.
     await _maybeCaptureClipboardReferral();
+    // «بزنس مع باهي»: a fresh install with no link and no clipboard marker may still have come from a
+    // promoter's link (baahy.com/r/CODE) opened on this connection in the last 7 days. Asked once.
+    unawaited(_maybeMatchInstallClick());
 
     // Warm start: link tapped while app is already running
     _sub = _appLinks.uriLinkStream.listen(
@@ -71,7 +77,44 @@ class DeepLinkService {
       await prefs.setString(_kPendingReferralCode, code.toUpperCase());
       // Clear the marker so the same code can't later attach to a different account.
       await Clipboard.setData(const ClipboardData(text: ''));
+      unawaited(_bizCode(code.toUpperCase()));
     } catch (_) {}
+  }
+
+  Future<void> _maybeMatchInstallClick() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('biz_install_checked') ?? false) return;
+      await prefs.setBool('biz_install_checked', true);
+      if (_isLoggedIn) return;
+      if (prefs.getString(_kPendingReferralCode) != null) return; // a link or the clipboard already gave one
+      final res = await ApiClient.instance.dio.post('/business/pending',
+          data: {'platform': Platform.isIOS ? 'ios' : 'android'});
+      final d = res.data as Map;
+      if (d['found'] != true) return;
+      final code = '${d['code'] ?? ''}'.toUpperCase();
+      if (code.isEmpty) return;
+      await prefs.setString(_kPendingReferralCode, code);
+      await _container?.read(bizOfferProvider.notifier).save(code, '${d['bar'] ?? ''}');
+    } catch (_) {}
+  }
+
+  /// A code from a link: if it is a live promoter code, keep its offer bar; when signed in, link her now
+  /// (the server refuses an account that is not new, and then no offer is shown).
+  Future<void> _bizCode(String code) async {
+    try {
+      final res = await ApiClient.instance.dio.get('/business/code/$code');
+      final d = res.data as Map;
+      if (d['valid'] != true) return;
+      final bar = '${d['bar'] ?? ''}';
+      if (_isLoggedIn) {
+        await ApiClient.instance.dio.post('/business/attach', data: {'code': code});
+      }
+      await _container?.read(bizOfferProvider.notifier).save(code, bar);
+      if (_isLoggedIn) _container?.invalidate(bizHubProvider);
+    } catch (_) {
+      // 404 (not a promoter code, or the programme is off) or 422 (not a new customer): nothing to show.
+    }
   }
 
   void dispose() {
@@ -116,6 +159,8 @@ class DeepLinkService {
 
     final code = _extractReferralCode(uri);
     if (code != null && code.isNotEmpty) {
+      // A promoter code can still link a signed-in customer whose first order is to come.
+      unawaited(_bizCode(code.toUpperCase()));
       // Don't store the code if user is already signed in — they can't use it anyway
       if (_isLoggedIn) return;
       final prefs = await SharedPreferences.getInstance();
@@ -128,10 +173,10 @@ class DeepLinkService {
     if (uri.scheme == 'baahy' && uri.host == 'invite') {
       return uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
     }
-    // Universal link: https://baahy.com/invite/CODE or the Next.js host
+    // Universal link: https://baahy.com/invite/CODE or the Next.js host; «بزنس مع باهي» links are /r/CODE(?p=ID)
     if ((uri.host == 'baahy.com' || uri.host == 'www.baahy.com' || uri.host == 'baahy-web.vercel.app')
         && uri.pathSegments.length >= 2) {
-      if (uri.pathSegments[0] == 'invite') return uri.pathSegments[1];
+      if (uri.pathSegments[0] == 'invite' || uri.pathSegments[0] == 'r') return uri.pathSegments[1];
     }
     // Query param fallback: ?ref=CODE
     final ref = uri.queryParameters['ref'];

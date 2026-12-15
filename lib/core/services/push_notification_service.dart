@@ -142,6 +142,9 @@ class NotificationTarget {
       case 'second_order_gift':
       case 'welcome_back_offer':
         return '/home';
+      // «بزنس مع باهي»: earnings, level and reminder notices open the hub, from a push and from the bell.
+      case 'business':
+        return '/business';
       // Wishlist alerts are about one product; the wishlist only when none is named.
       case 'wishlist_price_drop':
       case 'wishlist_back_in_stock':

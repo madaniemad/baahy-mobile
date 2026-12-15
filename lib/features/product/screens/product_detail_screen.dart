@@ -25,6 +25,7 @@ import '../../../shared/widgets/product_badges.dart';
 import '../../../shared/widgets/product_card.dart';
 import '../../../shared/widgets/optimized_network_image.dart';
 import '../../../shared/widgets/baahy_plus_badge.dart';
+import '../../business/business_screens.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../../../core/utils/responsive.dart';
 
@@ -659,6 +660,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const BizOfferBar(),
                         // ── Thumbnail strip ───────────────────────────
                         if (product.images.length > 1)
                           SizedBox(
@@ -871,6 +873,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                   ],
                                 ],
                               ),
+                              // «بزنس مع باهي»: a member's reward on this product (S7), or the 10% a
+                              // promoter's link brought her.
+                              BizProductRewardLine(productId: product.id, product: product),
+                              const BizOfferLine(),
                               // Stock indicator
                               const SizedBox(height: 10),
                               Row(children: [
@@ -1183,9 +1189,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       children: [
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => SharePlus.instance.share(ShareParams(
-                              text:
-                                  '${context.isAr ? product.nameAr : product.name}\nhttps://baahy.com/products/${product.id}')),
+                          // «شارك واربح» for a member with a reward on it; the plain share otherwise.
+                          onTap: () async {
+                            if (await bizShareProduct(context, ref, product)) return;
+                            if (!context.mounted) return;
+                            await SharePlus.instance.share(ShareParams(
+                                text:
+                                    '${context.isAr ? product.nameAr : product.name}\nhttps://baahy.com/products/${product.id}'));
+                          },
                           // 1pt transparent ring inside the tap target => 40x40 hit area
                           child: Padding(
                               padding: const EdgeInsetsDirectional.only(end: 3)

@@ -48,6 +48,8 @@
                      opens the browser even on a phone that has the app. Needs the same
                      paths listed in the site's assetlinks/AASA to auto-verify. -->
                 <data android:scheme="https" android:host="baahy.com" android:pathPrefix="/products"/>
+                <!-- «بزنس مع باهي» promoter links baahy.com/r/CODE (the trailing slash keeps /rewards out). -->
+                <data android:scheme="https" android:host="baahy.com" android:pathPrefix="/r/"/>
             </intent-filter>
         </activity>
         <!-- Meta (Facebook) app-events SDK config -->

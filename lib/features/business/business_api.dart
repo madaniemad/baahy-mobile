@@ -1,0 +1,360 @@
+// «بزنس مع باهي» / Business with baahy (Track A, boards approved 15 Dec 2026): the promoter programme.
+//
+// Everything here reads the server's /business/* answers. While the programme is off for this account
+// (admin Settings: business_enabled, or business_test_user_ids for staff testers) the hub answers
+// {enabled:false} and every entry point stays hidden, so this code ships dark.
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/providers/auth_provider.dart';
+
+Dio get _dio => ApiClient.instance.dio;
+
+/// Debug-only preview of the screens with made-up numbers (`flutter run --dart-define=BIZ_DEMO=intro|member`),
+/// so the boards can be checked without a signed-in tester account. Nothing is sent to the server for it; release
+/// builds ignore the flag.
+const String _bizDemoFlag = String.fromEnvironment('BIZ_DEMO');
+const String kBizDemo = kDebugMode ? _bizDemoFlag : '';
+bool get bizDemoOn => kBizDemo.isNotEmpty;
+
+/// Preview modes: `member` (the hub), `ready` (S11, first reward available), `levelup` (S12, a level reached).
+bool get _bizDemoMember => const ['member', 'ready', 'levelup'].contains(kBizDemo);
+
+/// Preview only: «أوافق، أنشئ رمزي» turns the intro preview into a member, so the whole flow can be walked.
+bool _bizDemoJoined = false;
+
+BizHub _demoHub() => BizHub.fromJson({
+      'enabled': true,
+      'programme': {
+        'levels': [
+          {'level': 1, 'name': 'مسوّق', 'from': 1, 'to': 29, 'rate': 10, 'repeat_rate': null},
+          {'level': 2, 'name': 'مؤثر', 'from': 30, 'to': 99, 'rate': 15, 'repeat_rate': null},
+          {'level': 3, 'name': 'شريك', 'from': 100, 'to': null, 'rate': 15, 'repeat_rate': 5},
+        ],
+        'customer_discount': 10, 'customer_discount_cap': 39, 'wallet_bonus': 20, 'bank_min': 50,
+      },
+      'suggested_code': 'NOOR25',
+      if (_bizDemoMember || _bizDemoJoined) ...{
+        'member': {'code': 'NOOR25', 'status': 'active', 'share_url': 'https://baahy.com/r/NOOR25', 'can_change_code': true,
+            'show_name': true, 'has_bank': false, 'balance': 112, 'pending': 136, 'paid_out': 0},
+        'month': kBizDemo == 'levelup'
+            ? {'count': 30, 'pending': 4, 'level': 2, 'level_name': 'مؤثر', 'rate': 15, 'next_level_at': 100, 'left': 70,
+                'next_level_name': 'شريك', 'next_rate': 15, 'rerate_added': 412}
+            : {'count': 3, 'pending': 2, 'level': 1, 'level_name': 'مسوّق', 'rate': 10, 'next_level_at': 30, 'left': 27,
+                'next_level_name': 'مؤثر', 'next_rate': 15},
+        'first_payout': true,
+        'customers': [
+          {'name': 'أحمد ب.', 'status': 'registered', 'chip': 'مسجّل', 'note': 'سجّل ولم يطلب بعد', 'amount': 0, 'potential': 'حتى 10%', 'can_remind': true, 'link_id': 1},
+          {'name': 'مريم ك.', 'status': 'delivered', 'chip': 'تم التوصيل', 'note': '10% من 681 د.ل', 'amount': 68},
+          {'name': 'هند ع.', 'status': 'delivered', 'chip': 'تم التوصيل', 'note': '10% من 441 د.ل', 'amount': 44},
+          {'name': 'سارة م.', 'status': 'confirmed', 'chip': 'مؤكد', 'note': '6% من 400 د.ل', 'amount': 24},
+        ],
+      },
+    });
+
+int _int(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+num _num(dynamic v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
+
+/// Whole numbers print without a decimal point (10, not 10.0).
+String pct(num v) => v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(1);
+
+class BizLevel {
+  final int level;
+  final String name;
+  final int from;
+  final int? to;
+  final num rate;
+  final num? repeatRate;
+  const BizLevel(this.level, this.name, this.from, this.to, this.rate, this.repeatRate);
+  factory BizLevel.fromJson(Map j) => BizLevel(_int(j['level']), '${j['name'] ?? ''}', _int(j['from']),
+      j['to'] == null ? null : _int(j['to']), _num(j['rate']), j['repeat_rate'] == null ? null : _num(j['repeat_rate']));
+}
+
+class BizProgramme {
+  final List<BizLevel> levels;
+  final num discount, discountCap, walletBonus, bankMin;
+  final String headline, footnote, termsUrl;
+  const BizProgramme({required this.levels, required this.discount, required this.discountCap,
+      required this.walletBonus, required this.bankMin, required this.headline, required this.footnote, required this.termsUrl});
+  factory BizProgramme.fromJson(Map j) => BizProgramme(
+        levels: ((j['levels'] as List?) ?? const []).map((e) => BizLevel.fromJson(e as Map)).toList(),
+        discount: _num(j['customer_discount'] ?? 10),
+        discountCap: _num(j['customer_discount_cap'] ?? 39),
+        walletBonus: _num(j['wallet_bonus'] ?? 20),
+        bankMin: _num(j['bank_min'] ?? 50),
+        headline: '${j['headline'] ?? 'اربح حتى 15%* من كل عميل جديد يطلب باستخدام رمزك'}',
+        footnote: '${j['footnote'] ?? '*تختلف المكافأة حسب المنتج، وفق شروط البرنامج'}',
+        termsUrl: '${j['terms_url'] ?? 'https://baahy.com/business/terms'}',
+      );
+
+  /// The highest «حتى X%» on offer (the headline number).
+  num get topRate => levels.isEmpty ? 15 : levels.map((l) => l.rate).reduce((a, b) => a > b ? a : b);
+
+  /// What an order of [price] earns at [rate]: on what she pays after her discount (with its cap), rounded down.
+  int example(num price, num rate) {
+    final off = (price * discount / 100) > discountCap ? discountCap : price * discount / 100;
+    return ((price - off) * rate / 100).floor();
+  }
+}
+
+class BizCustomer {
+  final String name, status, chip;
+  final String? note, potential, repeatNote;
+  final int amount;
+  final bool canRemind;
+  final int? linkId;
+  const BizCustomer({required this.name, required this.status, required this.chip, this.note, this.potential,
+      this.repeatNote, required this.amount, this.canRemind = false, this.linkId});
+  factory BizCustomer.fromJson(Map j) => BizCustomer(
+        name: '${j['name'] ?? ''}', status: '${j['status'] ?? ''}', chip: '${j['chip'] ?? ''}',
+        note: j['note'] as String?, potential: j['potential'] as String?, repeatNote: j['repeat_note'] as String?,
+        amount: _int(j['amount']), canRemind: j['can_remind'] == true, linkId: j['link_id'] == null ? null : _int(j['link_id']),
+      );
+
+  /// How far along the chip row this customer is (registered → paid), for the 6-step bar on each row.
+  int get step => switch (status) {
+        'registered' => 1,
+        'ordered' => 2,
+        'on_the_way' => 3,
+        'delivered' => 4,
+        'confirmed' => 5,
+        'paid' => 6,
+        _ => 0,
+      };
+}
+
+class BizMember {
+  final String code, status, shareUrl;
+  final bool canChangeCode, showName, hasBank;
+  final String? bankHolder, ibanLast4;
+  final int balance, pending, paidOut;
+  const BizMember({required this.code, required this.status, required this.shareUrl, required this.canChangeCode,
+      required this.showName, required this.hasBank, this.bankHolder, this.ibanLast4,
+      required this.balance, required this.pending, required this.paidOut});
+  factory BizMember.fromJson(Map j) => BizMember(
+        code: '${j['code'] ?? ''}', status: '${j['status'] ?? 'active'}', shareUrl: '${j['share_url'] ?? ''}',
+        canChangeCode: j['can_change_code'] == true, showName: j['show_name'] == true, hasBank: j['has_bank'] == true,
+        bankHolder: j['bank_holder'] as String?, ibanLast4: j['iban_last4'] as String?,
+        balance: _int(j['balance']), pending: _int(j['pending']), paidOut: _int(j['paid_out']),
+      );
+  bool get active => status == 'active';
+}
+
+class BizMonth {
+  final int count, pending, level, left;
+  final String levelName;
+  final num rate;
+  final int? nextAt;
+  final String? nextName;
+  final num? nextRate;
+
+  /// What reaching this month's level added to the pending balance (S12 «+N د.ل»).
+  final int rerateAdded;
+  const BizMonth({required this.count, required this.pending, required this.level, required this.left,
+      required this.levelName, required this.rate, this.nextAt, this.nextName, this.nextRate, this.rerateAdded = 0});
+  factory BizMonth.fromJson(Map j) => BizMonth(
+        count: _int(j['count']), pending: _int(j['pending']), level: _int(j['level']), left: _int(j['left']),
+        levelName: '${j['level_name'] ?? ''}', rate: _num(j['rate']),
+        nextAt: j['next_level_at'] == null ? null : _int(j['next_level_at']),
+        nextName: j['next_level_name'] as String?, nextRate: j['next_rate'] == null ? null : _num(j['next_rate']),
+        rerateAdded: _int(j['rerate_added']),
+      );
+}
+
+class BizHub {
+  final bool enabled;
+  final BizProgramme? programme;
+  final BizMember? member;
+  final String? suggestedCode;
+  final BizMonth? month;
+  final bool firstPayout;
+  final List<BizCustomer> customers;
+  const BizHub({required this.enabled, this.programme, this.member, this.suggestedCode, this.month,
+      this.firstPayout = false, this.customers = const []});
+  static const off = BizHub(enabled: false);
+  factory BizHub.fromJson(Map j) => j['enabled'] != true
+      ? off
+      : BizHub(
+          enabled: true,
+          programme: j['programme'] is Map ? BizProgramme.fromJson(j['programme'] as Map) : null,
+          member: j['member'] is Map ? BizMember.fromJson(j['member'] as Map) : null,
+          suggestedCode: j['suggested_code'] as String?,
+          month: j['month'] is Map ? BizMonth.fromJson(j['month'] as Map) : null,
+          firstPayout: j['first_payout'] == true,
+          customers: ((j['customers'] as List?) ?? const []).map((e) => BizCustomer.fromJson(e as Map)).toList(),
+        );
+  bool get isMember => member != null;
+}
+
+/// The hub (S3 / S9). Off, signed out or unreachable → [BizHub.off], so callers only check `enabled`.
+final bizHubProvider = FutureProvider<BizHub>((ref) async {
+  if (bizDemoOn) return _demoHub();
+  final signedIn = ref.watch(authProvider.select((a) => a.isLoggedIn));
+  if (!signedIn) return BizHub.off;
+  try {
+    final res = await _dio.get('/business');
+    return BizHub.fromJson(res.data as Map);
+  } catch (_) {
+    return BizHub.off;
+  }
+});
+
+/// A member's reward on one product (S7): 0 = show nothing (not a member, programme off, or no margin).
+final bizProductRewardProvider = FutureProvider.autoDispose.family<({int reward, String? label, String? url}), int>((ref, id) async {
+  final hub = await ref.watch(bizHubProvider.future);
+  if (!hub.enabled || !(hub.member?.active ?? false)) return (reward: 0, label: null, url: null);
+  if (bizDemoOn) return (reward: 36, label: null, url: 'https://baahy.com/r/NOOR25?p=$id');
+  try {
+    final res = await _dio.get('/business/products/$id/reward');
+    final d = res.data as Map;
+    return (reward: _int(d['reward']), label: d['label'] as String?, url: d['share_url'] as String?);
+  } catch (_) {
+    return (reward: 0, label: null, url: null);
+  }
+});
+
+class BizPick {
+  final int id, price, reward;
+  final int? oldPrice;
+  final String name, shareUrl;
+  final String? image;
+  const BizPick({required this.id, required this.price, required this.reward, this.oldPrice,
+      required this.name, required this.shareUrl, this.image});
+  factory BizPick.fromJson(Map j) => BizPick(id: _int(j['id']), price: _int(j['price']), reward: _int(j['reward']),
+      oldPrice: j['old_price'] == null ? null : _int(j['old_price']), name: '${j['name'] ?? ''}',
+      shareUrl: '${j['share_url'] ?? ''}', image: j['image'] as String?);
+}
+
+/// «منتجات مقترحة للمشاركة اليوم» (S6).
+final bizPicksProvider = FutureProvider.autoDispose<List<BizPick>>((ref) async {
+  if (bizDemoOn) {
+    // Real products (public list) with made-up rewards, so the row shows real photos.
+    try {
+      final res = await _dio.get('/products', queryParameters: {'per_page': 6, 'sort': 'popular'});
+      final list = ((res.data as Map)['data'] is Map ? (res.data['data']['data'] as List) : (res.data['data'] as List));
+      return list.take(6).map((e) {
+        final m = e as Map;
+        final price = _num(m['sale_price'] ?? m['price']).toInt();
+        final imgs = m['images'] is List ? m['images'] as List : const [];
+        return BizPick(id: _int(m['id']), price: price, reward: (price * 0.09).floor(), name: '${m['name_ar'] ?? m['name'] ?? ''}',
+            shareUrl: 'https://baahy.com/r/NOOR25?p=${m['id']}', image: imgs.isNotEmpty ? '${imgs.first}' : m['image'] as String?);
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+  try {
+    final res = await _dio.get('/business/picks');
+    return (((res.data as Map)['items'] as List?) ?? const []).map((e) => BizPick.fromJson(e as Map)).toList();
+  } catch (_) {
+    return const [];
+  }
+});
+
+/// The server's Arabic reason from a 422, or a generic line.
+String bizError(Object e, bool isAr) {
+  if (e is DioException) {
+    final m = e.response?.data is Map ? (e.response!.data as Map)['message'] : null;
+    if (m is String && m.isNotEmpty) return m;
+    if (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout) {
+      return isAr ? 'تعذّر الاتصال، حاول مرة أخرى' : 'Could not connect, try again';
+    }
+  }
+  return isAr ? 'حدث خطأ، حاول مرة أخرى' : 'Something went wrong, try again';
+}
+
+class BizApi {
+  static Future<({bool ok, String? message})> checkCode(String code) async {
+    if (bizDemoOn) return (ok: true, message: 'الرمز متاح');
+    final res = await _dio.get('/business/code-check', queryParameters: {'code': code});
+    final d = res.data as Map;
+    return (ok: d['ok'] == true, message: d['message'] as String?);
+  }
+
+  static Future<String> join(String code) async {
+    if (bizDemoOn) {
+      _bizDemoJoined = true;
+      return code;
+    }
+    final res = await _dio.post('/business/join', data: {'code': code, 'accept_terms': true});
+    return '${(res.data as Map)['code']}';
+  }
+
+  static Future<String> changeCode(String code) async {
+    final res = await _dio.post('/business/code', data: {'code': code});
+    return '${(res.data as Map)['code']}';
+  }
+
+  static Future<void> setShowName(bool on) => _dio.post('/business/settings', data: {'show_name': on});
+
+  /// Wallet (+bonus at once) or bank (Saturday run). Returns the server's withdrawal row.
+  static Future<Map> withdraw({required String method, String? iban, String? holder, String? bank}) async {
+    final res = await _dio.post('/business/withdraw', data: {
+      'method': method,
+      if (iban != null) 'iban': iban,
+      if (holder != null) 'holder': holder,
+      if (bank != null) 'bank': bank,
+    });
+    return ((res.data as Map)['withdrawal'] as Map?) ?? const {};
+  }
+
+  /// «سجّل ولم يطلب بعد» → a ready, polite message with her link (the server never gives us the phone).
+  static Future<String> remindText(int linkId) async {
+    final res = await _dio.post('/business/customers/$linkId/remind');
+    return '${(res.data as Map)['text'] ?? ''}';
+  }
+
+  /// Counted for the weekly report; never blocks the share.
+  static void shared(String format, {int? productId}) {
+    if (bizDemoOn) return;
+    _dio.post('/business/shared', data: {'format': format, if (productId != null) 'product_id': productId}).ignore();
+  }
+}
+
+// ── The offer a promoter's link brought (the customer's side, S8 Friend) ───────────────────────────────────────
+
+/// «عرض من نور: خصم 10% على طلبك الأول», kept 7 days after a link (or the install match), shown above the
+/// product page and on sign-in. The code itself also goes into the pending referral code, so sign-up carries it.
+class BizOffer {
+  final String code;
+  final String bar;
+  final DateTime expires;
+  const BizOffer(this.code, this.bar, this.expires);
+}
+
+class BizOfferNotifier extends StateNotifier<BizOffer?> {
+  BizOfferNotifier() : super(null) {
+    _load();
+  }
+  static const _k = 'biz_offer_v1';
+
+  Future<void> _load() async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getStringList(_k);
+    if (raw == null || raw.length != 3) return;
+    final exp = DateTime.tryParse(raw[2]);
+    if (exp == null || exp.isBefore(DateTime.now())) {
+      await p.remove(_k);
+      return;
+    }
+    state = BizOffer(raw[0], raw[1], exp);
+  }
+
+  Future<void> save(String code, String bar) async {
+    final exp = DateTime.now().add(const Duration(days: 7));
+    state = BizOffer(code, bar, exp);
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList(_k, [code, bar, exp.toIso8601String()]);
+  }
+
+  Future<void> clear() async {
+    state = null;
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_k);
+  }
+}
+
+final bizOfferProvider = StateNotifierProvider<BizOfferNotifier, BizOffer?>((ref) => BizOfferNotifier());

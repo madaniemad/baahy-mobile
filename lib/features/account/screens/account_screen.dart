@@ -17,6 +17,7 @@ import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../../business/business_screens.dart';
 
 const _kActiveStatuses = ['out_for_delivery'];
 
@@ -228,6 +229,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
           _ReferralCard(giverAmount: config.referralGiverAmount),
 
           const SizedBox(height: 20),
+
+          // ── «بزنس مع باهي» (hidden while the programme is off for her) ─────
+          const BizAccountCard(),
 
           // ── Menu group 1 ─────────────────────────────────────────────────
           _MenuGroup([

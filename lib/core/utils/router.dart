@@ -52,6 +52,8 @@ import '../../features/friends/screens/qr_profile_screen.dart';
 import '../../features/friends/screens/privacy_settings_screen.dart';
 import '../../features/friends/screens/username_setup_screen.dart';
 import '../shell/main_shell.dart';
+import '../../features/business/business_screens.dart';
+import '../../features/business/business_api.dart' show bizDemoOn;
 import '../../features/orders/demo/order_demo.dart' show orderDemoOn;
 
 final _rootNavKey     = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -77,6 +79,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       // "Page Not Found". Land it on a real screen instead: signed-out users go to sign-in
       // (where the code pre-fills), signed-in users just go home (a referral can't apply to
       // an existing account).
+      // «بزنس مع باهي» promoter link https://baahy.com/r/CODE(?p=PRODUCT): the code is kept by DeepLinkService;
+      // she lands on the product she was sent, or the home page.
+      if (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'r') {
+        final p = int.tryParse(uri.queryParameters['p'] ?? '');
+        return p != null ? '/product/$p' : '/home';
+      }
+      // The programme's own screens (push notices carry baahy://business).
+      if (uri.host == 'business') {
+        return ref.read(authProvider).isLoggedIn || bizDemoOn ? '/business' : '/signin';
+      }
       final isInvite = uri.host == 'invite'
           || (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'invite');
       if (isInvite) {
@@ -109,10 +121,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
       // '/chat' is here too: baahy AI is signed-in only, and gating it at the
       // router means a deep link can't bypass the hidden entry points.
-      const _socialPaths = ['/friends', '/settings/privacy', '/username-setup', '/chat'];
+      const _socialPaths = ['/friends', '/settings/privacy', '/username-setup', '/chat', '/business'];
       if (_socialPaths.any((p) => path == p || path.startsWith('$p/'))) {
         final isLoggedIn = ref.read(authProvider).isLoggedIn;
-        if (!isLoggedIn) return '/signin';
+        if (!isLoggedIn && !(bizDemoOn && path.startsWith('/business'))) return '/signin';
       }
       return null;
     },
@@ -224,6 +236,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           EditAddressScreen(address: state.extra as Map<String, dynamic>?)),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/wallet',     builder: (_, __) => const WalletScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/referral',      builder: (_, __) => const ReferralScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business',      builder: (_, __) => const BusinessHubScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/join', builder: (_, state) =>
+          BusinessJoinScreen(change: state.uri.queryParameters['change'] == '1')),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/rewards-hub',   builder: (_, __) => const RewardsHubScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/settings',      builder: (_, __) => const SettingsScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/return-policy', builder: (_, __) => const ReturnPolicyScreen()),

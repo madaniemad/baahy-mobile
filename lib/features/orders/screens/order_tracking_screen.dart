@@ -26,6 +26,7 @@ import '../demo/order_demo.dart';
 import '../widgets/return_request_card.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../../business/business_screens.dart';
 
 Future<void> _shareOrderPdf(BuildContext context, Order order) async {
   try {
@@ -746,6 +747,16 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
 
         // What she asked through "Need help?", with our status and answer.
         HelpRequestsCard(orderId: order.id),
+
+        // «بزنس مع باهي» (S2): she just received it, the moment she is happiest with us. Hidden while the
+        // programme is off for her.
+        if (order.status == 'delivered' && order.allItems.isNotEmpty)
+          BizDeliveredPrompt(
+            productId: order.allItems.first.productId,
+            productName: context.isAr ? order.allItems.first.productNameAr : order.allItems.first.productName,
+            image: order.allItems.first.productImage,
+            price: order.allItems.first.price.round(),
+          ),
 
         // Actions
         if (order.status == 'delivered') ...[

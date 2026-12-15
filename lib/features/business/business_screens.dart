@@ -1,0 +1,2461 @@
+// «بزنس مع باهي» screens (boards approved 15 Dec 2026, ~/baahy Marketing/business-with-baahy-2026-12/).
+//   S1 account card · S2 delivered prompt · S3 hub (not a member) · S4 choose code · S5 code ready
+//   S6 share sheet + 9:16 share card · S7 product reward line · S9 member hub · S10 withdraw
+//   S11 first payout · S12 level reached
+// Copy: formal Arabic, «رمزك التسويقي», عميل (never زبون/صديق), whole dinars, the one footnote.
+import 'dart:math';
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/models/product.dart';
+import '../../core/providers/auth_provider.dart';
+import '../../core/utils/l10n.dart';
+import '../../core/utils/navigation.dart';
+import '../../shared/theme/app_theme.dart';
+import 'business_api.dart';
+
+const _fb = ['Tajawal'];
+TextStyle _t(double size, FontWeight w, Color c, {double? h}) =>
+    TextStyle(fontFamily: 'Manrope', fontFamilyFallback: _fb, fontSize: size, fontWeight: w, color: c, height: h);
+
+const _navy = Color(0xFF13234A);
+const _navy2 = Color(0xFF0B1630);
+const _tealDeep = Color(0xFF0E98A1);
+const _tealSoft = Color(0xFFE3F9FA);
+
+/// «112 د.ل» with the number isolated so it never mirrors in Arabic.
+/// «10%» kept in that order inside Arabic text (bare, the bidi algorithm shows «%10»).
+String pctL(num v) => '\u2066${pct(v)}%\u2069';
+
+/// Server text like «حتى 10%»: isolate each percentage so the sign is not mirrored in Arabic.
+String _isoPct(String s) => s.replaceAllMapped(RegExp(r'\d+(?:\.\d+)?%'), (m) => '\u2066${m[0]}\u2069');
+
+/// A level name after «لتصبح»: the accusative (مؤثر → مؤثراً) for a one-word name that can take it.
+String _asPredicate(String name) {
+  final n = name.trim();
+  if (n.contains(' ') || n.isEmpty || RegExp(r'[ةاىءًٌٍ]$').hasMatch(n)) return n;
+  return '$nاً';
+}
+
+/// Board style for money: a big number with a small «د.ل».
+Widget _money(BuildContext c, num v, double size, Color color, {FontWeight w = FontWeight.w900}) => Text.rich(
+      TextSpan(children: [
+        TextSpan(text: '${v.toInt()}', style: _t(size, w, color, h: 1.1)),
+        TextSpan(text: c.isAr ? ' د.ل' : ' LYD', style: _t(size * 0.5, FontWeight.w600, color)),
+      ]),
+      textDirection: c.isAr ? TextDirection.rtl : TextDirection.ltr,
+    );
+
+String _lyd(BuildContext c, num v) => c.isAr ? '\u2066${v.toInt()}\u2069 د.ل' : '${v.toInt()} LYD';
+
+String _footnote(BuildContext c, BizProgramme? p) => p?.footnote ?? '*تختلف المكافأة حسب المنتج، وفق شروط البرنامج';
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S1 · Account card (above «طلباتي»)
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+class BizAccountCard extends ConsumerWidget {
+  const BizAccountCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hub = ref.watch(bizHubProvider).valueOrNull;
+    if (hub == null || !hub.enabled) return const SizedBox.shrink();
+    final m = hub.member;
+    if (m == null) return _BizAccountInvite(topRate: hub.programme?.topRate ?? 15);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: GestureDetector(
+        onTap: () => safePush(context, '/business'),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            gradient: const LinearGradient(
+                begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [_navy, Color(0xFF125F74)]),
+          ),
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), shape: BoxShape.circle),
+              child: const Icon(Icons.ios_share_rounded, color: AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('بزنس مع باهي', style: _t(15, FontWeight.w800, Colors.white)),
+                const SizedBox(height: 3),
+                Text('رصيدك ${_lyd(context, m.balance)} · قيد الانتظار ${_lyd(context, m.pending)}',
+                    style: _t(12.5, FontWeight.w600, Colors.white.withValues(alpha: 0.9))),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(12)),
+              child: Text('عملائي', style: _t(12, FontWeight.w700, Colors.white)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Board S1: the invitation on the account screen for someone who has not joined yet.
+class _BizAccountInvite extends StatelessWidget {
+  final num topRate;
+  const _BizAccountInvite({required this.topRate});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: GestureDetector(
+          onTap: () => safePush(context, '/business'),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: const LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [AppColors.primary, Color(0xFF12BAC5)]),
+              boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.25), blurRadius: 18, offset: const Offset(0, 6))],
+            ),
+            child: Stack(children: [
+              // The soft disc behind the gift.
+              PositionedDirectional(
+                top: -50,
+                end: -40,
+                child: Container(
+                  width: 170,
+                  height: 170,
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.13), shape: BoxShape.circle),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('جديد', style: _t(12.5, FontWeight.w700, Colors.white.withValues(alpha: 0.9))),
+                      Text('بزنس مع باهي', style: _t(22, FontWeight.w900, Colors.white, h: 1.3)),
+                      const SizedBox(height: 2),
+                      Text.rich(
+                        TextSpan(children: [
+                          const TextSpan(text: 'اربح حتى '),
+                          TextSpan(text: pctL(topRate), style: _t(15.5, FontWeight.w900, Colors.white)),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.top,
+                            child: Text('*', style: _t(12, FontWeight.w900, Colors.white)),
+                          ),
+                          const TextSpan(text: ' من كل عميل جديد يطلب باستخدام رمزك'),
+                        ]),
+                        style: _t(15, FontWeight.w500, Colors.white, h: 1.45),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('اعرف المزيد', style: _t(16, FontWeight.w800, Colors.white)),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 14),
+                      ]),
+                      const SizedBox(height: 8),
+                      Text('*تختلف المكافأة حسب المنتج، وفق شروط البرنامج',
+                          style: _t(11.5, FontWeight.w500, Colors.white.withValues(alpha: 0.85))),
+                    ]),
+                  ),
+                  const SizedBox(width: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 22),
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: const Icon(Icons.card_giftcard_rounded, color: AppColors.primary, size: 28),
+                    ),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Wallet screen: «رصيدك من بزنس مع باهي» (members) or the programme line.
+class BizWalletRow extends ConsumerWidget {
+  const BizWalletRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hub = ref.watch(bizHubProvider).valueOrNull;
+    if (hub == null || !hub.enabled) return const SizedBox.shrink();
+    final m = hub.member;
+    return GestureDetector(
+      onTap: () => safePush(context, '/business'),
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+        child: Row(children: [
+          const Icon(Icons.ios_share_rounded, color: AppColors.teal700, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+                m == null ? 'بزنس مع باهي: اربح من كل عميل جديد يطلب باستخدام رمزك' : 'رصيدك من بزنس مع باهي: ${_lyd(context, m.balance)}',
+                style: _t(13, FontWeight.w700, context.col.ink0)),
+          ),
+          Text('اعرف المزيد', style: _t(12, FontWeight.w700, AppColors.teal700)),
+        ]),
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S2 · After delivery (order screen)
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+class BizDeliveredPrompt extends ConsumerWidget {
+  final int? productId;
+  final String? productName;
+  final String? image;
+  final int? price;
+  const BizDeliveredPrompt({super.key, this.productId, this.productName, this.image, this.price});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hub = ref.watch(bizHubProvider).valueOrNull;
+    if (hub == null || !hub.enabled) return const SizedBox.shrink();
+    final rate = hub.programme?.topRate ?? 15;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      decoration: BoxDecoration(
+        color: context.col.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary, width: 2),
+        boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.14), blurRadius: 22, offset: const Offset(0, 8))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.favorite_border_rounded, color: AppColors.primary, size: 26),
+          const SizedBox(width: 10),
+          Expanded(child: Text('هل أعجبك طلبك؟', style: _t(21, FontWeight.w900, context.col.ink0))),
+        ]),
+        const SizedBox(height: 8),
+        Text.rich(
+          TextSpan(children: [
+            const TextSpan(text: 'روّج له لمتابعيك وعملائك، واربح حتى '),
+            TextSpan(text: pctL(rate), style: _t(16, FontWeight.w900, context.col.ink0)),
+            WidgetSpan(alignment: PlaceholderAlignment.top, child: Text('*', style: _t(12, FontWeight.w900, context.col.ink0))),
+            const TextSpan(text: ' من كل عميل جديد يطلب باستخدام رمزك.'),
+          ]),
+          style: _t(15.5, FontWeight.w500, context.col.ink0, h: 1.55),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton(
+            onPressed: () {
+              if (hub.member == null) {
+                safePush(context, '/business');
+                return;
+              }
+              showBizShareSheet(context, productId: productId, productName: productName, image: image, price: price);
+            },
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+            child: Text('شارك المنتج', style: _t(17, FontWeight.w800, Colors.white)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: Text('ولعملائك الجدد خصم ${pctL(hub.programme?.discount ?? 10)}', style: _t(13.5, FontWeight.w500, context.col.ink2)),
+        ),
+        const SizedBox(height: 4),
+        Center(
+          child: Text(_footnote(context, hub.programme), textAlign: TextAlign.center, style: _t(11.5, FontWeight.w400, context.col.ink3)),
+        ),
+      ]),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S7 · Product page: reward line (members) and the offer a link brought (customers)
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+class BizProductRewardLine extends ConsumerWidget {
+  final int productId;
+  final Product? product;
+  const BizProductRewardLine({super.key, required this.productId, this.product});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = ref.watch(bizProductRewardProvider(productId)).valueOrNull;
+    if (r == null || r.reward <= 0) return const SizedBox.shrink();
+    const green = AppColors.success;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: green.withValues(alpha: context.isDark ? 0.10 : 0.07),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: green.withValues(alpha: 0.35)),
+          ),
+          child: Row(children: [
+            const Icon(Icons.monetization_on_outlined, size: 20, color: green),
+            const SizedBox(width: 8),
+            Expanded(
+              child: r.label != null
+                  ? Text(r.label!, style: _t(14.5, FontWeight.w800, context.col.ink0))
+                  : Text.rich(
+                      TextSpan(children: [
+                        const TextSpan(text: 'مكافأتك من هذا المنتج: حتى '),
+                        TextSpan(text: '${r.reward.toInt()}', style: _t(17, FontWeight.w900, green)),
+                        TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w600, green)),
+                      ]),
+                      style: _t(14.5, FontWeight.w800, context.col.ink0),
+                    ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        // Board S7's «شارك واربح». Add to cart stays the page's own bottom button.
+        SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: ElevatedButton(
+            onPressed: () =>
+                product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                elevation: 0,
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Icon(Icons.ios_share_rounded, size: 18, color: Colors.white),
+              const SizedBox(width: 8),
+              Text('شارك واربح', style: _t(16, FontWeight.w800, Colors.white)),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The share icon on the product page: «شارك واربح» for members with a reward on it. Returns false when the
+/// caller should fall back to the plain share.
+Future<bool> bizShareProduct(BuildContext context, WidgetRef ref, Product p) async {
+  final r = ref.read(bizProductRewardProvider(p.id)).valueOrNull;
+  if (r == null || r.reward <= 0) return false;
+  await showBizShareSheet(context,
+      productId: p.id,
+      productName: context.isAr ? p.nameAr : p.name,
+      image: p.images.isNotEmpty ? p.images.first : null,
+      price: (p.salePrice ?? p.price).round(),
+      oldPrice: p.salePrice != null ? p.price.round() : null,
+      url: r.url);
+  return true;
+}
+
+/// «عرض من نور: خصم 10% على طلبك الأول»: above the product page while a promoter's offer is held.
+class BizOfferBar extends ConsumerWidget {
+  const BizOfferBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final o = ref.watch(bizOfferProvider);
+    if (o == null || o.bar.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      color: _navy,
+      child: Row(children: [
+        const Icon(Icons.local_offer_outlined, size: 16, color: AppColors.primary),
+        const SizedBox(width: 8),
+        Expanded(child: Text(o.bar, style: _t(12.5, FontWeight.w700, Colors.white))),
+      ]),
+    );
+  }
+}
+
+/// Under the price, while a promoter's offer is held: «خصم 10% على طلبك الأول (رمز NOOR25)».
+class BizOfferLine extends ConsumerWidget {
+  const BizOfferLine({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final o = ref.watch(bizOfferProvider);
+    if (o == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(children: [
+        const Icon(Icons.local_offer_outlined, size: 15, color: AppColors.teal700),
+        const SizedBox(width: 6),
+        Flexible(child: Text('خصم \u206610%\u2069 على طلبك الأول (رمز ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
+      ]),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// Hub: S3 (not a member) and S9 (member)
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+class BusinessHubScreen extends ConsumerStatefulWidget {
+  const BusinessHubScreen({super.key});
+  @override
+  ConsumerState<BusinessHubScreen> createState() => _BusinessHubScreenState();
+}
+
+class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
+  bool _levelChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Always fresh on open: balances and statuses move with deliveries.
+    Future.microtask(() => ref.invalidate(bizHubProvider));
+  }
+
+  Future<void> _checkLevel(BizHub hub) async {
+    if (_levelChecked || hub.month == null || hub.member == null) return;
+    _levelChecked = true;
+    final p = await SharedPreferences.getInstance();
+    // S11: the first reward has become available (balance > 0, never withdrawn). Once per code.
+    final mem = hub.member!;
+    final readyKey = 'biz_first_ready_seen_${mem.code}';
+    if (hub.firstPayout && mem.balance > 0 && (p.getBool(readyKey) != true || kBizDemo == 'ready') && mounted) {
+      await p.setBool(readyKey, true);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _FirstRewardScreen(
+          hub: hub,
+          onWithdraw: () {
+            Navigator.of(context).pop();
+            showBizWithdrawSheet(context, ref, ref.read(bizHubProvider).valueOrNull ?? hub);
+          },
+        ),
+      ));
+    }
+    final m = hub.month!;
+    final now = DateTime.now();
+    final key = 'biz_level_seen_${now.year}_${now.month}';
+    final seen = p.getInt(key);
+    await p.setInt(key, m.level);
+    // A level above the first, reached since she last looked this month (S12). Not on first sight of a month
+    // that already started at level 1.
+    if (((seen != null && m.level > seen && m.level > 1) || kBizDemo == 'levelup') && mounted) {
+      await showBizLevelUp(context, hub);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(bizHubProvider);
+    final hub = async.valueOrNull;
+    if (hub != null && hub.isMember) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkLevel(hub));
+    }
+    // The hub opens on the navy header: white status bar text (boards S3/S9).
+    final dark = hub != null && hub.enabled;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : (context.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark),
+      child: Scaffold(
+        backgroundColor: context.col.bg,
+        body: async.isLoading && hub == null
+            ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+            : hub == null || !hub.enabled
+                ? _Unavailable()
+                : RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: () async => ref.invalidate(bizHubProvider),
+                    child: hub.isMember ? _MemberView(hub: hub) : _IntroView(hub: hub),
+                  ),
+      ),
+    );
+  }
+}
+
+class _Unavailable extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Column(children: [
+          Align(alignment: AlignmentDirectional.centerStart, child: BackButton(color: context.col.ink0)),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text('بزنس مع باهي غير متاح حالياً', textAlign: TextAlign.center, style: _t(15, FontWeight.w600, context.col.ink2)),
+              ),
+            ),
+          ),
+        ]),
+      );
+}
+
+class _HubHeaderBar extends StatelessWidget {
+  final String? code;
+  const _HubHeaderBar({this.code});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: Stack(alignment: Alignment.center, children: [
+          Text('بزنس مع باهي', style: _t(18, FontWeight.w800, Colors.white)),
+          PositionedDirectional(
+            start: 0,
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+              onPressed: () => context.canPop() ? context.pop() : context.go('/account'),
+            ),
+          ),
+          if (code != null)
+            PositionedDirectional(
+              end: 12,
+              child: GestureDetector(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: code!));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ رمزك $code')));
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(9999)),
+                  child: Text(code!, textDirection: TextDirection.ltr, style: _t(13, FontWeight.w800, Colors.white)),
+                ),
+              ),
+            ),
+        ]),
+      );
+}
+
+// ── S3 ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+class _IntroView extends StatelessWidget {
+  final BizHub hub;
+  const _IntroView({required this.hub});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = hub.programme!;
+    final top = pct(p.topRate);
+    return Column(children: [
+      Expanded(
+        child: ListView(padding: EdgeInsets.zero, children: [
+          Stack(children: [
+            Container(
+              height: 330,
+              clipBehavior: Clip.hardEdge,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_navy, Color(0xFF12808F), Color(0xFF14A3B0)]),
+              ),
+              // The board's faint arc on the side of the header.
+              child: Stack(children: [
+                PositionedDirectional(
+                  top: 150,
+                  start: -150,
+                  child: Container(
+                    width: 300,
+                    height: 300,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.35), width: 1.5),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            SafeArea(
+              bottom: false,
+              child: Column(children: [
+                const _HubHeaderBar(),
+                const SizedBox(height: 4),
+                Text('روّج لباهي بين متابعيك وعملائك', style: _t(16, FontWeight.w500, Colors.white.withValues(alpha: 0.85))),
+                const SizedBox(height: 4),
+                Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('اربح حتى ', style: _t(30, FontWeight.w800, Colors.white)),
+                  Text('$top%', textDirection: TextDirection.ltr, style: _t(66, FontWeight.w900, Colors.white, h: 1)),
+                  Padding(padding: const EdgeInsets.only(bottom: 40), child: Text('*', style: _t(26, FontWeight.w800, Colors.white))),
+                ]),
+                const SizedBox(height: 6),
+                Text('من كل عميل جديد يطلب باستخدام رمزك', style: _t(17, FontWeight.w500, Colors.white)),
+                const SizedBox(height: 26),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: context.col.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: context.col.border),
+                      boxShadow: AppShadows.shadowCard,
+                    ),
+                    child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _Step(n: 1, icon: Icons.ios_share_rounded, label: 'شارك رمزك'),
+                      _Step(n: 2, icon: Icons.inventory_2_outlined, label: 'يطلب العميل ويستلم طلبه'),
+                      _Step(n: 3, icon: Icons.paid_outlined, label: 'تحصل على مكافأتك'),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Row(children: [
+              Text('كم تربح؟', style: _t(19, FontWeight.w800, context.col.ink0)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('حسب عدد عملائك الجدد هذا الشهر',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: _t(12.5, FontWeight.w500, context.col.ink3)),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _LevelsCard(p: p)),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.star_border_rounded, size: 18, color: AppColors.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                  child: Text('عند بلوغك مستوى جديداً، تُحتسب جميع طلبات الشهر بنسبة المستوى الجديد',
+                      style: _t(13, FontWeight.w700, context.col.ink0, h: 1.5))),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Text(p.footnote, style: _t(11.5, FontWeight.w400, context.col.ink3)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => launchUrl(Uri.parse(p.termsUrl), mode: LaunchMode.inAppBrowserView),
+                child: Text('الشروط والأحكام', style: _t(12.5, FontWeight.w700, AppColors.teal700)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ]),
+      ),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          child: _PrimaryButton(label: 'ابدأ الآن', onTap: () => safePush(context, '/business/join')),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _Step extends StatelessWidget {
+  final int n;
+  final IconData icon;
+  final String label;
+  const _Step({required this.n, required this.icon, required this.label});
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(children: [
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), shape: BoxShape.circle),
+              child: Icon(icon, color: AppColors.primary, size: 22),
+            ),
+            PositionedDirectional(
+              top: -5,
+              start: -6,
+              child: Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(color: _navy2, shape: BoxShape.circle),
+                child: Text('$n', style: _t(11, FontWeight.w800, Colors.white)),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(label, textAlign: TextAlign.center, style: _t(13.5, FontWeight.w800, context.col.ink0, h: 1.4)),
+        ]),
+      );
+}
+
+class _LevelsCard extends StatelessWidget {
+  final BizProgramme p;
+  const _LevelsCard({required this.p});
+
+  static const _icons = [Icons.ios_share_rounded, Icons.group_outlined, Icons.star_border_rounded];
+
+  String _range(BizLevel l) => l.to == null ? '${l.from} عميل جديد فأكثر' : '\u2066${l.from}–${l.to}\u2069 عميلاً جديداً';
+
+  @override
+  Widget build(BuildContext context) {
+    const ex = 480;
+    final rates = p.levels.map((l) => l.rate).toSet().toList()..sort();
+    return Container(
+      decoration:
+          BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border), color: context.col.surface),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (var i = 0; i < p.levels.length; i++) ...[
+          if (i > 0) Divider(height: 1, color: context.col.border),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: i == p.levels.length - 1 ? _navy2 : _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(_icons[i.clamp(0, 2)], size: 17, color: i == p.levels.length - 1 ? const Color(0xFFF5C518) : _tealDeep),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(p.levels[i].name, style: _t(16, FontWeight.w800, context.col.ink0)),
+                  const SizedBox(height: 2),
+                  Text(_range(p.levels[i]), style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                ]),
+              ),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: 'حتى ', style: _t(15, FontWeight.w700, i == 0 ? context.col.ink0 : _tealDeep)),
+                  TextSpan(text: pctL(p.levels[i].rate), style: _t(22, FontWeight.w900, i == 0 ? context.col.ink0 : _tealDeep)),
+                ])),
+                if (p.levels[i].repeatRate != null && p.levels[i].repeatRate! > 0)
+                  Text.rich(TextSpan(style: _t(11.5, FontWeight.w500, context.col.ink3), children: [
+                    const TextSpan(text: '+ حتى '),
+                    TextSpan(text: pctL(p.levels[i].repeatRate!), style: _t(11.5, FontWeight.w800, context.col.ink0)),
+                    const TextSpan(text: ' من طلباته التالية'),
+                  ])),
+              ]),
+            ]),
+          ),
+        ],
+        Container(
+          width: double.infinity,
+          color: _tealSoft.withValues(alpha: context.isDark ? 0.08 : 0.55),
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('مثال: طلب بقيمة ${_lyd(context, ex)}', style: _t(12.5, FontWeight.w500, context.col.ink2)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 18, runSpacing: 4, children: [
+              for (final r in rates)
+                Text.rich(TextSpan(style: _t(13.5, FontWeight.w500, context.col.ink0), children: [
+                  TextSpan(text: '${p.levels.where((l) => l.rate == r).map((l) => l.name).join(' و')}: حتى '),
+                  TextSpan(text: pct(p.example(ex, r)), style: _t(17, FontWeight.w900, context.col.ink0)),
+                  TextSpan(text: context.isAr ? ' د.ل' : ' LYD'),
+                ])),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+// ── S9 ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+class _MemberView extends ConsumerWidget {
+  final BizHub hub;
+  const _MemberView({required this.hub});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final m = hub.member!;
+    final month = hub.month;
+    final p = hub.programme!;
+    return ListView(padding: EdgeInsets.zero, children: [
+      Stack(children: [
+        Container(
+          height: 300,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_navy, Color(0xFF14405C)]),
+          ),
+        ),
+        SafeArea(
+          bottom: false,
+          child: Column(children: [
+            _HubHeaderBar(code: m.code),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('رصيدك', style: _t(13, FontWeight.w500, Colors.white70)),
+                    _money(context, m.balance, 40, Colors.white),
+                  ]),
+                ),
+                Expanded(
+                  child: Column(children: [
+                    Text('قيد الانتظار', style: _t(13, FontWeight.w500, Colors.white70)),
+                    _money(context, m.pending, 30, const Color(0xFF6FE3EA), w: FontWeight.w800),
+                  ]),
+                ),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () => showBizWithdrawSheet(context, ref, hub),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: _navy2,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 26),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                    child: Text('سحب', style: _t(16, FontWeight.w800, _navy2)),
+                  ),
+                ),
+              ]),
+            ),
+            if (month != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'هذا الشهر: '),
+                      TextSpan(text: '${month.count}', style: _t(14.5, FontWeight.w900, Colors.white)),
+                      TextSpan(text: month.count == 1 ? ' عميل جديد استلم طلبه' : ' عملاء جدد استلموا طلباتهم'),
+                    ]),
+                    style: _t(14.5, FontWeight.w500, Colors.white.withValues(alpha: 0.92)),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
+            if (month != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _LevelProgress(month: month)),
+          ]),
+        ),
+      ]),
+      if (!m.active)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration:
+                BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.danger.withValues(alpha: 0.4))),
+            child: Text('رمزك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
+        child: Row(children: [
+          Text('عملائي', style: _t(20, FontWeight.w800, context.col.ink0)),
+          const Spacer(),
+          if (m.active)
+            GestureDetector(
+              onTap: () => showBizShareSheet(context),
+              child: Text('شارك مجدداً', style: _t(15, FontWeight.w800, AppColors.primary)),
+            ),
+        ]),
+      ),
+      if (hub.customers.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border), color: context.col.surface),
+            child: Column(children: [
+              Text('لا يوجد عملاء بعد', style: _t(15, FontWeight.w800, context.col.ink0)),
+              const SizedBox(height: 4),
+              Text('شارك رمزك ${m.code} ليظهر هنا كل عميل جديد يطلب باستخدامه',
+                  textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.5)),
+              const SizedBox(height: 12),
+              _PrimaryButton(label: 'شاركه الآن', onTap: () => showBizShareSheet(context)),
+            ]),
+          ),
+        )
+      else
+        for (final c in hub.customers) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: _CustomerRow(c: c)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+        child: Text(p.footnote, style: _t(11.5, FontWeight.w400, context.col.ink3)),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(children: [
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(p.termsUrl), mode: LaunchMode.inAppBrowserView),
+            child: Text('الشروط والأحكام', style: _t(12.5, FontWeight.w700, AppColors.teal700)),
+          ),
+          const Spacer(),
+          TextButton(
+            onPressed: () => _showSettings(context, ref, m),
+            child: Text('الإعدادات', style: _t(12.5, FontWeight.w700, context.col.ink2)),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 30),
+    ]);
+  }
+}
+
+class _LevelProgress extends StatelessWidget {
+  final BizMonth month;
+  const _LevelProgress({required this.month});
+
+  @override
+  Widget build(BuildContext context) {
+    final next = month.nextAt;
+    final frac = next == null || next == 0 ? 1.0 : (month.count / next).clamp(0.0, 1.0);
+    final now = DateTime.now();
+    final reset = DateTime(now.year, now.month + 1, 1);
+    const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    final near = next != null && month.left > 0 && month.left <= 5;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: context.col.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.col.border),
+        boxShadow: AppShadows.shadowCard,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), shape: BoxShape.circle),
+            child: const Icon(Icons.ios_share_rounded, color: _tealDeep, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('مستواك هذا الشهر', style: _t(12.5, FontWeight.w500, context.col.ink3)),
+              Text('${month.levelName} · حتى ${pctL(month.rate)}', style: _t(18, FontWeight.w900, context.col.ink0)),
+            ]),
+          ),
+          if (month.nextName != null) ...[
+            Text('التالي', style: _t(12.5, FontWeight.w500, context.col.ink3)),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration:
+                  BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(9999)),
+              child: Text('${month.nextName} · حتى ${pctL(month.nextRate ?? 0)}', style: _t(12, FontWeight.w800, _tealDeep)),
+            ),
+          ],
+        ]),
+        const SizedBox(height: 14),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(9999),
+          child: LinearProgressIndicator(
+            value: frac == 0 ? 0.03 : frac,
+            minHeight: 9,
+            backgroundColor: context.col.border,
+            valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          if (next != null)
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '${month.count}', style: _t(14, FontWeight.w900, context.col.ink0)),
+                TextSpan(text: ' من $next هذا الشهر'),
+              ]),
+              style: _t(13, FontWeight.w500, context.col.ink2),
+            ),
+          const Spacer(),
+          Text('يبدأ العدّ من جديد في ${reset.day} ${months[reset.month - 1]}', style: _t(12, FontWeight.w500, context.col.ink3)),
+        ]),
+        if (next != null && month.nextName != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            near
+                ? 'تبقّى ${month.left} عملاء وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
+                : 'تبقّى ${month.left} عميلاً لتصبح ${_asPredicate(month.nextName!)}',
+            style: _t(15, FontWeight.w600, context.col.ink0),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+class _CustomerRow extends StatelessWidget {
+  final BizCustomer c;
+  const _CustomerRow({required this.c});
+
+  (Color, Color) _chip(BuildContext context) => switch (c.status) {
+        'registered' => (const Color(0xFFFFF1DC), const Color(0xFFC77A0A)),
+        'void' || 'not_received' => (context.col.border, context.col.ink2),
+        _ => (_tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), _tealDeep),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = _chip(context);
+    final initial = c.name.isNotEmpty ? c.name.characters.first : '·';
+    final steps = c.step;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration:
+          BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), shape: BoxShape.circle),
+            child: Text(initial, style: _t(19, FontWeight.w800, AppColors.primary)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.name, style: _t(16, FontWeight.w800, context.col.ink0)),
+              const SizedBox(height: 3),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9999)),
+                child: Text(c.chip, style: _t(12, FontWeight.w800, fg)),
+              ),
+            ]),
+          ),
+          if (c.amount > 0)
+            _money(context, c.amount, 21, context.col.ink0)
+          else if (c.potential != null)
+            Text(_isoPct(c.potential!), style: _t(15, FontWeight.w700, context.col.ink3)),
+        ]),
+        if (steps > 0) ...[
+          const SizedBox(height: 10),
+          Directionality(
+            textDirection: Directionality.of(context),
+            child: Row(children: [
+              for (var i = 1; i <= 6; i++) ...[
+                if (i > 1) const SizedBox(width: 4),
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i <= steps ? AppColors.primary : context.col.border,
+                      borderRadius: BorderRadius.circular(9999),
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ],
+        if (c.note != null || c.repeatNote != null || c.canRemind) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (c.note != null) Text(_isoPct(c.note!), style: _t(12.5, FontWeight.w500, context.col.ink2)),
+                if (c.repeatNote != null) Text(c.repeatNote!, style: _t(12, FontWeight.w600, _tealDeep)),
+              ]),
+            ),
+            if (c.canRemind && c.linkId != null) _RemindButton(linkId: c.linkId!),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+class _RemindButton extends StatefulWidget {
+  final int linkId;
+  const _RemindButton({required this.linkId});
+  @override
+  State<_RemindButton> createState() => _RemindButtonState();
+}
+
+class _RemindButtonState extends State<_RemindButton> {
+  bool _busy = false;
+
+  Future<void> _go() async {
+    setState(() => _busy = true);
+    try {
+      final text = await BizApi.remindText(widget.linkId);
+      // We never hold her phone: WhatsApp opens with the message ready, she picks the chat.
+      final wa = Uri.parse('whatsapp://send?text=${Uri.encodeComponent(text)}');
+      if (!await launchUrl(wa)) {
+        await SharePlus.instance.share(ShareParams(text: text));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _busy
+      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+      : GestureDetector(onTap: _go, child: Text('إرسال تذكير', style: _t(14, FontWeight.w800, AppColors.primary)));
+}
+
+Future<void> _showSettings(BuildContext context, WidgetRef ref, BizMember m) async {
+  var show = m.showName;
+  await showModalBottomSheet(
+    context: context,
+    backgroundColor: context.col.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setS) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('الإعدادات', style: _t(18, FontWeight.w800, ctx.col.ink0)),
+            const SizedBox(height: 10),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeTrackColor: AppColors.primary,
+              value: show,
+              title: Text('إظهار اسمي الأول في العرض', style: _t(14, FontWeight.w700, ctx.col.ink0)),
+              subtitle: Text(
+                  show ? 'يرى عميلك: «عرض من ${ref.read(authProvider).user?.name.split(' ').first ?? ''}»' : 'يرى عميلك: «عرض خاص»',
+                  style: _t(12, FontWeight.w500, ctx.col.ink3)),
+              onChanged: (v) async {
+                setS(() => show = v);
+                try {
+                  await BizApi.setShowName(v);
+                  ref.invalidate(bizHubProvider);
+                } catch (_) {
+                  setS(() => show = !v);
+                }
+              },
+            ),
+            if (m.canChangeCode) ...[
+              const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('تغيير رمزك التسويقي', style: _t(14, FontWeight.w700, ctx.col.ink0)),
+                subtitle: Text('يمكنك تغييره مرة واحدة فقط', style: _t(12, FontWeight.w500, ctx.col.ink3)),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  safePush(context, '/business/join?change=1');
+                },
+              ),
+            ],
+          ]),
+        ),
+      ),
+    ),
+  );
+}
+
+class _PrimaryButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final bool busy;
+  const _PrimaryButton({required this.label, this.onTap, this.busy = false});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        height: 54,
+        child: ElevatedButton(
+          onPressed: busy ? null : onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.4),
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          child: busy
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : Text(label, style: _t(17, FontWeight.w800, Colors.white)),
+        ),
+      );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S4 · Choose your code  →  S5 · Code ready
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+class BusinessJoinScreen extends ConsumerStatefulWidget {
+  /// true = a member changing her code (once), not joining.
+  final bool change;
+  const BusinessJoinScreen({super.key, this.change = false});
+  @override
+  ConsumerState<BusinessJoinScreen> createState() => _BusinessJoinScreenState();
+}
+
+class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
+  final _ctrl = TextEditingController();
+  Timer? _debounce;
+  bool? _ok;
+  String? _msg;
+  bool _checking = false, _busy = false, _filled = false;
+  String? _done; // the code, once created (S5)
+
+  static const _terms = [
+    'تُحتسب المكافأة للعملاء الجدد على باهي فقط',
+    'تُصرف المكافأة بعد التوصيل وانتهاء مدة الإرجاع',
+    'لا تُحتسب طلباتك الشخصية',
+    'يُربط كل عميل بأول رمز يستخدمه فقط',
+    'يحق لباهي إيقاف أي رمز يُساء استخدامه',
+  ];
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String v) {
+    _debounce?.cancel();
+    final code = v.trim().toUpperCase();
+    setState(() {
+      _ok = null;
+      _msg = null;
+    });
+    if (code.length < 4) return;
+    _debounce = Timer(const Duration(milliseconds: 450), () => _check(code));
+  }
+
+  Future<void> _check(String code) async {
+    setState(() => _checking = true);
+    try {
+      final r = await BizApi.checkCode(code);
+      if (!mounted || _ctrl.text.trim().toUpperCase() != code) return;
+      setState(() {
+        _ok = r.ok;
+        _msg = r.message;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _msg = bizError(e, true));
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    final code = _ctrl.text.trim().toUpperCase();
+    setState(() => _busy = true);
+    try {
+      final got = widget.change ? await BizApi.changeCode(code) : await BizApi.join(code);
+      ref.invalidate(bizHubProvider);
+      if (!mounted) return;
+      if (widget.change) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('رمزك الجديد: $got')));
+        context.pop();
+      } else {
+        setState(() => _done = got);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _ok = false;
+          _msg = bizError(e, true);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = ref.watch(bizHubProvider).valueOrNull;
+    if (!_filled && hub?.suggestedCode != null && !widget.change) {
+      _filled = true;
+      _ctrl.text = hub!.suggestedCode!;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _check(_ctrl.text));
+    }
+    if (_done != null) return _ReadyView(code: _done!);
+    final valid = _ok == true && !_checking;
+    return Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: AppBar(
+        backgroundColor: context.col.surface,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: true,
+        title: Text(widget.change ? 'غيّر رمزك' : 'اختر رمزك', style: _t(17, FontWeight.w800, context.col.ink0)),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 22, 20, 24), children: [
+        Text('رمزك التسويقي', style: _t(24, FontWeight.w800, context.col.ink0)),
+        const SizedBox(height: 4),
+        Text('يُدخله عملاؤك عند الطلب أو يصلهم عبر رابطك. يمكنك تغييره مرة واحدة فقط.',
+            style: _t(14, FontWeight.w500, context.col.ink3, h: 1.55)),
+        const SizedBox(height: 18),
+        // The whole field is left-to-right: the code on the left, «متاح ✓» on the right (board S4).
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: TextField(
+            controller: _ctrl,
+            onChanged: _onChanged,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.left,
+            textCapitalization: TextCapitalization.characters,
+            maxLength: 12,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+              TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
+            ],
+            style: _t(30, FontWeight.w900, context.col.ink0).copyWith(letterSpacing: 4),
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: 'NOOR25',
+              hintStyle: _t(30, FontWeight.w800, context.col.ink4).copyWith(letterSpacing: 4),
+              contentPadding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
+              filled: valid,
+              fillColor: _tealSoft.withValues(alpha: context.isDark ? 0.10 : 0.5),
+              enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                      color: _ok == false ? AppColors.danger : (valid ? AppColors.primary : context.col.border), width: valid ? 2 : 1.3)),
+              focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: _ok == false ? AppColors.danger : AppColors.primary, width: 2)),
+              suffixIcon: _checking
+                  ? const Padding(
+                      padding: EdgeInsets.all(16), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
+                  : _ok == true
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 16),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text('متاح', style: _t(15, FontWeight.w800, AppColors.success)),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.check_rounded, color: AppColors.success, size: 24),
+                          ]),
+                        )
+                      : null,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _ok == false && _msg != null ? _msg! : 'من 4 إلى 12 حرفاً أو رقماً، دون أسماء علامات تجارية',
+          style: _t(13, FontWeight.w500, _ok == false ? AppColors.danger : context.col.ink3),
+        ),
+        if (!widget.change) ...[
+          const SizedBox(height: 34),
+          Text('باختصار', style: _t(18, FontWeight.w800, context.col.ink0)),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _terms.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), shape: BoxShape.circle),
+                  child: Text('${i + 1}', style: _t(12, FontWeight.w800, AppColors.primary)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(_terms[i], style: _t(15, FontWeight.w500, context.col.ink0, h: 1.45))),
+              ]),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: GestureDetector(
+              onTap: () =>
+                  launchUrl(Uri.parse(hub?.programme?.termsUrl ?? 'https://baahy.com/business/terms'), mode: LaunchMode.inAppBrowserView),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text('اطّلع على الشروط والأحكام كاملة', style: _t(14.5, FontWeight.w800, AppColors.primary)),
+              ),
+            ),
+          ),
+        ],
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          child: _PrimaryButton(
+            label: widget.change ? 'حفظ الرمز الجديد' : 'أوافق، أنشئ رمزي',
+            busy: _busy,
+            onTap: valid ? _submit : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadyView extends StatelessWidget {
+  final String code;
+  const _ReadyView({required this.code});
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: _navy2,
+          body: Stack(children: [
+            // Board S5: navy with a soft teal glow behind the code, and confetti.
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(0, -0.45),
+                    radius: 0.95,
+                    colors: [Color(0xFF155E78), Color(0xFF12284E), Color(0xFF101D45)],
+                    stops: [0, 0.55, 1],
+                  ),
+                ),
+              ),
+            ),
+            const Positioned.fill(child: BizConfetti()),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+                child: Column(children: [
+                  const Spacer(flex: 3),
+                  Text('رمزك جاهز', style: _t(28, FontWeight.w800, Colors.white)),
+                  const SizedBox(height: 26),
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    padding: const EdgeInsets.fromLTRB(16, 26, 16, 18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 30, offset: const Offset(0, 12))],
+                    ),
+                    child: Column(children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child:
+                            Text(code, textDirection: TextDirection.ltr, style: _t(42, FontWeight.w900, _navy2).copyWith(letterSpacing: 4)),
+                      ),
+                      const SizedBox(height: 10),
+                      GestureDetector(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: code));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ رمزك $code')));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.copy_rounded, size: 18, color: AppColors.primary),
+                            const SizedBox(width: 6),
+                            Text('نسخ الرمز', style: _t(15, FontWeight.w800, AppColors.primary)),
+                          ]),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 26),
+                  Text('شاركه الآن، وستبدأ بالربح فور استلام أول عميل لطلبه',
+                      textAlign: TextAlign.center, style: _t(16, FontWeight.w500, Colors.white.withValues(alpha: 0.88), h: 1.55)),
+                  const Spacer(flex: 5),
+                  _PrimaryButton(label: 'شاركه الآن', onTap: () => showBizShareSheet(context)),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: OutlinedButton(
+                      onPressed: () => context.pushReplacement('/business'),
+                      style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                      child: Text('تعرّف على طرق الربح', style: _t(17, FontWeight.w800, Colors.white)),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Confetti from the boards (S5, S11, S12): fixed pieces that drift into place once.
+class BizConfetti extends StatefulWidget {
+  final int seed;
+  const BizConfetti({super.key, this.seed = 7});
+  @override
+  State<BizConfetti> createState() => _BizConfettiState();
+}
+
+class _BizConfettiState extends State<BizConfetti> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..forward();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) => CustomPaint(painter: _ConfettiPainter(Curves.easeOutCubic.transform(_c.value), widget.seed)),
+        ),
+      );
+}
+
+class _ConfettiPainter extends CustomPainter {
+  final double t;
+  final int seed;
+  _ConfettiPainter(this.t, this.seed);
+  static const _colors = [
+    Color(0xFF1FD7E2),
+    Color(0xFF6FD6DE),
+    Color(0xFF5FCBD6),
+    Color(0xFFE5B93A),
+    Color(0xFFE58AAE),
+    Color(0xFFE6EAEF),
+  ];
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Random(seed);
+    final paint = Paint();
+    for (var i = 0; i < 22; i++) {
+      // Mostly the top half and the sides, never over the middle of the card.
+      final x = r.nextDouble() * size.width;
+      var y = r.nextDouble() * size.height * 0.5;
+      if (x > size.width * 0.15 && x < size.width * 0.85 && y > size.height * 0.30) y -= size.height * 0.18;
+      final w = 7.0 + r.nextDouble() * 9, h = 9.0 + r.nextDouble() * 12;
+      final angle = r.nextDouble() * pi;
+      paint.color = _colors[r.nextInt(_colors.length)].withValues(alpha: 0.9 * t);
+      canvas.save();
+      canvas.translate(x, y - (1 - t) * 60);
+      canvas.rotate(angle + (1 - t) * 1.2);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: w, height: h), const Radius.circular(2.5)), paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConfettiPainter o) => o.t != t;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S6 · Share sheet
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+/// One product (from the product page, a pick or a delivered order) or, with no product, her general card.
+Future<void> showBizShareSheet(BuildContext context,
+    {int? productId, String? productName, String? image, int? price, int? oldPrice, String? url}) {
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.col.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (_) => _ShareSheet(
+      item: productId == null
+          ? null
+          : _ShareItem(id: productId, name: productName ?? '', image: image, price: price, oldPrice: oldPrice, url: url),
+    ),
+  );
+}
+
+class _ShareItem {
+  final int id;
+  final String name;
+  final String? image, url;
+  final int? price, oldPrice;
+  const _ShareItem({required this.id, required this.name, this.image, this.price, this.oldPrice, this.url});
+}
+
+class _ShareSheet extends ConsumerWidget {
+  final _ShareItem? item;
+  const _ShareSheet({this.item});
+
+  String _link(BizMember m, _ShareItem? it) {
+    if (it == null) return m.shareUrl;
+    if (it.url != null && it.url!.isNotEmpty) return it.url!;
+    return '${m.shareUrl}${m.shareUrl.contains('?') ? '&' : '?'}p=${it.id}';
+  }
+
+  String _message(BizHub hub, _ShareItem? it) {
+    final m = hub.member!;
+    final d = pct(hub.programme?.discount ?? 10);
+    final head = it == null ? 'تسوّق من باهي' : it.name;
+    return '$head\nخصم $d% على طلبك الأول برمز ${m.code}\n${_link(m, it)}';
+  }
+
+  Future<void> _go(BuildContext context, BizHub hub, String format, _ShareItem? it) async {
+    final m = hub.member!;
+    BizApi.shared(format, productId: it?.id);
+    switch (format) {
+      case 'message':
+        final text = _message(hub, it);
+        final wa = Uri.parse('whatsapp://send?text=${Uri.encodeComponent(text)}');
+        if (!await launchUrl(wa)) await SharePlus.instance.share(ShareParams(text: text));
+      case 'qr':
+        if (!context.mounted) return;
+        await showDialog(context: context, builder: (_) => _QrDialog(code: m.code, link: _link(m, it)));
+      default: // status / story: the 9:16 card
+        if (!context.mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => BizCardScreen(
+            code: m.code,
+            link: _link(m, it),
+            discount: hub.programme?.discount ?? 10,
+            productName: it?.name,
+            image: it?.image,
+            price: it?.price,
+            oldPrice: it?.oldPrice,
+            caption: _message(hub, it),
+          ),
+        ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hub = ref.watch(bizHubProvider).valueOrNull;
+    final m = hub?.member;
+    if (hub == null || m == null) {
+      return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+    }
+    final picks = ref.watch(bizPicksProvider).valueOrNull ?? const [];
+    final p = hub.programme;
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: item == null ? 0.82 : 0.6,
+      minChildSize: 0.4,
+      maxChildSize: 0.94,
+      builder: (ctx, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(18, 10, 18, 24), children: [
+        Center(
+            child: Container(
+                width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+        const SizedBox(height: 16),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('شارك واربح', style: _t(24, FontWeight.w900, context.col.ink0)),
+              const SizedBox(height: 4),
+              Text('خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، وحتى ${pctL(p?.topRate ?? 15)}* لك',
+                  style: _t(14.5, FontWeight.w500, context.col.ink2)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration:
+                BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
+            child: Text(m.code, textDirection: TextDirection.ltr, style: _t(14, FontWeight.w900, AppColors.primary)),
+          ),
+        ]),
+        if (item != null) ...[
+          const SizedBox(height: 14),
+          Row(children: [
+            if (item!.image != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: CachedNetworkImage(
+                    imageUrl: Product.resolveImageUrl(item!.image) ?? '',
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.contain,
+                    errorWidget: (_, __, ___) => const SizedBox(width: 48, height: 48)),
+              ),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(item!.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w700, context.col.ink0))),
+          ]),
+        ],
+        const SizedBox(height: 22),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _Format(
+              icon: Icons.donut_large_rounded,
+              bg: const Color(0xFFE6F8EC),
+              fg: const Color(0xFF25A35A),
+              label: 'حالة واتساب',
+              onTap: () => _go(context, hub, 'status', item)),
+          _Format(
+              icon: Icons.chat_bubble_outline_rounded,
+              bg: const Color(0xFFE6F8EC),
+              fg: const Color(0xFF25A35A),
+              label: 'رسالة واتساب',
+              onTap: () => _go(context, hub, 'message', item)),
+          _Format(
+              icon: Icons.camera_alt_outlined,
+              bg: const Color(0xFFFBE4F2),
+              fg: const Color(0xFFD1309A),
+              label: 'ستوري إنستغرام',
+              onTap: () => _go(context, hub, 'story', item)),
+          _Format(
+              icon: Icons.qr_code_2_rounded,
+              bg: context.col.border,
+              fg: context.col.ink0,
+              label: 'عرض رمز QR',
+              onTap: () => _go(context, hub, 'qr', item)),
+        ]),
+        if (picks.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Divider(color: context.col.border),
+          const SizedBox(height: 12),
+          Text('منتجات مقترحة للمشاركة اليوم', style: _t(18, FontWeight.w800, context.col.ink0)),
+          const SizedBox(height: 12),
+          // Board S6: four tiles across, the rest scroll.
+          SizedBox(
+            height: 156,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: picks.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final k = picks[i];
+                final it = _ShareItem(id: k.id, name: k.name, image: k.image, price: k.price, oldPrice: k.oldPrice, url: k.shareUrl);
+                final w = (MediaQuery.sizeOf(context).width - 36 - 24) / 4;
+                return SizedBox(
+                  width: w,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    GestureDetector(
+                      onTap: () => safePush(context, '/product/${k.id}'),
+                      child: Container(
+                        width: w,
+                        height: w,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(color: AppColors.cardImageBg, borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.all(6),
+                        child: CachedNetworkImage(
+                            imageUrl: Product.resolveImageUrl(k.image) ?? '',
+                            fit: BoxFit.contain,
+                            memCacheWidth: 300,
+                            errorWidget: (_, __, ___) => const SizedBox.shrink()),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(_lyd(context, k.price), style: _t(14, FontWeight.w900, context.col.ink0)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text('مكافأتك: حتى ${k.reward}', maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
+                    ),
+                    const SizedBox(height: 2),
+                    GestureDetector(
+                      // Swap this sheet for the product's own, never a sheet on top of a sheet.
+                      onTap: () {
+                        final nav = Navigator.of(context);
+                        nav.pop();
+                        showBizShareSheet(nav.context,
+                            productId: it.id, productName: it.name, image: it.image, price: it.price, oldPrice: it.oldPrice, url: it.url);
+                      },
+                      child: Row(children: [
+                        const Icon(Icons.ios_share_rounded, size: 14, color: AppColors.primary),
+                        const SizedBox(width: 4),
+                        Text('شارك', style: _t(13, FontWeight.w800, AppColors.primary)),
+                      ]),
+                    ),
+                  ]),
+                );
+              },
+            ),
+          ),
+        ],
+        if (item != null || picks.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton(
+              onPressed: () => _go(context, hub, 'status', null),
+              style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: context.col.border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              child: Text('مشاركة بطاقة باهي العامة', style: _t(15.5, FontWeight.w800, context.col.ink0)),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Center(child: Text(_footnote(context, p), style: _t(11.5, FontWeight.w400, context.col.ink3))),
+      ]),
+    );
+  }
+}
+
+class _Format extends StatelessWidget {
+  final IconData icon;
+  final Color bg, fg;
+  final String label;
+  final VoidCallback onTap;
+  const _Format({required this.icon, required this.bg, required this.fg, required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Column(children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(color: context.isDark ? bg.withValues(alpha: 0.15) : bg, borderRadius: BorderRadius.circular(18)),
+              child: Icon(icon, color: fg, size: 28),
+            ),
+            const SizedBox(height: 8),
+            Text(label, textAlign: TextAlign.center, style: _t(12.5, FontWeight.w700, context.col.ink0, h: 1.3)),
+          ]),
+        ),
+      );
+}
+
+class _QrDialog extends StatelessWidget {
+  final String code, link;
+  const _QrDialog({required this.code, required this.link});
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            QrImageView(data: link, size: 230, backgroundColor: Colors.white),
+            const SizedBox(height: 14),
+            Text('خصم \u206610%\u2069 على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
+            const SizedBox(height: 4),
+            Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2)),
+            const SizedBox(height: 10),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text('إغلاق', style: _t(14, FontWeight.w700, _navy2))),
+          ]),
+        ),
+      );
+}
+
+// ── The 9:16 card (status / story) ─────────────────────────────────────────────────────────────────────────────
+
+class BizCardScreen extends StatefulWidget {
+  final String code, link, caption;
+  final num discount;
+  final String? productName, image, title, subtitle;
+  final int? price, oldPrice;
+  const BizCardScreen(
+      {super.key,
+      required this.code,
+      required this.link,
+      required this.caption,
+      this.discount = 10,
+      this.productName,
+      this.image,
+      this.price,
+      this.oldPrice,
+      this.title,
+      this.subtitle});
+  @override
+  State<BizCardScreen> createState() => _BizCardScreenState();
+}
+
+class _BizCardScreenState extends State<BizCardScreen> {
+  final _key = GlobalKey();
+  bool _busy = false;
+
+  Future<void> _share() async {
+    setState(() => _busy = true);
+    try {
+      final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/baahy-${widget.code}-${DateTime.now().millisecondsSinceEpoch}.png');
+      await f.writeAsBytes(data!.buffer.asUint8List());
+      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')], text: widget.caption));
+    } catch (_) {
+      await SharePlus.instance.share(ShareParams(text: widget.caption));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF1B1F24),
+        appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0),
+        body: SafeArea(
+          child: Column(children: [
+            Expanded(
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: 9 / 16,
+                  child: RepaintBoundary(
+                    key: _key,
+                    child: BizShareCard(
+                      code: widget.code,
+                      link: widget.link,
+                      discount: widget.discount,
+                      productName: widget.productName,
+                      image: widget.image,
+                      price: widget.price,
+                      oldPrice: widget.oldPrice,
+                      title: widget.title,
+                      subtitle: widget.subtitle,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: _PrimaryButton(label: 'مشاركة', busy: _busy, onTap: _share),
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Drawn at any size: every measure is a fraction of the card's width, so the shared PNG is the same at 1080 px.
+class BizShareCard extends StatelessWidget {
+  final String code, link;
+  final num discount;
+  final String? productName, image, title, subtitle;
+  final int? price, oldPrice;
+  const BizShareCard(
+      {super.key,
+      required this.code,
+      required this.link,
+      this.discount = 10,
+      this.productName,
+      this.image,
+      this.price,
+      this.oldPrice,
+      this.title,
+      this.subtitle});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        double u(double px) => px * w / 1080; // measures from the 1080-wide board
+        final img = Product.resolveImageUrl(image);
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient:
+                  LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFF6EFE6), Color(0xFFEADFCD)]),
+            ),
+            child: Column(children: [
+              // The general card (no product): the wordmark block sits centred above the code band.
+              if (img == null) const Spacer() else SizedBox(height: u(170)),
+              if (img != null)
+                SizedBox(
+                  width: u(800),
+                  height: u(800),
+                  child: Stack(alignment: Alignment.center, children: [
+                    Container(
+                      width: u(800),
+                      height: u(800),
+                      // White core: most product photos are shot on white, so they melt into the circle instead of
+                      // showing as a white square on the cream card.
+                      decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(colors: [Colors.white, Colors.white, Color(0xFFF3EADD)], stops: [0, 0.8, 1])),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.all(u(140)),
+                      child: CachedNetworkImage(imageUrl: img, fit: BoxFit.contain, errorWidget: (_, __, ___) => const SizedBox.shrink()),
+                    ),
+                  ]),
+                )
+              else
+                SizedBox(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Image.asset('assets/images/logo_wordmark.png', width: u(520)),
+                    SizedBox(height: u(60)),
+                    Text(title ?? 'كل ما تحتاجه في مكان واحد',
+                        textAlign: TextAlign.center, style: _t(u(64), FontWeight.w900, _navy2, h: 1.3)),
+                    SizedBox(height: u(20)),
+                    Text(subtitle ?? 'توصيل إلى باب بيتك',
+                        textAlign: TextAlign.center, style: _t(u(40), FontWeight.w500, const Color(0xFF5B6270))),
+                  ]),
+                ),
+              SizedBox(height: u(40)),
+              if (productName != null)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: u(90)),
+                  child: Text(productName!,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: _t(u(44), FontWeight.w800, _navy2, h: 1.35)),
+                ),
+              if (price != null) ...[
+                SizedBox(height: u(26)),
+                Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('$price', style: _t(u(96), FontWeight.w900, _navy2, h: 1)),
+                  SizedBox(width: u(14)),
+                  Text('د.ل', style: _t(u(48), FontWeight.w600, _navy2)),
+                  if (oldPrice != null && oldPrice! > price!) ...[
+                    SizedBox(width: u(34)),
+                    Text('$oldPrice د.ل',
+                        style: _t(u(40), FontWeight.w500, const Color(0xFF8A8F98)).copyWith(decoration: TextDecoration.lineThrough)),
+                  ],
+                ]),
+              ],
+              const Spacer(),
+              Container(
+                margin: EdgeInsets.symmetric(horizontal: u(90)),
+                padding: EdgeInsets.all(u(40)),
+                decoration: BoxDecoration(color: _navy2, borderRadius: BorderRadius.circular(u(44))),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('خصم ${pctL(discount)} على طلبك الأول', style: _t(u(38), FontWeight.w800, Colors.white)),
+                      SizedBox(height: u(14)),
+                      Row(children: [
+                        Text('برمز ', style: _t(u(32), FontWeight.w500, Colors.white70)),
+                        Text(code,
+                            textDirection: TextDirection.ltr,
+                            style: _t(u(58), FontWeight.w900, AppColors.primary).copyWith(letterSpacing: u(3))),
+                      ]),
+                    ]),
+                  ),
+                  Container(
+                    padding: EdgeInsets.all(u(12)),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(u(20))),
+                    child: QrImageView(data: link, size: u(156), padding: EdgeInsets.zero, backgroundColor: Colors.white),
+                  ),
+                ]),
+              ),
+              if (img != null) ...[
+                SizedBox(height: u(60)),
+                Image.asset('assets/images/logo_wordmark.png', height: u(70)),
+                SizedBox(height: u(110)),
+              ] else
+                SizedBox(height: u(150)),
+            ]),
+          ),
+        );
+      });
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S10 · Withdraw  →  S11 · First payout
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+Future<void> showBizWithdrawSheet(BuildContext context, WidgetRef ref, BizHub hub) async {
+  final m = hub.member!;
+  if (m.balance <= 0) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('لا يوجد رصيد متاح للسحب بعد. تصبح المكافأة متاحة بعد التوصيل وانتهاء مدة الإرجاع.')));
+    return;
+  }
+  final result = await showModalBottomSheet<Map>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.col.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (_) => _WithdrawSheet(hub: hub),
+  );
+  ref.invalidate(bizHubProvider);
+  if (result == null || !context.mounted) return;
+  final toWallet = result['method'] == 'wallet';
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(toWallet
+          ? 'أُضيفت ${result['total_to_wallet'] ?? result['amount']} د.ل إلى محفظتك'
+          : 'تم تسجيل طلب السحب، ويُحوَّل المبلغ يوم السبت')));
+}
+
+class _WithdrawSheet extends ConsumerStatefulWidget {
+  final BizHub hub;
+  const _WithdrawSheet({required this.hub});
+  @override
+  ConsumerState<_WithdrawSheet> createState() => _WithdrawSheetState();
+}
+
+class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
+  String _method = 'wallet';
+  bool _busy = false, _askBank = false;
+  String? _error;
+  final _iban = TextEditingController(), _holder = TextEditingController(), _bank = TextEditingController();
+
+  @override
+  void dispose() {
+    _iban.dispose();
+    _holder.dispose();
+    _bank.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final m = widget.hub.member!;
+    final bankMin = widget.hub.programme?.bankMin ?? 50;
+    if (_method == 'bank') {
+      if (m.balance < bankMin) {
+        setState(() => _error = 'الحد الأدنى للسحب إلى الحساب المصرفي ${bankMin.toInt()} د.ل');
+        return;
+      }
+      if (!m.hasBank && !_askBank) {
+        setState(() => _askBank = true);
+        return;
+      }
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final w = await BizApi.withdraw(
+        method: _method,
+        iban: _askBank ? _iban.text.replaceAll(' ', '').toUpperCase() : null,
+        holder: _askBank ? _holder.text.trim() : null,
+        bank: _askBank ? _bank.text.trim() : null,
+      );
+      if (mounted) Navigator.pop(context, {...w, 'method': _method});
+    } catch (e) {
+      if (mounted) setState(() => _error = bizError(e, true));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.hub.member!;
+    final p = widget.hub.programme;
+    final bonus = p?.walletBonus ?? 20;
+    final toWallet = (m.balance * (1 + bonus / 100)).floor();
+    final bankMin = (p?.bankMin ?? 50).toInt();
+    final label = _askBank
+        ? 'تأكيد وسحب ${m.balance} د.ل'
+        : _method == 'wallet'
+            ? 'سحب $toWallet د.ل إلى المحفظة'
+            : 'سحب ${m.balance} د.ل إلى حسابي المصرفي';
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(
+                child: Container(
+                    width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+            const SizedBox(height: 18),
+            Text('سحب الأرباح', style: _t(22, FontWeight.w900, context.col.ink0)),
+            const SizedBox(height: 4),
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('المتاح للسحب:  ', style: _t(15, FontWeight.w500, context.col.ink2)),
+              _money(context, m.balance, 18, context.col.ink0),
+            ]),
+            const SizedBox(height: 18),
+            if (!_askBank) ...[
+              _Option(
+                selected: _method == 'wallet',
+                title: 'إلى محفظتك في باهي',
+                sub: 'تُضاف فوراً لتتسوق بها في باهي',
+                badge: '+${pctL(bonus)}',
+                trailing: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  _money(context, m.balance, 14, context.col.ink3, w: FontWeight.w500),
+                  const SizedBox(width: 8),
+                  _money(context, toWallet, 24, context.col.ink0),
+                ]),
+                onTap: () => setState(() => _method = 'wallet'),
+              ),
+              const SizedBox(height: 12),
+              _Option(
+                selected: _method == 'bank',
+                title: 'إلى حسابي المصرفي',
+                sub: m.hasBank && m.ibanLast4 != null
+                    ? 'يوم السبت · الحد الأدنى $bankMin د.ل · ****${m.ibanLast4}'
+                    : 'يوم السبت · الحد الأدنى $bankMin د.ل',
+                icon: Icons.account_balance_outlined,
+                trailing: _money(context, m.balance, 24, context.col.ink0),
+                onTap: () => setState(() => _method = 'bank'),
+              ),
+            ] else ...[
+              Text('بيانات حسابك المصرفي', style: _t(16, FontWeight.w800, context.col.ink0)),
+              const SizedBox(height: 10),
+              _Field(ctrl: _holder, label: 'اسم صاحب الحساب'),
+              const SizedBox(height: 10),
+              _Field(ctrl: _bank, label: 'اسم المصرف'),
+              const SizedBox(height: 10),
+              _Field(ctrl: _iban, label: 'رقم الحساب الدولي IBAN', ltr: true),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: _t(13, FontWeight.w600, AppColors.danger)),
+            ],
+            const SizedBox(height: 22),
+            _PrimaryButton(label: label, busy: _busy, onTap: _submit),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Field extends StatelessWidget {
+  final TextEditingController ctrl;
+  final String label;
+  final bool ltr;
+  const _Field({required this.ctrl, required this.label, this.ltr = false});
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: ctrl,
+        textDirection: ltr ? TextDirection.ltr : null,
+        textCapitalization: ltr ? TextCapitalization.characters : TextCapitalization.words,
+        style: _t(15, FontWeight.w600, context.col.ink0),
+        decoration: InputDecoration(
+          labelText: label,
+          labelStyle: _t(13, FontWeight.w500, context.col.ink3),
+          filled: false,
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.col.border)),
+          focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+        ),
+      );
+}
+
+class _Option extends StatelessWidget {
+  final bool selected;
+  final String title, sub;
+  final String? badge;
+  final IconData? icon;
+  final Widget trailing;
+  final VoidCallback onTap;
+  const _Option(
+      {required this.selected, required this.title, required this.sub, this.badge, this.icon, required this.trailing, required this.onTap});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: selected ? _tealSoft.withValues(alpha: context.isDark ? 0.08 : 0.5) : context.col.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: selected ? AppColors.primary : context.col.border, width: selected ? 2 : 1.2),
+          ),
+          child: Column(children: [
+            Row(children: [
+              Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: selected ? AppColors.primary : context.col.ink4, size: 26),
+              const SizedBox(width: 10),
+              Expanded(child: Text(title, style: _t(17, FontWeight.w800, context.col.ink0))),
+              if (badge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(9999)),
+                  child: Text(badge!, textDirection: TextDirection.ltr, style: _t(13, FontWeight.w800, Colors.white)),
+                ),
+              if (icon != null) Icon(icon, size: 26, color: context.col.ink0),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: Text(sub, style: _t(13, FontWeight.w500, context.col.ink2))),
+              trailing,
+            ]),
+          ]),
+        ),
+      );
+}
+
+/// S11: the first reward has become available. Tiffany, confetti, the amount, then share or withdraw.
+class _FirstRewardScreen extends StatelessWidget {
+  final BizHub hub;
+  final VoidCallback onWithdraw;
+  const _FirstRewardScreen({required this.hub, required this.onWithdraw});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = hub.member!;
+    // The customer whose delivery made it available: the newest delivered one, first name only.
+    String? who;
+    for (final c in hub.customers) {
+      if (c.status == 'delivered' && c.amount > 0) {
+        who = c.name.trim().split(RegExp(r'\s+')).first;
+        break;
+      }
+    }
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: Stack(children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                    center: Alignment(0, -0.35),
+                    radius: 1.1,
+                    colors: [Color(0xFF6FE3EA), AppColors.primary, Color(0xFF12BAC5)],
+                    stops: [0, 0.55, 1]),
+              ),
+            ),
+          ),
+          const Positioned.fill(child: BizConfetti(seed: 11)),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+              child: Column(children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: IconButton(icon: const Icon(Icons.close_rounded, color: _navy2), onPressed: () => Navigator.pop(context)),
+                ),
+                const Spacer(flex: 3),
+                Text('مكافأتك الأولى', style: _t(26, FontWeight.w900, _navy2)),
+                const SizedBox(height: 4),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '${m.balance.toInt()}', style: _t(112, FontWeight.w900, Colors.white, h: 1.1)),
+                    TextSpan(text: ' د.ل', style: _t(50, FontWeight.w800, Colors.white)),
+                  ]),
+                  textDirection: TextDirection.rtl,
+                ),
+                const SizedBox(height: 8),
+                Text(who != null ? 'وصل طلب $who، وأصبحت مكافأتك متاحة' : 'استلم عميلك طلبه، وأصبحت مكافأتك متاحة',
+                    textAlign: TextAlign.center, style: _t(18, FontWeight.w500, _navy2, h: 1.5)),
+                const Spacer(flex: 5),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(
+                      fullscreenDialog: true,
+                      builder: (_) => BizCardScreen(
+                        code: m.code,
+                        link: m.shareUrl,
+                        title: 'مكافأتي الأولى ${m.balance.toInt()} د.ل من باهي',
+                        subtitle: 'جرّب باهي برمزي واحصل على خصم \u206610%\u2069 على طلبك الأول',
+                        caption: 'جرّب باهي برمزي ${m.code} واحصل على خصم 10% على طلبك الأول\n${m.shareUrl}',
+                      ),
+                    )),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: _navy2, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                    child: Text('شارك إنجازك', style: _t(18, FontWeight.w800, Colors.white)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: onWithdraw,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                    child: Text('سحب الأرباح', style: _t(18, FontWeight.w800, _navy2)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// S12 · Level reached
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+/// «بلغت 30 عميلاً جديداً»: the counted noun agrees with the number.
+String _newCustomers(int n) => n == 1
+    ? 'عميلاً جديداً واحداً'
+    : n == 2
+        ? 'عميلين جديدين'
+        : n <= 10
+            ? '$n عملاء جدد'
+            : '$n عميلاً جديداً';
+
+/// S12: a level reached this month. Navy veil with confetti, a white card: what it means, what it added.
+Future<void> showBizLevelUp(BuildContext context, BizHub hub) {
+  final m = hub.month!;
+  return showGeneralDialog(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (ctx, _, __) => AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(center: Alignment(0, -0.7), radius: 1.2, colors: [Color(0xFF14405C), _navy, Color(0xFF0E1C40)]),
+              ),
+            ),
+          ),
+          const Positioned.fill(child: BizConfetti(seed: 3)),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+                decoration: BoxDecoration(color: ctx.col.surface, borderRadius: BorderRadius.circular(28)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 104,
+                    height: 104,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: _tealSoft.withValues(alpha: ctx.isDark ? 0.15 : 1), shape: BoxShape.circle),
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                            begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.primary, Color(0xFF16BEC8)]),
+                      ),
+                      child: const Icon(Icons.group_outlined, color: Colors.white, size: 42),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('أصبحت ${_asPredicate(m.levelName)}!', style: _t(28, FontWeight.w900, ctx.col.ink0)),
+                  const SizedBox(height: 4),
+                  Text('بلغت ${_newCustomers(m.count)} هذا الشهر', style: _t(16, FontWeight.w500, ctx.col.ink2)),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+                    decoration:
+                        BoxDecoration(color: _tealSoft.withValues(alpha: ctx.isDark ? 0.12 : 0.7), borderRadius: BorderRadius.circular(20)),
+                    child: Column(children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text.rich(
+                          TextSpan(children: [
+                            const TextSpan(text: 'أُعيد احتساب طلبات هذا الشهر بنسبة '),
+                            TextSpan(text: pctL(m.rate), style: _t(16, FontWeight.w900, ctx.col.ink0)),
+                          ]),
+                          maxLines: 1,
+                          style: _t(15.5, FontWeight.w600, ctx.col.ink0),
+                        ),
+                      ),
+                      if (m.rerateAdded > 0) ...[
+                        const SizedBox(height: 6),
+                        Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: '\u2066+${m.rerateAdded}\u2069', style: _t(44, FontWeight.w900, _tealDeep, h: 1.15)),
+                            TextSpan(text: ' د.ل', style: _t(20, FontWeight.w700, _tealDeep)),
+                          ]),
+                          textDirection: TextDirection.rtl,
+                        ),
+                        Text('أُضيفت إلى رصيدك قيد الانتظار', style: _t(14.5, FontWeight.w500, ctx.col.ink2)),
+                      ],
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                  _PrimaryButton(label: 'متابعة', onTap: () => Navigator.pop(ctx)),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    ),
+  );
+}

@@ -29,6 +29,8 @@ class WelcomeCoupon {
   /// Server-written explanation shown on the disabled wallet option.
   final String? walletNoteAr;
   final String? walletNoteEn;
+  /// «بزنس مع باهي»: the offer is a promoter's code (10% off the first order, capped).
+  final bool isBusiness;
 
   const WelcomeCoupon({
     required this.code,
@@ -45,6 +47,7 @@ class WelcomeCoupon {
     this.blocksWallet = false,
     this.walletNoteAr,
     this.walletNoteEn,
+    this.isBusiness = false,
   });
 }
 
@@ -84,6 +87,7 @@ final welcomeCouponProvider = FutureProvider.autoDispose<WelcomeCoupon?>((ref) a
       blocksWallet: data['blocks_wallet'] == true,
       walletNoteAr: data['wallet_note_ar'] as String?,
       walletNoteEn: data['wallet_note_en'] as String?,
+      isBusiness:   data['business'] == true,
     );
   } catch (e, st) {
     Sentry.captureException(e, stackTrace: st);
