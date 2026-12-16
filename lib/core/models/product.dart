@@ -515,6 +515,8 @@ class CategoryBanner {
     imageUrl: j['image_url'] ?? '',
     action: j['action'] as String?,
   );
+
+  Map<String, dynamic> toJson() => {'id': id, 'image_url': imageUrl, 'action': action};
 }
 
 class Category {
@@ -548,6 +550,8 @@ class Category {
     'parent_id': parentId,
     'children': children.map((c) => c.toJson()).toList(),
     'sort_order': sortOrder,
+    // Kept in the home disk cache too: without it a category page opened from cached data had no banner (16 Dec).
+    'banners': banners.map((b) => b.toJson()).toList(),
   };
 
   factory Category.fromJson(Map<String, dynamic> j) => Category(
