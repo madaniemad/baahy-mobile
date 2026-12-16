@@ -2016,7 +2016,7 @@ class _ShareSheet extends ConsumerWidget {
               const SizedBox(height: 4),
               // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
               Text(
-                  'خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، و${pctL(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))}* لك',
+                  'خصم ${pctL(p?.discount ?? 10)} لعميلك، وعمولة ${pctL(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))}* لك',
                   style: _t(14.5, FontWeight.w500, context.col.ink2)),
             ]),
           ),
