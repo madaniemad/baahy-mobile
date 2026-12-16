@@ -326,32 +326,35 @@ num? get bizHubCap => _lastHub?.programme?.discountCap;
 /// A member's reward on one product (S7), for the size/colour she picked when it has its own price: 0 = show nothing
 /// (not a member, programme off, or no margin).
 final bizProductRewardProvider =
-    FutureProvider.autoDispose.family<({int reward, String? label, String? url}), ({int id, int? variationId})>((ref, key) async {
+    FutureProvider.autoDispose.family<({int reward, bool varies, String? label, String? url}), ({int id, int? variationId})>((ref, key) async {
   final id = key.id;
   final hub = await ref.watch(bizHubProvider.future);
-  if (!hub.enabled || !(hub.member?.active ?? false)) return (reward: 0, label: null, url: null);
-  if (bizDemoOn) return (reward: 36, label: null, url: 'https://baahy.com/r/NOOR25?p=$id');
+  if (!hub.enabled || !(hub.member?.active ?? false)) return (reward: 0, varies: false, label: null, url: null);
+  if (bizDemoOn) return (reward: 36, varies: false, label: null, url: 'https://baahy.com/r/NOOR25?p=$id');
   try {
     final res =
         await _dio.get('/business/products/$id/reward', queryParameters: {if (key.variationId != null) 'variation_id': key.variationId});
     final d = res.data as Map;
-    return (reward: _int(d['reward']), label: d['label'] as String?, url: d['share_url'] as String?);
+    // varies: sizes at different prices and none picked yet → «حتى» the highest (Emad 2026-12-16).
+    return (reward: _int(d['reward']), varies: d['varies'] == true, label: d['label'] as String?, url: d['share_url'] as String?);
   } catch (_) {
-    return (reward: 0, label: null, url: null);
+    return (reward: 0, varies: false, label: null, url: null);
   }
 });
 
 class BizPick {
   final int id, price, reward;
+  final bool rewardVaries; // sizes at different prices: the reward is «حتى» this
   final int? oldPrice;
   final String name, shareUrl;
   final String? image;
   const BizPick(
-      {required this.id, required this.price, required this.reward, this.oldPrice, required this.name, required this.shareUrl, this.image});
+      {required this.id, required this.price, required this.reward, this.rewardVaries = false, this.oldPrice, required this.name, required this.shareUrl, this.image});
   factory BizPick.fromJson(Map j) => BizPick(
       id: _int(j['id']),
       price: _int(j['price']),
       reward: _int(j['reward']),
+      rewardVaries: j['reward_varies'] == true,
       oldPrice: j['old_price'] == null ? null : _int(j['old_price']),
       name: '${j['name'] ?? ''}',
       shareUrl: '${j['share_url'] ?? ''}',

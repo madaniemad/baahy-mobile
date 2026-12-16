@@ -349,7 +349,7 @@ class BizProductRewardLine extends ConsumerWidget {
             Expanded(
               child: Text.rich(
                 TextSpan(children: [
-                  const TextSpan(text: 'مكافأتك من هذا المنتج: '),
+                  TextSpan(text: r.varies ? 'مكافأتك من هذا المنتج: حتى ' : 'مكافأتك من هذا المنتج: '),
                   TextSpan(text: '${r.reward.toInt()}', style: _t(17, FontWeight.w900, green)),
                   TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w600, green)),
                   // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
@@ -1860,7 +1860,7 @@ class _ShareSheet extends ConsumerWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
-                      child: Text('مكافأتك: ${_lyd(context, k.reward)}', maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
+                      child: Text('مكافأتك: ${k.rewardVaries ? 'حتى ' : ''}${_lyd(context, k.reward)}', maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
                     ),
                     const SizedBox(height: 2),
                     GestureDetector(
