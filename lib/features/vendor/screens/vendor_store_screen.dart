@@ -14,6 +14,7 @@ import '../../../core/utils/responsive.dart';
 import '../widgets/store_filters.dart';
 import '../../../shared/widgets/store_logo_placeholder.dart';
 import '../../campaign/widgets/campaign_widgets.dart';
+import '../../business/business_screens.dart' show BizSavePageChip;
 
 class VendorStoreScreen extends ConsumerStatefulWidget {
   final int vendorId;
@@ -260,7 +261,11 @@ class _VendorStoreScreenState extends ConsumerState<VendorStoreScreen> {
                   Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _StoreHero(vendor: _vendor, loading: _loadingVendor),
+                        _StoreHero(
+                            vendor: _vendor,
+                            loading: _loadingVendor,
+                            // «بزنس مع باهي» share kit: members save the store to «مختاراتي».
+                            trailing: BizSavePageChip(kind: 'store', ref: '${widget.vendorId}')),
                         // ── Name, description, rating ──
                         _StoreInfo(
                           vendor: _vendor,
@@ -553,7 +558,8 @@ class _CatChip extends StatelessWidget {
 class _StoreHero extends StatelessWidget {
   final Vendor? vendor;
   final bool loading;
-  const _StoreHero({required this.vendor, required this.loading});
+  final Widget? trailing;
+  const _StoreHero({required this.vendor, required this.loading, this.trailing});
 
   static const badgeSize = 60.0;
 
@@ -665,6 +671,8 @@ class _StoreHero extends StatelessWidget {
               ),
             ),
           ),
+          if (trailing != null)
+            PositionedDirectional(top: top + 10, end: 6, child: trailing!),
         ],
       ),
     );

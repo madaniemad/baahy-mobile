@@ -11,6 +11,7 @@ import '../../../core/utils/price_input.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/product_card.dart';
 import '../../../core/utils/responsive.dart';
+import '../../business/business_screens.dart' show BizSavePageChip;
 
 class _SuggestedCategory {
   final int id;
@@ -592,6 +593,11 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               fontSize: 16),
         ),
         actions: [
+          // «بزنس مع باهي» share kit: members save a brand or category page to «مختاراتي».
+          if (widget.initialBrand?.trim().isNotEmpty == true)
+            BizSavePageChip(kind: 'brand', ref: widget.initialBrand!.trim())
+          else if (widget.categoryId != null && widget.query.isEmpty)
+            BizSavePageChip(kind: 'category', ref: '${widget.categoryId}'),
           Stack(
             children: [
               IconButton(

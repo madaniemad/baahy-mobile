@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Advertising ID for Meta app-events attribution (Android 13+) -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID"/>
+    <!-- Share kit (16 Dec 2026): saving post images to Photos (gal). Needed on Android 9 and below only. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <application
         android:label="باهي"
         android:name="${applicationName}"

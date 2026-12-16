@@ -1,0 +1,2005 @@
+part of 'business_screens.dart';
+
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// Share kit screens (boards kit-1, kit-2, kit-7, approved 16 Dec 2026):
+//   save button + sheet («احفظ في مختاراتي») · saved-page chip · «مختاراتي» · a list · the share flow
+//   (ماذا → الشكل → التصميم → النص والمشاركة) · the Instagram paste step · the photo pack · the shared set (customer)
+// ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+/// «6 منتجات» / «منتج واحد» / «منتجان» / «11 منتجاً».
+String kitCount(int n) {
+  if (n == 1) return 'منتج واحد';
+  if (n == 2) return 'منتجان';
+  final t = n % 100;
+  if (t >= 3 && t <= 10) return '$n منتجات';
+  if (t >= 11) return '$n منتجاً';
+  return '$n منتج';
+}
+
+/// «صورة واحدة» / «صورتان» / «5 صور» / «11 صورة».
+String kitImages(int n) => switch (n) {
+      1 => 'صورة واحدة',
+      2 => 'صورتان',
+      _ when n % 100 >= 3 && n % 100 <= 10 => '$n صور',
+      _ => '$n صورة',
+    };
+
+void _kitToast(BuildContext context, String text, {bool view = false}) {
+  final m = ScaffoldMessenger.maybeOf(context);
+  if (m == null) return;
+  m.hideCurrentSnackBar();
+  m.showSnackBar(SnackBar(
+    behavior: SnackBarBehavior.floating,
+    backgroundColor: _navy2,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    content: Row(children: [
+      const Icon(Icons.bookmark_rounded, size: 18, color: AppColors.primary),
+      const SizedBox(width: 8),
+      Expanded(child: Text(text, style: _t(13.5, FontWeight.w600, Colors.white))),
+    ]),
+    action: view
+        ? SnackBarAction(label: 'عرض', textColor: AppColors.primary, onPressed: () => safePush(context, '/business/picks'))
+        : null,
+  ));
+}
+
+KitProduct kitProductOf(Product p, {bool ar = true}) {
+  final sale = p.salePrice != null && p.salePrice! > 0 && p.salePrice! < p.price ? p.salePrice : null;
+  return KitProduct(
+      id: p.id,
+      price: (sale ?? p.price).round(),
+      oldPrice: sale != null ? p.price.round() : null,
+      name: ar ? p.nameAr : p.name,
+      image: p.images.isNotEmpty ? p.images.first : null,
+      images: p.images.take(4).toList());
+}
+
+// ── Save a product («احفظ في مختاراتي», kit-1 #1) ───────────────────────────────────────────────────────────
+
+Future<void> showKitSaveSheet(BuildContext context, KitProduct p) => showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.col.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _KitSaveSheet(p: p),
+    );
+
+class _KitSaveSheet extends ConsumerStatefulWidget {
+  final KitProduct p;
+  const _KitSaveSheet({required this.p});
+  @override
+  ConsumerState<_KitSaveSheet> createState() => _KitSaveSheetState();
+}
+
+class _KitSaveSheetState extends ConsumerState<_KitSaveSheet> {
+  Set<int>? _ticked;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _newList() async {
+    final name = await _askName(context, title: 'قائمة جديدة');
+    if (name == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final id = await ref.read(kitMineProvider.notifier).create(name);
+      setState(() => _ticked = {...?_ticked, id});
+    } catch (e) {
+      setState(() => _error = bizError(e, true));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _save(KitMine mine) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final was = mine.lists.where((l) => l.has(widget.p.id)).map((l) => l.id).toSet();
+    final now = _ticked ?? was;
+    final ctx = Navigator.of(context).context; // the page under the sheet shows the toast
+    try {
+      await ref.read(kitMineProvider.notifier).setProductLists(widget.p.id, now.toList(), product: widget.p);
+      if (!mounted) return;
+      Navigator.pop(context);
+      if (!ctx.mounted) return;
+      if (now.isEmpty && was.isNotEmpty) {
+        _kitToast(ctx, 'أُزيل المنتج من مختاراتي');
+      } else if (now.isNotEmpty) {
+        _kitToast(ctx, 'حُفظ المنتج في مختاراتي', view: true);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = bizError(e, true));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = ref.watch(kitMineProvider);
+    final m = mine.valueOrNull;
+    if (m != null) _ticked ??= m.lists.where((l) => l.has(widget.p.id)).map((l) => l.id).toSet();
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(18, 10, 18, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Center(
+                child: Container(
+                    width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+            const SizedBox(height: 16),
+            Text('احفظ في مختاراتي', style: _t(22, FontWeight.w800, context.col.ink0)),
+            const SizedBox(height: 4),
+            Text('احفظ المنتج في قائمة لتشاركه لاحقاً', style: _t(14, FontWeight.w500, context.col.ink2)),
+            const SizedBox(height: 14),
+            if (m == null)
+              mine.hasError
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(bizError(mine.error!, true), textAlign: TextAlign.center, style: _t(14, FontWeight.w600, AppColors.danger)))
+                  : const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(color: AppColors.primary)))
+            else
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  for (final l in m.lists)
+                    _ListPickRow(
+                      l: l,
+                      ticked: _ticked!.contains(l.id),
+                      full: !l.has(widget.p.id) && l.items.length >= m.maxItems,
+                      onTap: () => setState(() => _ticked!.contains(l.id) ? _ticked!.remove(l.id) : _ticked!.add(l.id)),
+                    ),
+                  InkWell(
+                    onTap: _busy ? null : _newList,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.primary.withValues(alpha: 0.6))),
+                          child: const Icon(Icons.add_rounded, color: AppColors.teal700),
+                        ),
+                        const SizedBox(width: 12),
+                        Text('قائمة جديدة', style: _t(15, FontWeight.w800, AppColors.teal700)),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+            if (_error != null)
+              Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: _t(13, FontWeight.w600, AppColors.danger))),
+            const SizedBox(height: 10),
+            _PrimaryButton(label: 'حفظ', busy: _busy, onTap: m == null ? () {} : () => _save(m)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ListPickRow extends StatelessWidget {
+  final KitList l;
+  final bool ticked, full;
+  final VoidCallback onTap;
+  const _ListPickRow({required this.l, required this.ticked, required this.full, required this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: full && !ticked ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border))),
+          child: Row(children: [
+            _Thumbs(items: l.items, size: 46),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15.5, FontWeight.w800, context.col.ink0)),
+                Text(full && !ticked ? 'ممتلئة (${kitCount(l.items.length)})' : (l.items.isEmpty ? 'فارغة' : kitCount(l.items.length)),
+                    style: _t(12.5, FontWeight.w500, full && !ticked ? AppColors.danger : context.col.ink3)),
+              ]),
+            ),
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ticked ? AppColors.primary : Colors.transparent,
+                border: Border.all(color: ticked ? AppColors.primary : context.col.borderStrong, width: 1.6),
+              ),
+              child: ticked ? const Icon(Icons.check_rounded, size: 17, color: Colors.white) : null,
+            ),
+          ]),
+        ),
+      );
+}
+
+/// Up to four photos of a list in a small square (board kit-1).
+class _Thumbs extends StatelessWidget {
+  final List<KitProduct> items;
+  final double size;
+  const _Thumbs({required this.items, required this.size});
+  @override
+  Widget build(BuildContext context) {
+    final ps = items.take(4).toList();
+    Widget cell(KitProduct? p, double s) => Container(
+          width: s,
+          height: s,
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: context.col.border)),
+          padding: const EdgeInsets.all(2),
+          child: p?.image == null
+              ? null
+              : CachedNetworkImage(
+                  imageUrl: Product.resolveImageUrl(p!.image) ?? '',
+                  fit: BoxFit.contain,
+                  memCacheWidth: 200,
+                  errorWidget: (_, __, ___) => const SizedBox.shrink()),
+        );
+    if (ps.length <= 1) return cell(ps.isEmpty ? null : ps.first, size);
+    final s = (size - 3) / 2;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Wrap(spacing: 3, runSpacing: 3, children: [for (var i = 0; i < 4; i++) cell(i < ps.length ? ps[i] : null, s)]),
+    );
+  }
+}
+
+Future<String?> _askName(BuildContext context, {required String title, String initial = ''}) {
+  final c = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: ctx.col.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(title, style: _t(18, FontWeight.w800, ctx.col.ink0)),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        maxLength: 40,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (v) => Navigator.pop(ctx, v.trim().isEmpty ? null : v.trim()),
+        decoration: const InputDecoration(hintText: 'مثل: هدايا الشتاء', counterText: ''),
+        style: _t(15, FontWeight.w600, ctx.col.ink0),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text('إلغاء', style: _t(14, FontWeight.w700, ctx.col.ink2))),
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, c.text.trim().isEmpty ? null : c.text.trim()),
+            child: Text('حفظ', style: _t(14, FontWeight.w800, AppColors.teal700))),
+      ],
+    ),
+  );
+}
+
+/// The product page's «احفظ» next to «شارك واربح» (members only).
+class BizSaveProductButton extends ConsumerWidget {
+  final Product product;
+  final bool wide;
+  const BizSaveProductButton({super.key, required this.product, this.wide = false});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(kitMineProvider).valueOrNull?.lists.any((l) => l.has(product.id)) ?? false;
+    return SizedBox(
+      height: 46,
+      child: OutlinedButton(
+        onPressed: () => showKitSaveSheet(context, kitProductOf(product, ar: context.isAr)),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          side: BorderSide(color: saved ? AppColors.primary : context.col.borderStrong),
+          backgroundColor: saved ? _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1) : null,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, size: 19, color: saved ? AppColors.teal700 : context.col.ink0),
+          const SizedBox(width: 6),
+          Text(wide ? (saved ? 'محفوظ في مختاراتي' : 'احفظ في مختاراتي') : (saved ? 'محفوظ' : 'احفظ'),
+              style: _t(14.5, FontWeight.w800, saved ? AppColors.teal700 : context.col.ink0)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// «احفظ» / «محفوظة» on a category, brand or store page (kit-1 #2). Members only.
+class BizSavePageChip extends ConsumerStatefulWidget {
+  final String kind, ref;
+  const BizSavePageChip({super.key, required this.kind, required this.ref});
+  @override
+  ConsumerState<BizSavePageChip> createState() => _BizSavePageChipState();
+}
+
+class _BizSavePageChipState extends ConsumerState<BizSavePageChip> {
+  bool _busy = false;
+  @override
+  Widget build(BuildContext context) {
+    if (!ref.watch(kitOnProvider) || widget.ref.isEmpty) return const SizedBox.shrink();
+    final s = ref.watch(kitMineProvider).valueOrNull?.savedPage(widget.kind, widget.ref);
+    final saved = s != null;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Center(
+        child: GestureDetector(
+          onTap: _busy
+              ? null
+              : () async {
+                  setState(() => _busy = true);
+                  final n = ref.read(kitMineProvider.notifier);
+                  try {
+                    if (saved) {
+                      await n.unsavePage(s.id);
+                      if (context.mounted) _kitToast(context, 'أُزيلت من مختاراتي');
+                    } else {
+                      final row = await n.savePage(widget.kind, widget.ref);
+                      if (context.mounted) _kitToast(context, 'حُفظت ${row.label} في مختاراتي', view: true);
+                    }
+                  } catch (e) {
+                    if (context.mounted) _kitToast(context, bizError(e, true));
+                  } finally {
+                    if (mounted) setState(() => _busy = false);
+                  }
+                },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: saved ? _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1) : context.col.surface,
+              borderRadius: BorderRadius.circular(9999),
+              border: Border.all(color: saved ? AppColors.primary.withValues(alpha: 0.5) : context.col.border),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, size: 17, color: saved ? AppColors.teal700 : context.col.ink0),
+              const SizedBox(width: 5),
+              Text(saved ? 'محفوظة' : 'احفظ', style: _t(13, FontWeight.w800, saved ? AppColors.teal700 : context.col.ink0)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── «مختاراتي» (kit-1 #3) ──────────────────────────────────────────────────────────────────────────────────────
+
+class KitMineScreen extends ConsumerStatefulWidget {
+  const KitMineScreen({super.key});
+  @override
+  ConsumerState<KitMineScreen> createState() => _KitMineScreenState();
+}
+
+class _KitMineScreenState extends ConsumerState<KitMineScreen> {
+  int _tab = 0;
+
+  Future<void> _newList() async {
+    final name = await _askName(context, title: 'قائمة جديدة');
+    if (name == null || !mounted) return;
+    try {
+      final id = await ref.read(kitMineProvider.notifier).create(name);
+      if (mounted) safePush(context, '/business/picks/$id');
+    } catch (e) {
+      if (mounted) _kitToast(context, bizError(e, true));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = ref.watch(kitMineProvider);
+    final m = mine.valueOrNull;
+    return Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: AppBar(
+        title: Text('مختاراتي', style: _t(18, FontWeight.w800, context.col.ink0)),
+        centerTitle: true,
+        backgroundColor: context.col.bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: m == null
+          ? Center(
+              child: mine.hasError
+                  ? Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(bizError(mine.error!, true), style: _t(14, FontWeight.w600, context.col.ink2)),
+                      TextButton(onPressed: () => ref.read(kitMineProvider.notifier).load(), child: const Text('إعادة المحاولة')),
+                    ])
+                  : const CircularProgressIndicator(color: AppColors.primary))
+          : RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () => ref.read(kitMineProvider.notifier).load(),
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: context.col.surfaceSoft, borderRadius: BorderRadius.circular(12)),
+                  child: Row(children: [
+                    for (final (i, label) in const ['القوائم', 'الأقسام والعلامات'].indexed)
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _tab = i),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: _tab == i ? _navy2 : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+                            child: Text(label, style: _t(14, FontWeight.w800, _tab == i ? Colors.white : context.col.ink1)),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+                const SizedBox(height: 14),
+                if (_tab == 0) ..._lists(context, m) else ..._pages(context, m),
+              ]),
+            ),
+    );
+  }
+
+  List<Widget> _lists(BuildContext context, KitMine m) => [
+        if (m.lists.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Text('احفظ المنتجات التي تريد مشاركتها في قوائم، ثم شارك القائمة كاملة في منشور واحد.',
+                textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
+          ),
+        for (final l in m.lists) Padding(padding: const EdgeInsets.only(bottom: 12), child: _ListCard(l: l)),
+        InkWell(
+          onTap: _newList,
+          borderRadius: BorderRadius.circular(14),
+          child: CustomPaint(
+            painter: _DashedBorder(color: AppColors.primary.withValues(alpha: 0.7)),
+            child: SizedBox(height: 52, child: Center(child: Text('+ قائمة جديدة', style: _t(15, FontWeight.w800, AppColors.teal700)))),
+          ),
+        ),
+        if (m.saved.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          Text('محفوظة أيضاً', style: _t(16, FontWeight.w800, context.col.ink0)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in m.saved)
+              GestureDetector(
+                onTap: () => openKitShare(context, (kind: s.kind, ref: s.ref)),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                      color: context.col.surface, borderRadius: BorderRadius.circular(9999), border: Border.all(color: context.col.border)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.bookmark_rounded, size: 15, color: AppColors.primary),
+                    const SizedBox(width: 5),
+                    Text(s.chip, style: _t(13, FontWeight.w600, context.col.ink0)),
+                  ]),
+                ),
+              ),
+          ]),
+        ],
+      ];
+
+  List<Widget> _pages(BuildContext context, KitMine m) => [
+        if (m.saved.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Text('افتح صفحة قسم أو علامة تجارية أو متجر، واضغط «احفظ» لتظهر هنا وتشاركها في أي وقت.',
+                textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
+          ),
+        for (final s in m.saved)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+            decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+                child: Icon(
+                    switch (s.kind) {
+                      'category' => Icons.grid_view_rounded,
+                      'brand' => Icons.star_border_rounded,
+                      _ => Icons.storefront_outlined
+                    },
+                    color: AppColors.teal700,
+                    size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w800, context.col.ink0)),
+                  Text(switch (s.kind) { 'category' => 'قسم', 'brand' => 'علامة تجارية', _ => 'متجر' },
+                      style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                ]),
+              ),
+              TextButton.icon(
+                onPressed: () => openKitShare(context, (kind: s.kind, ref: s.ref)),
+                icon: const Icon(Icons.ios_share_rounded, size: 16, color: AppColors.teal700),
+                label: Text('شارك', style: _t(14, FontWeight.w800, AppColors.teal700)),
+              ),
+              IconButton(
+                tooltip: 'إزالة',
+                onPressed: () => ref.read(kitMineProvider.notifier).unsavePage(s.id).catchError((Object e) {
+                  if (context.mounted) _kitToast(context, bizError(e, true));
+                }),
+                icon: Icon(Icons.close_rounded, size: 20, color: context.col.ink3),
+              ),
+            ]),
+          ),
+      ];
+}
+
+class _ListCard extends StatelessWidget {
+  final KitList l;
+  const _ListCard({required this.l});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: () => safePush(context, '/business/picks/${l.id}'),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
+          child: Row(children: [
+            _Thumbs(items: l.items, size: 92),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(17, FontWeight.w800, context.col.ink0)),
+                const SizedBox(height: 2),
+                Text(l.items.isEmpty ? 'فارغة' : kitCount(l.items.length), style: _t(13, FontWeight.w500, context.col.ink3)),
+                const SizedBox(height: 10),
+                if (l.available.isNotEmpty)
+                  GestureDetector(
+                    onTap: () => openKitShare(context, (kind: 'list', ref: '${l.id}')),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('شارك القائمة', style: _t(14, FontWeight.w800, AppColors.teal700)),
+                      const SizedBox(width: 5),
+                      const Icon(Icons.ios_share_rounded, size: 16, color: AppColors.teal700),
+                    ]),
+                  ),
+              ]),
+            ),
+            Icon(Icons.chevron_left_rounded, color: context.col.ink3),
+          ]),
+        ),
+      );
+}
+
+class _DashedBorder extends CustomPainter {
+  final Color color;
+  _DashedBorder({required this.color});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(14)));
+    for (final m in path.computeMetrics()) {
+      for (double d = 0; d < m.length; d += 10) {
+        canvas.drawPath(m.extractPath(d, min(d + 5, m.length)), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorder old) => old.color != color;
+}
+
+// ── One list (kit-1 #4): drag to reorder, × to remove, rename, share ─────────────────────────────────────────
+
+class KitListScreen extends ConsumerStatefulWidget {
+  final int id;
+  const KitListScreen({super.key, required this.id});
+  @override
+  ConsumerState<KitListScreen> createState() => _KitListScreenState();
+}
+
+class _KitListScreenState extends ConsumerState<KitListScreen> {
+  List<KitProduct>? _items;
+
+  Future<void> _do(Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (mounted) _kitToast(context, bizError(e, true));
+      _items = null; // back to the server's order
+      if (mounted) setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = ref.watch(kitMineProvider).valueOrNull;
+    final l = m?.list(widget.id);
+    if (m != null && l == null) {
+      return Scaffold(appBar: AppBar(), body: Center(child: Text('لم تعد هذه القائمة موجودة', style: _t(15, FontWeight.w700, context.col.ink2))));
+    }
+    if (l == null) return const Scaffold(body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+    final items = _items ?? l.items;
+    final n = ref.read(kitMineProvider.notifier);
+    return Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: AppBar(
+        backgroundColor: context.col.bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_horiz_rounded, color: context.col.ink0),
+            onSelected: (v) async {
+              if (v == 'rename') {
+                final name = await _askName(context, title: 'اسم القائمة', initial: l.name);
+                if (name != null) await _do(() => n.updateList(l.id, name: name));
+              } else if (v == 'delete') {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text('حذف القائمة؟', style: _t(18, FontWeight.w800, ctx.col.ink0)),
+                    content: Text('ستُحذف «${l.name}» من مختاراتي. المنتجات نفسها لا تتأثر.', style: _t(14, FontWeight.w500, ctx.col.ink2, h: 1.5)),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: Text('حذف', style: _t(14, FontWeight.w800, AppColors.danger))),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  await _do(() => n.deleteList(l.id));
+                  if (context.mounted) Navigator.of(context).maybePop();
+                }
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'rename', child: Text('تغيير الاسم', style: _t(14, FontWeight.w600, context.col.ink0))),
+              PopupMenuItem(value: 'delete', child: Text('حذف القائمة', style: _t(14, FontWeight.w600, AppColors.danger))),
+            ],
+          ),
+        ],
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            GestureDetector(
+              onTap: () async {
+                final name = await _askName(context, title: 'اسم القائمة', initial: l.name);
+                if (name != null) await _do(() => n.updateList(l.id, name: name));
+              },
+              child: Row(children: [
+                Flexible(child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(26, FontWeight.w900, context.col.ink0))),
+                const SizedBox(width: 6),
+                Icon(Icons.edit_outlined, size: 18, color: context.col.ink3),
+              ]),
+            ),
+            const SizedBox(height: 2),
+            Text(items.isEmpty ? 'فارغة' : '${kitCount(items.length)} · اسحب لتغيير الترتيب', style: _t(13, FontWeight.w500, context.col.ink3)),
+          ]),
+        ),
+        Expanded(
+          child: items.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(30),
+                  child: Text('افتح أي منتج واضغط «احفظ» لإضافته إلى هذه القائمة.',
+                      textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
+                )
+              : ReorderableListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  itemCount: items.length,
+                  buildDefaultDragHandles: false,
+                  proxyDecorator: (child, _, __) => Material(color: Colors.transparent, elevation: 6, borderRadius: BorderRadius.circular(14), child: child),
+                  onReorder: (a, b) {
+                    final list = [...items];
+                    final x = list.removeAt(a);
+                    list.insert(b > a ? b - 1 : b, x);
+                    setState(() => _items = list);
+                    _do(() => n.updateList(l.id, order: list.map((p) => p.id).toList()));
+                  },
+                  itemBuilder: (_, i) {
+                    final p = items[i];
+                    return Padding(
+                      key: ValueKey(p.id),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
+                        decoration: BoxDecoration(
+                            color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+                        child: Row(children: [
+                          ReorderableDragStartListener(
+                            index: i,
+                            child: Padding(padding: const EdgeInsets.all(8), child: Icon(Icons.drag_indicator_rounded, color: context.col.ink3)),
+                          ),
+                          GestureDetector(
+                            onTap: () => safePush(context, '/product/${p.id}'),
+                            child: Opacity(opacity: p.available ? 1 : 0.45, child: _Thumbs(items: [p], size: 58)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w700, context.col.ink0, h: 1.35)),
+                              const SizedBox(height: 3),
+                              p.available
+                                  ? Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0))
+                                  : Text('غير متوفر حالياً، لن يظهر في المنشور', style: _t(12, FontWeight.w600, AppColors.danger)),
+                            ]),
+                          ),
+                          IconButton(
+                            tooltip: 'إزالة',
+                            onPressed: () {
+                              setState(() => _items = [...items]..removeAt(i));
+                              _do(() => n.updateList(l.id, remove: [p.id]));
+                            },
+                            icon: Icon(Icons.close_rounded, color: context.col.ink3, size: 20),
+                          ),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        if (l.available.isNotEmpty)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              child: _PrimaryButton(label: 'شارك القائمة', onTap: () => openKitShare(context, (kind: 'list', ref: '${l.id}'))),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant KitListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _items = null;
+  }
+}
+
+// ── The share flow (kit-2): ماذا → الشكل → التصميم → النص والمشاركة ────────────────────────────────────────────
+
+/// Opens the share flow. [what] given → it starts at «الشكل». [shop] = a reseller's white-label posts of [shopItems].
+Future<void> openKitShare(BuildContext context, KitWhat? what, {KitShop? shop, List<KitProduct>? shopItems}) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => KitShareScreen(what: what, shop: shop, shopItems: shopItems)));
+
+class _Fmt {
+  final String id, title, sub;
+  final IconData icon;
+  const _Fmt(this.id, this.title, this.sub, this.icon);
+}
+
+const _fmtPost45 = _Fmt('post45', 'منشور طولي 4:5', 'منتج واحد في كل صورة', Icons.crop_portrait_rounded);
+const _fmtPost11 = _Fmt('post11', 'منشور مربع 1:1', 'منتج واحد في كل صورة', Icons.crop_square_rounded);
+const _fmtGrid = _Fmt('grid', 'شبكة منتجات', '2 أو 4 أو 6 منتجات في صورة واحدة', Icons.grid_view_rounded);
+const _fmtCarousel = _Fmt('carousel', 'عرض شرائح', 'غلاف، ثم منتج في كل شريحة، ثم الرمز', Icons.view_carousel_outlined);
+const _fmtStory = _Fmt('story', 'ستوري وحالة واتساب 9:16', 'صورة طولية', Icons.smartphone_rounded);
+const _fmtPhotos = _Fmt('photos', 'صور المنتجات والنص فقط', 'لمن يصمم منشوراته بنفسه', Icons.photo_library_outlined);
+
+class KitShareScreen extends ConsumerStatefulWidget {
+  final KitWhat? what;
+  final KitShop? shop;
+  final List<KitProduct>? shopItems;
+  const KitShareScreen({super.key, this.what, this.shop, this.shopItems});
+  @override
+  ConsumerState<KitShareScreen> createState() => _KitShareScreenState();
+}
+
+class _KitShareScreenState extends ConsumerState<KitShareScreen> {
+  late int _step = widget.what != null || widget.shop != null ? 1 : 0;
+  KitWhat? _what;
+  String? _whatLabel;
+  String _fmt = '';
+  int _gridN = 4;
+  KitStyle _style = KitStyle.white;
+  bool _showPrice = true, _showName = false;
+  late final _title = TextEditingController(text: widget.shop == null ? '' : 'مختاراتنا لك');
+  final _pager = PageController();
+  int _page = 0;
+
+  // Capture: slides are drawn one at a time under the screen, then saved as 1080-wide PNGs.
+  final _capKey = GlobalKey();
+  Widget? _capSlide;
+  List<String>? _files;
+  String _filesKey = '';
+  bool _busy = false;
+
+  bool get _reseller => widget.shop != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _what = widget.what;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _pager.dispose();
+    super.dispose();
+  }
+
+  KitData? _data() {
+    if (_reseller) {
+      final items = widget.shopItems ?? const [];
+      return KitData(
+          kind: items.length == 1 ? 'product' : 'list',
+          title: items.length == 1 ? items.first.name : (_title.text.trim().isEmpty ? widget.shop!.name : _title.text.trim()),
+          link: widget.shop!.url,
+          code: '',
+          products: items,
+          hashtags: const ['#تسوق_اونلاين', '#ليبيا']);
+    }
+    if (_what == null) return null;
+    return ref.watch(kitDataProvider(_what!)).valueOrNull;
+  }
+
+  List<_Fmt> _formats(KitData d) {
+    final n = d.products.length;
+    if (_reseller) return [_fmtPost45, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtPhotos];
+    if (d.kind == 'product') return [_fmtPost45, _fmtPost11, _fmtStory, _fmtPhotos];
+    if (d.kind == 'list') return [_fmtPost45, _fmtPost11, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
+    return [_fmtPost45, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
+  }
+
+  List<int> _gridOptions(int n) => [2, 4, 6].where((x) => x <= n).toList();
+
+
+  bool _styleable(KitData d) => !_reseller && (_fmt == 'grid' || ((_fmt == 'post45' || _fmt == 'post11') && !d.isCollection));
+
+  bool _nameable(KitData d) => !_reseller && _fmt != 'story' && d.firstName.isNotEmpty && !(d.isCollection && _fmt == 'post45');
+
+  /// The slides of the chosen format, in order.
+  List<Widget> _slides(KitData d) {
+    final ps = d.products.take(10).toList();
+    final name = _showName && _nameable(d);
+    final shop = widget.shop;
+    if (shop != null) {
+      return switch (_fmt) {
+        'grid' => [KitShopGrid(shop: shop, items: ps.take(_gridN).toList(), title: d.title, showPrice: _showPrice)],
+        'carousel' => [for (final p in ps) KitShopOne(shop: shop, p: p, showPrice: _showPrice), KitShopClose(shop: shop)],
+        _ => [for (final p in ps) KitShopOne(shop: shop, p: p, showPrice: _showPrice)],
+      };
+    }
+    switch (_fmt) {
+      case 'post45':
+      case 'post11':
+        if (d.isCollection) {
+          return [
+            switch (d.kind) { 'app' => KitPostApp(d: d), 'offer' => KitPostOffer(d: d), _ => KitPostCollection(d: d) }
+          ];
+        }
+        return [
+          for (final p in ps) KitPostOne(d: d, p: p, style: _style, square: _fmt == 'post11', showName: name, showPrice: _showPrice)
+        ];
+      case 'grid':
+        return [KitPostGrid(d: d, items: ps.take(_gridN).toList(), title: d.title, style: _style, showName: name, showPrice: _showPrice)];
+      case 'carousel':
+        return [
+          KitCarCover(d: d, title: d.title, subtitle: d.subtitle, showName: name),
+          for (final p in ps) KitCarSlide(p: p, showPrice: _showPrice),
+          KitCarClose(d: d),
+        ];
+      case 'story':
+        if (d.isCollection) {
+          return [
+            AspectRatio(
+                aspectRatio: 9 / 16,
+                child: BizShareCard(code: d.code, link: d.link, discount: d.discount, title: d.title, subtitle: d.subtitle))
+          ];
+        }
+        return [
+          for (final p in ps)
+            AspectRatio(
+              aspectRatio: 9 / 16,
+              child: BizShareCard(
+                  code: d.code,
+                  link: d.kind == 'list' ? d.link : d.link,
+                  discount: d.discount,
+                  productName: p.name,
+                  image: p.image,
+                  price: _showPrice ? p.price : null,
+                  oldPrice: _showPrice ? p.oldPrice : null),
+            )
+        ];
+    }
+    return const [];
+  }
+
+  String _key() => '$_fmt|$_gridN|$_style|$_showPrice|$_showName|${_title.text}|${_what?.kind}:${_what?.ref}';
+
+  /// Draws every slide and saves it (1080 px wide). Cached until something on the post changes.
+  Future<List<String>> _render(KitData d) async {
+    final key = _key();
+    if (_files != null && _filesKey == key) return _files!;
+    final slides = _slides(d);
+    // Photos first, so every slide is drawn with its pictures (a slide drawn before its photo arrives is blank).
+    final urls = <String>{
+      for (final p in d.products.take(10)) Product.resolveImageUrl(p.image) ?? '',
+      Product.resolveImageUrl(widget.shop?.logo) ?? '',
+    }..remove('');
+    await Future.wait([
+      for (final u in urls) precacheImage(CachedNetworkImageProvider(u), context).catchError((_) {}),
+      for (final a in const ['assets/images/badge_appstore.png', 'assets/images/badge_googleplay.png', 'assets/images/kit_wordmark_white.png', 'assets/images/logo_wordmark.png'])
+        precacheImage(AssetImage(a), context).catchError((_) {}),
+    ]);
+    final dir = await getTemporaryDirectory();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final out = <String>[];
+    for (var i = 0; i < slides.length; i++) {
+      if (!mounted) break;
+      setState(() => _capSlide = slides[i]);
+      await WidgetsBinding.instance.endOfFrame;
+      await Future<void>.delayed(Duration(milliseconds: _fmt == 'story' ? 350 : 60));
+      await WidgetsBinding.instance.endOfFrame;
+      final b = _capKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (b == null) continue;
+      final img = await b.toImage(pixelRatio: 1080 / b.size.width);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      img.dispose();
+      if (data == null) continue;
+      final f = File('${dir.path}/baahy-post-$stamp-${i + 1}.png');
+      await f.writeAsBytes(data.buffer.asUint8List());
+      out.add(f.path);
+    }
+    if (mounted) setState(() => _capSlide = null);
+    _files = out;
+    _filesKey = key;
+    return out;
+  }
+
+  void _pickWhat(String kind) async {
+    final m = ref.read(kitMineProvider).valueOrNull;
+    switch (kind) {
+      case 'app':
+      case 'offer':
+        setState(() {
+          _what = (kind: kind, ref: null);
+          _whatLabel = null;
+        });
+      case 'campaign':
+        _kitToast(context, 'الحملات قريباً');
+      default:
+        final picked = await showModalBottomSheet<({KitWhat w, String label})>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: context.col.surface,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          builder: (_) => _WhatPicker(kind: kind, mine: m ?? const KitMine()),
+        );
+        if (picked != null && mounted) {
+          setState(() {
+            _what = picked.w;
+            _whatLabel = picked.label;
+          });
+        }
+    }
+  }
+
+  void _next(KitData? d) {
+    if (_step == 0) {
+      if (_what == null) return;
+      setState(() {
+        _step = 1;
+        _fmt = '';
+      });
+    } else if (_step == 1) {
+      if (d == null || _fmt.isEmpty) return;
+      if (_fmt == 'photos') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => KitPhotoPackScreen(d: d, shop: widget.shop, what: _what)));
+        return;
+      }
+      setState(() {
+        _step = 2;
+        _page = 0;
+      });
+    } else if (d != null) {
+      _openCaption(d);
+    }
+  }
+
+  Future<void> _openCaption(KitData d) async {
+    setState(() => _busy = true);
+    List<String> files = const [];
+    try {
+      files = await _render(d);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (files.isEmpty) {
+      _kitToast(context, 'تعذّر تجهيز الصور، حاول مرة أخرى');
+      return;
+    }
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.col.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _CaptionSheet(d: d, files: files, showPrice: _showPrice, shop: widget.shop, format: _fmt, what: _what),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = _reseller || _what == null ? null : ref.watch(kitDataProvider(_what!));
+    final d = _data();
+    final title = _step == 0 ? 'مشاركة' : (d?.isCollection ?? false ? d!.title : (d?.kind == 'list' || _reseller ? (d?.title ?? '') : 'منتج'));
+    final ui0 = Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: AppBar(
+        backgroundColor: context.col.bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(17, FontWeight.w800, context.col.ink0)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            final first = widget.what != null || _reseller ? 1 : 0;
+            if (_step > first) {
+              setState(() => _step--);
+            } else {
+              Navigator.of(context).maybePop();
+            }
+          },
+        ),
+      ),
+      body: Column(children: [
+        _Stepper(step: _step),
+        Expanded(
+          child: switch (_step) {
+            0 => _stepWhat(context),
+            _ when async != null && async.hasError && d == null => _errorView(context, async.error!),
+            _ when d == null => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+            1 => _stepFormat(context, d),
+            _ => _stepDesign(context, d),
+          },
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: _PrimaryButton(
+              label: _step == 2 ? 'التالي: النص والمشاركة' : 'التالي',
+              busy: _busy,
+              onTap: (_step == 0 && _what == null) || (_step == 1 && (_fmt.isEmpty || d == null)) ? () {} : () => _next(d),
+            ),
+          ),
+        ),
+      ]),
+    );
+    return Stack(children: [
+      // Drawn under the screen, captured one slide at a time (never seen).
+      Positioned(
+        left: 0,
+        top: 0,
+        width: 360,
+        child: IgnorePointer(child: RepaintBoundary(key: _capKey, child: _capSlide ?? const SizedBox(width: 360, height: 1))),
+      ),
+      Positioned.fill(child: ui0),
+    ]);
+  }
+
+  Widget _errorView(BuildContext context, Object e) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(30),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(bizError(e, true), textAlign: TextAlign.center, style: _t(15, FontWeight.w700, context.col.ink2, h: 1.5)),
+            const SizedBox(height: 10),
+            TextButton(onPressed: () => ref.invalidate(kitDataProvider(_what!)), child: const Text('إعادة المحاولة')),
+          ]),
+        ),
+      );
+
+  // Step 1 · ماذا تريد أن تشارك؟
+  Widget _stepWhat(BuildContext context) {
+    final p = ref.watch(bizHubProvider).valueOrNull?.programme;
+    final tiles = <(String, IconData, String, String)>[
+      ('product', Icons.sell_outlined, 'منتج واحد', 'من أي صفحة منتج'),
+      ('list', Icons.collections_bookmark_outlined, 'قائمة من مختاراتي', 'من 2 إلى 10 منتجات'),
+      ('category', Icons.grid_view_rounded, 'قسم', 'مثل: عطور نسائية'),
+      ('brand', Icons.star_border_rounded, 'علامة تجارية', 'مثل: adidas'),
+      ('store', Icons.storefront_outlined, 'متجر', 'كل منتجات المتجر'),
+      ('campaign', Icons.card_giftcard_rounded, 'حملة من باهي', 'قريباً'),
+      ('app', Icons.phone_iphone_rounded, 'تطبيق باهي', 'التطبيق كاملاً'),
+      ('offer', Icons.percent_rounded, 'عرض الطلب الأول', 'خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد'),
+    ];
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16), children: [
+      Text('ماذا تريد أن تشارك؟', style: _t(21, FontWeight.w900, context.col.ink0)),
+      const SizedBox(height: 14),
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 1.45,
+        children: [
+          for (final (k, icon, label, sub) in tiles)
+            _WhatTile(
+              icon: icon,
+              label: label,
+              sub: _what?.kind == k && _whatLabel != null ? _whatLabel! : sub,
+              selected: _what?.kind == k,
+              disabled: k == 'campaign',
+              onTap: () => _pickWhat(k),
+            ),
+        ],
+      ),
+    ]);
+  }
+
+  // Step 2 · اختر الشكل
+  Widget _stepFormat(BuildContext context, KitData d) {
+    final fmts = _formats(d);
+    final gridOpts = _gridOptions(d.products.length);
+    if (!gridOpts.contains(_gridN) && gridOpts.isNotEmpty) _gridN = gridOpts.contains(4) ? 4 : gridOpts.last;
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16), children: [
+      Text('اختر الشكل', style: _t(21, FontWeight.w900, context.col.ink0)),
+      const SizedBox(height: 2),
+      Text(_reseller ? 'منشورات متجرك' : 'منشورات فيسبوك وإنستغرام', style: _t(13.5, FontWeight.w500, context.col.ink2)),
+      const SizedBox(height: 12),
+      for (final f in fmts)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: InkWell(
+            onTap: () => setState(() => _fmt = f.id),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: _fmt == f.id ? _tealSoft.withValues(alpha: context.isDark ? 0.12 : 0.6) : context.col.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _fmt == f.id ? AppColors.primary : context.col.border, width: _fmt == f.id ? 1.6 : 1),
+              ),
+              child: Row(children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+                  child: Icon(f.icon, color: AppColors.teal700, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(f.title, style: _t(15, FontWeight.w800, context.col.ink0)),
+                    Text(f.sub, style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                  ]),
+                ),
+                if (f.id == 'grid' && gridOpts.length > 1)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (final n in gridOpts)
+                      GestureDetector(
+                        onTap: () => setState(() {
+                          _fmt = 'grid';
+                          _gridN = n;
+                        }),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          margin: const EdgeInsetsDirectional.only(start: 5),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _gridN == n && _fmt == 'grid' ? _navy2 : context.col.surface,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _gridN == n && _fmt == 'grid' ? _navy2 : context.col.border),
+                          ),
+                          child: Text('$n', style: _t(13, FontWeight.w800, _gridN == n && _fmt == 'grid' ? Colors.white : context.col.ink0)),
+                        ),
+                      ),
+                  ]),
+              ]),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  // Step 3 · التصميم: live preview, styles, toggles
+  Widget _stepDesign(BuildContext context, KitData d) {
+    final slides = _slides(d);
+    final styles = _styleable(d);
+    final nameable = _nameable(d);
+    final code = ref.watch(bizHubProvider).valueOrNull?.member?.code ?? d.code;
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
+      SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.44,
+        child: PageView.builder(
+          controller: _pager,
+          itemCount: slides.length,
+          onPageChanged: (i) => setState(() => _page = i),
+          itemBuilder: (_, i) => Center(
+            child: Container(
+              decoration: BoxDecoration(boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: context.isDark ? 0.4 : 0.12), blurRadius: 24, offset: const Offset(0, 8))
+              ]),
+              child: slides[i],
+            ),
+          ),
+        ),
+      ),
+      if (slides.length > 1) ...[
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < slides.length; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: i == _page ? 16 : 6,
+              height: 6,
+              margin: const EdgeInsets.symmetric(horizontal: 2.5),
+              decoration: BoxDecoration(color: i == _page ? AppColors.primary : context.col.border, borderRadius: BorderRadius.circular(9999)),
+            ),
+        ]),
+        const SizedBox(height: 2),
+        Center(child: Text(kitImages(slides.length), style: _t(12, FontWeight.w600, context.col.ink3))),
+      ],
+      if (styles) ...[
+        const SizedBox(height: 16),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (final s in KitStyle.values)
+            GestureDetector(
+              onTap: () => setState(() => _style = s),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Column(children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: switch (s) {
+                        KitStyle.white => null,
+                        KitStyle.tiffany => _kTiffanyGrad,
+                        KitStyle.dark => const LinearGradient(colors: [Color(0xFF22262B), Color(0xFF141619)]),
+                        KitStyle.winter => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDF4F8), Colors.white]),
+                      },
+                      color: s == KitStyle.white ? Colors.white : null,
+                      border: Border.all(color: _style == s ? AppColors.primary : context.col.border, width: _style == s ? 3 : 1),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(s.label, style: _t(12.5, _style == s ? FontWeight.w800 : FontWeight.w500, context.col.ink1)),
+                ]),
+              ),
+            ),
+        ]),
+      ],
+      if (_reseller && (_fmt == 'grid')) ...[
+        const SizedBox(height: 14),
+        TextField(
+          controller: _title,
+          maxLength: 30,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(labelText: 'عنوان المنشور', counterText: ''),
+          style: _t(15, FontWeight.w700, context.col.ink0),
+        ),
+      ],
+      const SizedBox(height: 14),
+      Container(
+        decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+        child: Column(children: [
+          _toggle(context, 'أظهر السعر', null, _showPrice, (v) => setState(() => _showPrice = v)),
+          if (nameable) ...[
+            Divider(height: 1, color: context.col.border),
+            _toggle(context, 'أظهر اسمي', '«من اختيارات ${d.firstName}» أعلى المنشور', _showName, (v) => setState(() => _showName = v)),
+          ],
+        ]),
+      ),
+      if (!_reseller) ...[
+        const SizedBox(height: 10),
+        Text('رمزك $code ورمز QR يظهران دائماً على المنشور', textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink3)),
+      ],
+    ]);
+  }
+
+  Widget _toggle(BuildContext context, String label, String? sub, bool v, ValueChanged<bool> on) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: _t(15, FontWeight.w800, context.col.ink0)),
+              if (sub != null) Text(sub, style: _t(12, FontWeight.w500, context.col.ink3)),
+            ]),
+          ),
+          Switch.adaptive(value: v, activeTrackColor: AppColors.primary, onChanged: on),
+        ]),
+      );
+}
+
+class _Stepper extends StatelessWidget {
+  final int step;
+  const _Stepper({required this.step});
+  @override
+  Widget build(BuildContext context) {
+    Widget dot(int i, String label) {
+      final on = i <= step;
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 20,
+          height: 20,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: on ? AppColors.primary : context.col.border),
+          child: Text('${i + 1}', style: _t(11, FontWeight.w800, on ? Colors.white : context.col.ink2)),
+        ),
+        const SizedBox(width: 5),
+        Text(label, style: _t(12.5, i == step ? FontWeight.w800 : FontWeight.w500, i == step ? context.col.ink0 : context.col.ink3)),
+      ]);
+    }
+
+    Widget line() => Expanded(child: Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 8), color: context.col.border));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+      child: Row(children: [dot(0, 'ماذا'), line(), dot(1, 'الشكل'), line(), dot(2, 'التصميم')]),
+    );
+  }
+}
+
+class _WhatTile extends StatelessWidget {
+  final IconData icon;
+  final String label, sub;
+  final bool selected, disabled;
+  final VoidCallback onTap;
+  const _WhatTile({required this.icon, required this.label, required this.sub, required this.selected, required this.disabled, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Opacity(
+        opacity: disabled ? 0.5 : 1,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: selected ? _tealSoft.withValues(alpha: context.isDark ? 0.12 : 0.6) : context.col.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: selected ? AppColors.primary : context.col.border, width: selected ? 1.6 : 1),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9)),
+                child: Icon(icon, size: 19, color: AppColors.teal700),
+              ),
+              const Spacer(),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w800, context.col.ink0)),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12, FontWeight.w500, context.col.ink3)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Picks the product / list / saved page to share.
+class _WhatPicker extends StatelessWidget {
+  final String kind;
+  final KitMine mine;
+  const _WhatPicker({required this.kind, required this.mine});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    String hint = '';
+    if (kind == 'product') {
+      final seen = <int>{};
+      for (final l in mine.lists) {
+        for (final p in l.available) {
+          if (!seen.add(p.id)) continue;
+          rows.add(_row(context, _Thumbs(items: [p], size: 48), p.name, _lyd(context, p.price), (w: (kind: 'product', ref: '${p.id}'), label: p.name)));
+        }
+      }
+      hint = 'تظهر هنا المنتجات المحفوظة في قوائمك. احفظ أي منتج من صفحته («احفظ»).';
+    } else if (kind == 'list') {
+      for (final l in mine.lists) {
+        final ok = l.available.isNotEmpty;
+        rows.add(Opacity(
+          opacity: ok ? 1 : 0.45,
+          child: _row(context, _Thumbs(items: l.items, size: 48), l.name, ok ? kitCount(l.available.length) : 'لا توجد منتجات متوفرة',
+              ok ? (w: (kind: 'list', ref: '${l.id}'), label: l.name) : null),
+        ));
+      }
+      hint = 'احفظ المنتجات في قوائم من صفحة المنتج («احفظ»)';
+    } else {
+      for (final s in mine.saved.where((s) => s.kind == kind)) {
+        rows.add(_row(
+            context,
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+              child: const Icon(Icons.bookmark_rounded, color: AppColors.teal700),
+            ),
+            s.label,
+            null,
+            (w: (kind: s.kind, ref: s.ref), label: s.label)));
+      }
+      hint = switch (kind) {
+        'category' => 'افتح صفحة أي قسم واضغط «احفظ» ليظهر هنا',
+        'brand' => 'افتح صفحة أي علامة تجارية واضغط «احفظ» لتظهر هنا',
+        _ => 'افتح صفحة أي متجر واضغط «احفظ» ليظهر هنا',
+      };
+    }
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SizedBox(height: 10),
+          Center(
+              child: Container(
+                  width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+            child: Text(
+                switch (kind) {
+                  'product' => 'اختر منتجاً',
+                  'list' => 'اختر قائمة',
+                  'category' => 'اختر قسماً',
+                  'brand' => 'اختر علامة تجارية',
+                  _ => 'اختر متجراً'
+                },
+                style: _t(20, FontWeight.w900, context.col.ink0)),
+          ),
+          if (rows.isNotEmpty) Flexible(child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(horizontal: 18), children: rows)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+            child: Text(rows.isEmpty ? 'لا يوجد شيء محفوظ بعد. $hint' : hint,
+                textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.5)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, Widget lead, String title, String? sub, ({KitWhat w, String label})? value) => InkWell(
+        onTap: value == null ? null : () => Navigator.pop(context, value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border))),
+          child: Row(children: [
+            lead,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(14, FontWeight.w700, context.col.ink0, h: 1.35)),
+                if (sub != null) Text(sub, style: _t(12.5, FontWeight.w600, context.col.ink3)),
+              ]),
+            ),
+            Icon(Icons.chevron_left_rounded, color: context.col.ink3),
+          ]),
+        ),
+      );
+}
+
+// ── Captions (kit-2 #4): three tones, copy, share to ──────────────────────────────────────────────────────────
+
+/// The post text in one of three tones: short · detailed · with hashtags. Her code first, then the link.
+String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
+  final link = d.link.replaceFirst(RegExp(r'^https?://'), '');
+  final ps = d.products.take(10).toList();
+  String line(KitProduct p) => '• ${p.name}${price ? ': ${p.price} د.ل' : ''}';
+  final String head;
+  final String cta;
+  if (shop != null) {
+    head = d.kind == 'product' ? '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}' : d.title;
+    cta = 'اطلب الآن من ${shop.name}: ${shop.host}\nالدفع عند الاستلام';
+  } else {
+    final dd = pct(d.discount);
+    head = switch (d.kind) {
+      'product' => '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}، من تطبيق باهي.',
+      'list' => '${d.title}: ${d.subtitle ?? 'منتجات مختارة من تطبيق باهي'}.',
+      'app' => 'تطبيق باهي: كل ما تحتاجه في تطبيق واحد، ${d.subtitle ?? ''}.',
+      'offer' => 'خصم $dd% على طلبك الأول من تطبيق باهي.',
+      _ => '${d.title}: ${d.subtitle ?? 'في تطبيق باهي'}.',
+    };
+    cta = 'حمّل تطبيق باهي واستخدم رمزي ${d.code} لتحصل على خصم $dd% على أول طلب: $link';
+  }
+  final detailedBody = d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
+  final short = '$head\n$cta';
+  final tags = shop == null ? d.hashtags : d.hashtags.where((t) => t != '#باهي').toList();
+  return switch (tone) {
+    'detailed' => '$head$detailedBody\n\n$cta',
+    'tags' => tags.isEmpty ? short : '$short\n\n${tags.join(' ')}',
+    _ => short,
+  };
+}
+
+/// Saves the files to the phone's Photos. False = no permission (or it failed).
+Future<bool> _kitToPhotos(List<String> files) async {
+  try {
+    if (!await Gal.hasPermission() && !await Gal.requestPermission()) return false;
+    for (final f in files) {
+      await Gal.putImage(f);
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+class _CaptionSheet extends StatefulWidget {
+  final KitData d;
+  final List<String> files;
+  final bool showPrice;
+  final KitShop? shop;
+  final String format;
+  final KitWhat? what;
+  const _CaptionSheet({required this.d, required this.files, required this.showPrice, this.shop, required this.format, this.what});
+  @override
+  State<_CaptionSheet> createState() => _CaptionSheetState();
+}
+
+class _CaptionSheetState extends State<_CaptionSheet> {
+  String _tone = 'short';
+  bool _busy = false;
+
+  String get _text => kitCaption(widget.d, _tone, price: widget.showPrice, shop: widget.shop);
+
+  void _count(String target) {
+    final w = widget.what;
+    if (w != null) kitShared(widget.format, w);
+  }
+
+  Future<void> _go(String target) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final text = _text;
+    final files = [for (final f in widget.files) XFile(f, mimeType: 'image/png')];
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      _count(target);
+      switch (target) {
+        case 'instagram':
+          final saved = await _kitToPhotos(widget.files);
+          if (!mounted) return;
+          if (!saved) {
+            _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
+            await SharePlus.instance.share(ShareParams(files: files, text: text));
+            return;
+          }
+          await showDialog(context: context, builder: (_) => _InstagramStep(count: widget.files.length));
+        case 'save':
+          final saved = await _kitToPhotos(widget.files);
+          if (mounted) {
+            _kitToast(context, saved ? 'حُفظت ${widget.files.length == 1 ? 'الصورة' : 'الصور'} في صورك، ونُسخ النص' : 'اسمح لباهي بحفظ الصور من إعدادات الهاتف');
+          }
+        case 'facebook':
+          if (mounted) _kitToast(context, 'تم نسخ النص، الصقه في المنشور');
+          await SharePlus.instance.share(ShareParams(files: files, text: text));
+        default: // whatsapp, other
+          await SharePlus.instance.share(ShareParams(files: files, text: text));
+      }
+    } catch (_) {
+      if (mounted) _kitToast(context, 'تعذّرت المشاركة، حاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Center(
+                child: Container(
+                    width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+            const SizedBox(height: 14),
+            Text('نص المنشور', style: _t(21, FontWeight.w900, context.col.ink0)),
+            const SizedBox(height: 12),
+            Row(children: [
+              for (final (k, label) in const [('short', 'قصير'), ('detailed', 'مفصّل'), ('tags', 'مع وسوم')])
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _tone = k),
+                    child: Container(
+                      height: 38,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _tone == k ? _navy2 : context.col.surfaceSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(label, style: _t(13.5, FontWeight.w800, _tone == k ? Colors.white : context.col.ink1)),
+                    ),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            Container(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.28),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+              child: SingleChildScrollView(child: SelectableText(_text, style: _t(13.5, FontWeight.w500, context.col.ink0, h: 1.6))),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: _text));
+                  if (context.mounted) _kitToast(context, 'تم نسخ النص');
+                },
+                icon: const Icon(Icons.copy_rounded, size: 16, color: AppColors.teal700),
+                label: Text('نسخ النص', style: _t(14, FontWeight.w800, AppColors.teal700)),
+              ),
+            ),
+            Text('شارك على', style: _t(15, FontWeight.w800, context.col.ink0)),
+            const SizedBox(height: 10),
+            Row(children: [
+              _Target(label: 'فيسبوك', icon: Icons.facebook_rounded, fg: const Color(0xFF1877F2), bg: const Color(0xFFE7F0FE), onTap: () => _go('facebook')),
+              _Target(label: 'إنستغرام', icon: Icons.camera_alt_outlined, fg: const Color(0xFFD1309A), bg: const Color(0xFFFBE4F2), onTap: () => _go('instagram')),
+              _Target(label: 'واتساب', icon: Icons.chat_bubble_outline_rounded, fg: const Color(0xFF25A35A), bg: const Color(0xFFE6F8EC), onTap: () => _go('whatsapp')),
+              _Target(label: 'حفظ الصور', icon: Icons.download_rounded, fg: context.col.ink0, bg: context.col.surfaceSoft, onTap: () => _go('save')),
+            ]),
+            if (_busy) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(color: AppColors.primary, minHeight: 2)),
+          ]),
+        ),
+      );
+}
+
+class _Target extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color fg, bg;
+  final VoidCallback onTap;
+  const _Target({required this.label, required this.icon, required this.fg, required this.bg, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Column(children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(color: context.isDark ? fg.withValues(alpha: 0.15) : bg, borderRadius: BorderRadius.circular(14)),
+              child: Icon(icon, color: fg, size: 24),
+            ),
+            const SizedBox(height: 6),
+            Text(label, style: _t(12.5, FontWeight.w700, context.col.ink0)),
+          ]),
+        ),
+      );
+}
+
+/// Instagram takes no text from other apps: the caption is copied, the pictures are in Photos (kit-2 #5).
+class _InstagramStep extends StatelessWidget {
+  final int count;
+  const _InstagramStep({required this.count});
+  @override
+  Widget build(BuildContext context) {
+    Widget step(int n, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), shape: BoxShape.circle),
+              child: Text('$n', style: _t(12, FontWeight.w800, AppColors.teal700)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, style: _t(14, FontWeight.w600, context.col.ink0, h: 1.45))),
+          ]),
+        );
+    return Dialog(
+      backgroundColor: context.col.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+            child: const Icon(Icons.check_rounded, color: Colors.white, size: 32),
+          ),
+          const SizedBox(height: 14),
+          Text('تم نسخ النص، الصقه في إنستغرام', textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
+          const SizedBox(height: 6),
+          Text('إنستغرام لا يستقبل النص من التطبيقات الأخرى', textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2)),
+          const SizedBox(height: 16),
+          step(1, count == 1 ? 'اختر الصورة في إنستغرام (حُفظت في صورك)' : 'اختر الصور في إنستغرام (حُفظت في صورك)'),
+          step(2, 'اضغط مطولاً في خانة الوصف'),
+          step(3, 'اختر «لصق»'),
+          const SizedBox(height: 8),
+          _PrimaryButton(
+            label: 'افتح إنستغرام',
+            onTap: () async {
+              Navigator.pop(context);
+              if (!await launchUrl(Uri.parse('instagram://app'), mode: LaunchMode.externalApplication)) {
+                await launchUrl(Uri.parse('https://www.instagram.com/'), mode: LaunchMode.externalApplication);
+              }
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ── Photo pack (kit-2 #6): the clean photos + the text, for those who design their own ─────────────────────
+
+class KitPhotoPackScreen extends StatefulWidget {
+  final KitData d;
+  final KitShop? shop;
+  final KitWhat? what;
+  const KitPhotoPackScreen({super.key, required this.d, this.shop, this.what});
+  @override
+  State<KitPhotoPackScreen> createState() => _KitPhotoPackScreenState();
+}
+
+class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
+  late final List<String> _all = [
+    for (final p in widget.d.products.take(10))
+      if (widget.d.kind == 'product') ...p.images.isEmpty ? [if (p.image != null) p.image!] : p.images else if (p.image != null) p.image!,
+  ];
+  late final Set<String> _on = _all.toSet();
+  bool _busy = false;
+
+  String get _text {
+    final d = widget.d;
+    final lines = d.products.take(10).map((p) => '${p.name}: ${p.price} د.ل').join('\n');
+    if (widget.shop != null) return '$lines\n\nاطلب الآن من ${widget.shop!.name}: ${widget.shop!.host}';
+    return '$lines\n\nرمزي: ${d.code} (خصم ${pct(d.discount)}% على أول طلب في تطبيق باهي)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
+  }
+
+  Future<void> _save() async {
+    if (_on.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    final paths = <String>[];
+    try {
+      final dir = await getTemporaryDirectory();
+      final dio = Dio();
+      var i = 0;
+      for (final img in _all.where(_on.contains)) {
+        final url = Product.resolveImageUrl(img);
+        if (url == null) continue;
+        final res = await dio.get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
+        final bytes = res.data;
+        if (bytes == null) continue;
+        // Photos does not take every format (WebP on older phones): saved as JPEG.
+        final jpg = await compute(_toJpeg, Uint8List.fromList(bytes));
+        if (jpg == null) continue;
+        final f = File('${dir.path}/baahy-photo-${DateTime.now().millisecondsSinceEpoch}-${++i}.jpg');
+        await f.writeAsBytes(jpg);
+        paths.add(f.path);
+      }
+      await Clipboard.setData(ClipboardData(text: _text));
+      final ok = paths.isNotEmpty && await _kitToPhotos(paths);
+      if (widget.what != null) kitShared('photos', widget.what!);
+      if (mounted) {
+        _kitToast(context, ok ? 'حُفظت ${kitImages(paths.length)} في صورك، ونُسخ النص' : 'تعذّر حفظ الصور. اسمح لباهي بحفظ الصور من إعدادات الهاتف');
+      }
+    } catch (_) {
+      if (mounted) _kitToast(context, 'تعذّر تنزيل الصور، تحقق من الاتصال وحاول مرة أخرى');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: context.col.bg,
+        appBar: AppBar(
+          title: Text('صور المنتجات والنص', style: _t(17, FontWeight.w800, context.col.ink0)),
+          centerTitle: true,
+          backgroundColor: context.col.bg,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
+          Text('صور المنتجات كما في التطبيق، بدون أي إضافات. صمّم منشورك بنفسك.', style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            children: [
+              for (final img in _all)
+                GestureDetector(
+                  onTap: () => setState(() => _on.contains(img) ? _on.remove(img) : _on.add(img)),
+                  child: Stack(children: [
+                    Positioned.fill(
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _on.contains(img) ? AppColors.primary : context.col.border, width: _on.contains(img) ? 1.6 : 1),
+                        ),
+                        child: CachedNetworkImage(
+                            imageUrl: Product.resolveImageUrl(img) ?? '',
+                            fit: BoxFit.contain,
+                            memCacheWidth: 300,
+                            errorWidget: (_, __, ___) => const SizedBox.shrink()),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 6,
+                      end: 6,
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _on.contains(img) ? AppColors.primary : Colors.white,
+                          border: Border.all(color: _on.contains(img) ? AppColors.primary : context.col.borderStrong),
+                        ),
+                        child: _on.contains(img) ? const Icon(Icons.check_rounded, size: 15, color: Colors.white) : null,
+                      ),
+                    ),
+                  ]),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text('النص والأسعار', style: _t(15, FontWeight.w800, context.col.ink0))),
+                GestureDetector(
+                  onTap: () async {
+                    await Clipboard.setData(ClipboardData(text: _text));
+                    if (context.mounted) _kitToast(context, 'تم نسخ النص');
+                  },
+                  child: Row(children: [
+                    const Icon(Icons.copy_rounded, size: 15, color: AppColors.teal700),
+                    const SizedBox(width: 4),
+                    Text('نسخ', style: _t(13.5, FontWeight.w800, AppColors.teal700)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              SelectableText(_text, style: _t(13, FontWeight.w500, context.col.ink1, h: 1.6)),
+            ]),
+          ),
+        ]),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _PrimaryButton(label: 'حفظ ${kitImages(_on.length)}', busy: _busy, onTap: _save),
+              const SizedBox(height: 4),
+              Text('تُحفظ في صور هاتفك', style: _t(12, FontWeight.w500, context.col.ink3)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Any picture → JPEG (runs off the screen thread). null = not a picture.
+Uint8List? _toJpeg(Uint8List bytes) {
+  final im = img.decodeImage(bytes);
+  if (im == null) return null;
+  final flat = im.hasAlpha ? (img.Image(width: im.width, height: im.height)..clear(img.ColorRgb8(255, 255, 255))) : null;
+  if (flat != null) img.compositeImage(flat, im);
+  return Uint8List.fromList(img.encodeJpg(flat ?? im, quality: 92));
+}
+
+// ── The shared list, as the customer sees it (kit-7 #1, in the app) ─────────────────────────────────────────
+
+class KitSetScreen extends ConsumerWidget {
+  final String code;
+  final int id;
+  const KitSetScreen({super.key, required this.code, required this.id});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final a = ref.watch(kitPublicSetProvider((code: code, id: id)));
+    final s = a.valueOrNull;
+    return Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: AppBar(backgroundColor: context.col.bg, surfaceTintColor: Colors.transparent, elevation: 0),
+      body: a.isLoading
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          : s == null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(30),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(a.hasError ? 'تعذّر فتح القائمة، تحقق من الاتصال' : 'هذه القائمة لم تعد متاحة',
+                          textAlign: TextAlign.center, style: _t(15, FontWeight.w700, context.col.ink2)),
+                      const SizedBox(height: 12),
+                      TextButton(onPressed: () => context.go('/home'), child: const Text('تسوّق من باهي')),
+                    ]),
+                  ),
+                )
+              : ListView(padding: EdgeInsets.zero, children: [
+                  if (s.bar.isNotEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1),
+                      child: Row(children: [
+                        const Icon(Icons.card_giftcard_rounded, size: 17, color: AppColors.teal700),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(_isoPct(s.bar), style: _t(13, FontWeight.w700, AppColors.teal700))),
+                      ]),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(s.name, style: _t(24, FontWeight.w900, context.col.ink0)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Text(s.subtitle, style: _t(13.5, FontWeight.w500, context.col.ink3)),
+                  ),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.68),
+                    itemCount: s.products.length,
+                    itemBuilder: (_, i) {
+                      final p = s.products[i];
+                      return GestureDetector(
+                        onTap: () => safePush(context, '/product/${p.id}'),
+                        child: Container(
+                          decoration: BoxDecoration(
+                              color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Expanded(
+                              child: Container(
+                                margin: const EdgeInsets.all(6),
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(color: AppColors.cardImageBg, borderRadius: BorderRadius.circular(10)),
+                                child: CachedNetworkImage(
+                                    imageUrl: Product.resolveImageUrl(p.image) ?? '',
+                                    fit: BoxFit.contain,
+                                    memCacheWidth: 400,
+                                    errorWidget: (_, __, ___) => const SizedBox.shrink()),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13, FontWeight.w700, context.col.ink0, h: 1.35)),
+                                const SizedBox(height: 4),
+                                Row(children: [
+                                  Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0)),
+                                  if (p.oldPrice != null) ...[
+                                    const SizedBox(width: 6),
+                                    Text('${p.oldPrice}',
+                                        style: _t(12, FontWeight.w500, context.col.ink3).copyWith(decoration: TextDecoration.lineThrough)),
+                                  ],
+                                ]),
+                              ]),
+                            ),
+                          ]),
+                        ),
+                      );
+                    },
+                  ),
+                ]),
+    );
+  }
+}
+
+class _KitHubTile extends StatelessWidget {
+  final IconData icon;
+  final String title, sub;
+  final VoidCallback onTap;
+  const _KitHubTile({required this.icon, required this.title, required this.sub, required this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+          child: Row(children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, size: 20, color: AppColors.teal700),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w800, context.col.ink0)),
+                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(11.5, FontWeight.w500, context.col.ink3)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+}

@@ -9,11 +9,15 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gal/gal.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -28,8 +32,13 @@ import '../../core/utils/navigation.dart';
 import '../../shared/theme/app_theme.dart';
 import 'business_api.dart';
 import 'reseller_api.dart';
+import 'share_kit_api.dart';
+
+export 'share_kit_api.dart';
 
 part 'reseller_screens.dart';
+part 'share_kit_posts.dart';
+part 'share_kit_screens.dart';
 
 const _fb = ['Tajawal'];
 TextStyle _t(double size, FontWeight w, Color c, {double? h}) =>
@@ -344,9 +353,9 @@ class BizProductRewardLine extends ConsumerWidget {
           ]),
         ),
         const SizedBox(height: 10),
-        // Board S7's «شارك واربح». Add to cart stays the page's own bottom button.
-        SizedBox(
-          width: double.infinity,
+        // Board S7's «شارك واربح». Add to cart stays the page's own bottom button. «احفظ» = share kit (kit-1 #1).
+        Row(children: [
+          Expanded(child: SizedBox(
           height: 46,
           child: ElevatedButton(
             onPressed: () =>
@@ -362,7 +371,12 @@ class BizProductRewardLine extends ConsumerWidget {
               Text('شارك واربح', style: _t(16, FontWeight.w800, Colors.white)),
             ]),
           ),
-        ),
+        )),
+          if (product != null && ref.watch(kitOnProvider)) ...[
+            const SizedBox(width: 8),
+            BizSaveProductButton(product: product!),
+          ],
+        ]),
       ]),
     );
   }
@@ -885,6 +899,30 @@ class _MemberView extends ConsumerWidget {
                 BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.danger.withValues(alpha: 0.4))),
             child: Text('رمزك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
           ),
+        ),
+      // Share kit (boards kit-1, kit-2): her saved lists and the post maker.
+      if (m.active && hub.enabled)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Row(children: [
+            Expanded(
+              child: _KitHubTile(
+                icon: Icons.collections_bookmark_outlined,
+                title: 'مختاراتي',
+                sub: 'القوائم والأقسام المحفوظة',
+                onTap: () => safePush(context, '/business/picks'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _KitHubTile(
+                icon: Icons.auto_awesome_mosaic_outlined,
+                title: 'منشورات للمشاركة',
+                sub: 'فيسبوك وإنستغرام وواتساب',
+                onTap: () => openKitShare(context, null),
+              ),
+            ),
+          ]),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),

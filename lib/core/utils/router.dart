@@ -81,9 +81,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       // an existing account).
       // «بزنس مع باهي» promoter link https://baahy.com/r/CODE(?p=PRODUCT): the code is kept by DeepLinkService;
       // she lands on the product she was sent, or the home page.
+      // Share kit (16 Dec 2026): /r/CODE/s/LIST = her shared list; ?c= a category, ?b= a brand, ?v= a store.
       if (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'r') {
-        final p = int.tryParse(uri.queryParameters['p'] ?? '');
-        return p != null ? '/product/$p' : '/home';
+        final q = uri.queryParameters;
+        final seg = uri.pathSegments;
+        if (seg.length >= 4 && seg[2] == 's' && int.tryParse(seg[3]) != null) {
+          return '/set/${Uri.encodeComponent(seg[1])}/${seg[3]}';
+        }
+        final p = int.tryParse(q['p'] ?? '');
+        if (p != null) return '/product/$p';
+        final c = int.tryParse(q['c'] ?? '');
+        if (c != null) return '/search/results?category=$c';
+        final b = (q['b'] ?? '').trim();
+        if (b.isNotEmpty) return '/search/results?q=${Uri.encodeQueryComponent(b)}&brand=${Uri.encodeQueryComponent(b)}';
+        final v = int.tryParse(q['v'] ?? '');
+        if (v != null) return '/vendors/$v';
+        return '/home';
+      }
+      // «افتح في التطبيق» on baahy.com/r/CODE/s/LIST: baahy://set/CODE/LIST.
+      if (uri.scheme == 'baahy' && uri.host == 'set' && uri.pathSegments.length >= 2 && int.tryParse(uri.pathSegments[1]) != null) {
+        return '/set/${Uri.encodeComponent(uri.pathSegments[0])}/${uri.pathSegments[1]}';
       }
       // The programme's own screens (push notices carry baahy://business).
       if (uri.host == 'business') {
@@ -242,6 +259,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/join', builder: (_, state) =>
           BusinessJoinScreen(change: state.uri.queryParameters['change'] == '1')),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store', builder: (_, __) => const ResellerStoreScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/picks', builder: (_, __) => const KitMineScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/picks/:id', builder: (ctx, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        return id == null ? _badLink(ctx) : KitListScreen(id: id);
+      }),
+      // A promoter's shared list, as her customer sees it (public).
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/set/:code/:id', builder: (ctx, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        return id == null ? _badLink(ctx) : KitSetScreen(code: state.pathParameters['code'] ?? '', id: id);
+      }),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store/add', builder: (_, __) => const ResellerAddProductsScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store/settings', builder: (_, __) => const ResellerSettingsScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/rewards-hub',   builder: (_, __) => const RewardsHubScreen()),

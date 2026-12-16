@@ -172,8 +172,8 @@ class DeepLinkService {
   }
 
   String? _extractReferralCode(Uri uri) {
-    // Custom scheme: baahy://invite/CODE
-    if (uri.scheme == 'baahy' && uri.host == 'invite') {
+    // Custom scheme: baahy://invite/CODE, or a promoter's shared list baahy://set/CODE/LIST
+    if (uri.scheme == 'baahy' && (uri.host == 'invite' || uri.host == 'set')) {
       return uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
     }
     // Universal link: https://baahy.com/invite/CODE or the Next.js host; «بزنس مع باهي» links are /r/CODE(?p=ID)
