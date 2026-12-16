@@ -32,7 +32,7 @@ String _orderStatus(String s) => switch (s) {
       'partial_return' => 'سُلّم جزئياً',
       'returned' || 'returned_to_vendor' || 'failed' => 'لم يُسلَّم',
       'cancelled' => 'ملغي',
-      _ => s,
+      _ => 'قيد المعالجة', // never the raw English code
     };
 
 Color _orderStatusColor(String s) => switch (s) {

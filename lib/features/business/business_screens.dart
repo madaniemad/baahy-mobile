@@ -1030,7 +1030,9 @@ class _CustomerRow extends StatelessWidget {
   const _CustomerRow({required this.c});
 
   (Color, Color) _chip(BuildContext context) => switch (c.status) {
-        'registered' => (const Color(0xFFFFF1DC), const Color(0xFFC77A0A)),
+        'registered' => context.isDark
+            ? (const Color(0xFFC77A0A).withValues(alpha: 0.18), const Color(0xFFF2B256))
+            : (const Color(0xFFFFF1DC), const Color(0xFFC77A0A)),
         'void' || 'not_received' => (context.col.border, context.col.ink2),
         _ => (_tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), _tealDeep),
       };
@@ -1306,8 +1308,13 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
     final hub = ref.watch(bizHubProvider).valueOrNull;
     if (!_filled && hub?.suggestedCode != null && !widget.change) {
       _filled = true;
-      _ctrl.text = hub!.suggestedCode!;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _check(_ctrl.text));
+      final suggested = hub!.suggestedCode!;
+      // Not during build: setting the text notifies the field, which then rebuilds mid-build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _ctrl.text.isNotEmpty) return;
+        _ctrl.text = suggested;
+        _check(suggested);
+      });
     }
     if (_done != null) return _ReadyView(code: _done!);
     final valid = _ok == true && !_checking;
@@ -1733,7 +1740,8 @@ class _ShareSheet extends ConsumerWidget {
           const SizedBox(height: 12),
           // Board S6: four tiles across, the rest scroll.
           SizedBox(
-            height: 156,
+            // Square image + price + reward + share lines; was a fixed 156 that overflowed on wide phones / large text.
+            height: (MediaQuery.sizeOf(context).width - 36 - 24) / 4 + 64 * MediaQuery.textScalerOf(context).scale(1),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: picks.length,
@@ -2323,12 +2331,16 @@ class _FirstRewardScreen extends StatelessWidget {
                 const Spacer(flex: 3),
                 Text('مكافأتك الأولى', style: _t(26, FontWeight.w900, _navy2)),
                 const SizedBox(height: 4),
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: '${m.balance.toInt()}', style: _t(112, FontWeight.w900, Colors.white, h: 1.1)),
-                    TextSpan(text: ' د.ل', style: _t(50, FontWeight.w800, Colors.white)),
-                  ]),
-                  textDirection: TextDirection.rtl,
+                // Shrinks for a 4-digit amount / large text instead of running off the screen.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: '${m.balance.toInt()}', style: _t(112, FontWeight.w900, Colors.white, h: 1.1)),
+                      TextSpan(text: ' د.ل', style: _t(50, FontWeight.w800, Colors.white)),
+                    ]),
+                    textDirection: TextDirection.rtl,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(who != null ? 'وصل طلب $who، وأصبحت مكافأتك متاحة' : 'استلم عميلك طلبه، وأصبحت مكافأتك متاحة',

@@ -85,11 +85,14 @@ class DeepLinkService {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('biz_install_checked') ?? false) return;
-      await prefs.setBool('biz_install_checked', true);
-      if (_isLoggedIn) return;
-      if (prefs.getString(_kPendingReferralCode) != null) return; // a link or the clipboard already gave one
+      if (_isLoggedIn || prefs.getString(_kPendingReferralCode) != null) {
+        await prefs.setBool('biz_install_checked', true); // signed in, or a link / the clipboard already gave one
+        return;
+      }
       final res = await ApiClient.instance.dio.post('/business/pending',
           data: {'platform': Platform.isIOS ? 'ios' : 'android'});
+      // Marked only once the server answered: a first open with no connection asks again next time.
+      await prefs.setBool('biz_install_checked', true);
       final d = res.data as Map;
       if (d['found'] != true) return;
       final code = '${d['code'] ?? ''}'.toUpperCase();
