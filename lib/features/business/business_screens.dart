@@ -27,6 +27,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/product.dart';
 import '../../core/providers/auth_provider.dart';
+import '../../core/providers/welcome_coupon_provider.dart';
 import '../../core/utils/l10n.dart';
 import '../../core/utils/navigation.dart';
 import '../../shared/theme/app_theme.dart';
@@ -88,7 +89,7 @@ class BizAccountCard extends ConsumerWidget {
     final hub = ref.watch(bizHubProvider).valueOrNull;
     if (hub == null || !hub.enabled) return const SizedBox.shrink();
     final m = hub.member;
-    if (m == null) return _BizAccountInvite(topRate: hub.programme?.topRate ?? 15);
+    if (m == null) return _BizAccountInvite(topRate: hub.programme?.topRate ?? 15, footnote: _footnote(context, hub.programme));
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: GestureDetector(
@@ -132,7 +133,8 @@ class BizAccountCard extends ConsumerWidget {
 /// Board S1: the invitation on the account screen for someone who has not joined yet.
 class _BizAccountInvite extends StatelessWidget {
   final num topRate;
-  const _BizAccountInvite({required this.topRate});
+  final String footnote;
+  const _BizAccountInvite({required this.topRate, required this.footnote});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -187,8 +189,7 @@ class _BizAccountInvite extends StatelessWidget {
                         const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 14),
                       ]),
                       const SizedBox(height: 8),
-                      Text('*تختلف المكافأة حسب المنتج، وفق شروط البرنامج',
-                          style: _t(11.5, FontWeight.w500, Colors.white.withValues(alpha: 0.85))),
+                      Text(footnote, style: _t(11.5, FontWeight.w500, Colors.white.withValues(alpha: 0.85))),
                     ]),
                   ),
                   const SizedBox(width: 12),
@@ -254,7 +255,10 @@ class BizDeliveredPrompt extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hub = ref.watch(bizHubProvider).valueOrNull;
     if (hub == null || !hub.enabled) return const SizedBox.shrink();
-    final rate = hub.programme?.topRate ?? 15;
+    // A member reads her own rate this month (review 16 Dec); someone not in the programme yet reads the top «حتى».
+    final m = hub.member;
+    final mine = m != null && hub.month != null;
+    final rate = mine ? hub.month!.rate : (hub.programme?.topRate ?? 15);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12),
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
@@ -273,7 +277,7 @@ class BizDeliveredPrompt extends ConsumerWidget {
         const SizedBox(height: 8),
         Text.rich(
           TextSpan(children: [
-            const TextSpan(text: 'روّج له لمتابعيك وعملائك، واربح حتى '),
+            TextSpan(text: mine ? 'روّج له لمتابعيك وعملائك، واربح ' : 'روّج له لمتابعيك وعملائك، واربح حتى '),
             TextSpan(text: pctL(rate), style: _t(16, FontWeight.w900, context.col.ink0)),
             WidgetSpan(alignment: PlaceholderAlignment.top, child: Text('*', style: _t(12, FontWeight.w900, context.col.ink0))),
             const TextSpan(text: ' من كل عميل جديد يطلب باستخدام رمزك.'),
@@ -286,7 +290,7 @@ class BizDeliveredPrompt extends ConsumerWidget {
           height: 50,
           child: ElevatedButton(
             onPressed: () {
-              if (hub.member == null) {
+              if (m == null || !m.active) {
                 safePush(context, '/business');
                 return;
               }
@@ -317,11 +321,14 @@ class BizDeliveredPrompt extends ConsumerWidget {
 class BizProductRewardLine extends ConsumerWidget {
   final int productId;
   final Product? product;
-  const BizProductRewardLine({super.key, required this.productId, this.product});
+
+  /// The size/colour picked, when it has its own price (the reward follows it).
+  final int? variationId;
+  const BizProductRewardLine({super.key, required this.productId, this.product, this.variationId});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final r = ref.watch(bizProductRewardProvider(productId)).valueOrNull;
+    final r = ref.watch(bizProductRewardProvider((id: productId, variationId: variationId))).valueOrNull;
     if (r == null || r.reward <= 0) return const SizedBox.shrink();
     const green = AppColors.success;
     return Padding(
@@ -341,36 +348,39 @@ class BizProductRewardLine extends ConsumerWidget {
             // The exact amount at her level today, never «حتى» (review note 2); the server's label still says «حتى».
             Expanded(
               child: Text.rich(
-                      TextSpan(children: [
-                        const TextSpan(text: 'مكافأتك من هذا المنتج: '),
-                        TextSpan(text: '${r.reward.toInt()}', style: _t(17, FontWeight.w900, green)),
-                        TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w600, green)),
-                      ]),
-                      style: _t(14.5, FontWeight.w800, context.col.ink0),
-                    ),
+                TextSpan(children: [
+                  const TextSpan(text: 'مكافأتك من هذا المنتج: '),
+                  TextSpan(text: '${r.reward.toInt()}', style: _t(17, FontWeight.w900, green)),
+                  TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w600, green)),
+                  // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
+                  TextSpan(text: '\nعلى أول طلب لعميل جديد برمزك، بعد التوصيل', style: _t(12, FontWeight.w500, context.col.ink3, h: 1.6)),
+                ]),
+                style: _t(14.5, FontWeight.w800, context.col.ink0),
+              ),
             ),
           ]),
         ),
         const SizedBox(height: 10),
         // Board S7's «شارك واربح». Add to cart stays the page's own bottom button. «احفظ» = share kit (kit-1 #1).
         Row(children: [
-          Expanded(child: SizedBox(
-          height: 46,
-          child: ElevatedButton(
-            onPressed: () =>
-                product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                elevation: 0,
-                padding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Icon(Icons.ios_share_rounded, size: 18, color: Colors.white),
-              const SizedBox(width: 8),
-              Text('شارك واربح', style: _t(16, FontWeight.w800, Colors.white)),
-            ]),
-          ),
-        )),
+          Expanded(
+              child: SizedBox(
+            height: 46,
+            child: ElevatedButton(
+              onPressed: () =>
+                  product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  elevation: 0,
+                  padding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.ios_share_rounded, size: 18, color: Colors.white),
+                const SizedBox(width: 8),
+                Text('شارك واربح', style: _t(16, FontWeight.w800, Colors.white)),
+              ]),
+            ),
+          )),
           if (product != null && ref.watch(kitOnProvider)) ...[
             const SizedBox(width: 8),
             BizSaveProductButton(product: product!),
@@ -384,7 +394,7 @@ class BizProductRewardLine extends ConsumerWidget {
 /// The share icon on the product page: «شارك واربح» for members with a reward on it. Returns false when the
 /// caller should fall back to the plain share.
 Future<bool> bizShareProduct(BuildContext context, WidgetRef ref, Product p) async {
-  final r = ref.read(bizProductRewardProvider(p.id)).valueOrNull;
+  final r = ref.read(bizProductRewardProvider((id: p.id, variationId: null))).valueOrNull;
   if (r == null || r.reward <= 0) return false;
   await showBizShareSheet(context,
       productId: p.id,
@@ -396,6 +406,14 @@ Future<bool> bizShareProduct(BuildContext context, WidgetRef ref, Product p) asy
   return true;
 }
 
+/// A guest keeps the link's offer until she signs in; once signed in it shows only while the server still holds a
+/// promoter's offer for her (not a new customer, or her first order placed → gone). Audit 16 Dec.
+bool _offerStillHers(WidgetRef ref) {
+  if (!ref.watch(authProvider.select((a) => a.isLoggedIn))) return true;
+  final w = ref.watch(welcomeCouponProvider);
+  return w.hasValue && (w.value?.isBusiness ?? false);
+}
+
 /// «عرض من نور: خصم 10% على طلبك الأول»: above the product page while a promoter's offer is held.
 class BizOfferBar extends ConsumerWidget {
   const BizOfferBar({super.key});
@@ -403,7 +421,7 @@ class BizOfferBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final o = ref.watch(bizOfferProvider);
-    if (o == null || o.bar.isEmpty) return const SizedBox.shrink();
+    if (o == null || o.bar.isEmpty || !_offerStillHers(ref)) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -411,7 +429,7 @@ class BizOfferBar extends ConsumerWidget {
       child: Row(children: [
         const Icon(Icons.local_offer_outlined, size: 16, color: AppColors.primary),
         const SizedBox(width: 8),
-        Expanded(child: Text(o.bar, style: _t(12.5, FontWeight.w700, Colors.white))),
+        Expanded(child: Text(_isoPct(o.bar), style: _t(12.5, FontWeight.w700, Colors.white))),
       ]),
     );
   }
@@ -424,13 +442,13 @@ class BizOfferLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final o = ref.watch(bizOfferProvider);
-    if (o == null) return const SizedBox.shrink();
+    if (o == null || o.bar.isEmpty || !_offerStillHers(ref)) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(children: [
         const Icon(Icons.local_offer_outlined, size: 15, color: AppColors.teal700),
         const SizedBox(width: 6),
-        Flexible(child: Text('خصم ${pctL(bizDiscountPct)} على طلبك الأول (رمز ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
+        Flexible(child: Text('${_isoPct(o.offerText)} (رمز ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
       ]),
     );
   }
@@ -677,12 +695,13 @@ class _IntroView extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 8),
-          // Track B: her own store (hidden unless the programme is on for her).
-          const ResellerHubCard(),
+          // The footnote belongs to the rates above, so it sits before the store card (audit 16 Dec).
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Text(p.footnote, style: _t(11.5, FontWeight.w400, context.col.ink3)),
           ),
+          // Track B: her own store (hidden unless the programme is on for her).
+          const ResellerHubCard(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Align(
@@ -788,7 +807,7 @@ class _LevelsCard extends StatelessWidget {
                   Text.rich(TextSpan(style: _t(11.5, FontWeight.w500, context.col.ink3), children: [
                     const TextSpan(text: '+ حتى '),
                     TextSpan(text: pctL(p.levels[i].repeatRate!), style: _t(11.5, FontWeight.w800, context.col.ink0)),
-                    const TextSpan(text: ' من طلباته التالية'),
+                    TextSpan(text: ' من طلباته التالية لمدة ${p.repeatDays} يوماً'),
                   ])),
               ]),
             ]),
@@ -878,7 +897,12 @@ class _MemberView extends ConsumerWidget {
                     TextSpan(children: [
                       const TextSpan(text: 'هذا الشهر: '),
                       TextSpan(text: '${month.count}', style: _t(14.5, FontWeight.w900, Colors.white)),
-                      TextSpan(text: month.count == 1 ? ' عميل جديد استلم طلبه' : month.count == 2 ? ' عميلان جديدان استلما طلبيهما' : month.count > 10 ? ' عميلاً جديداً استلموا طلباتهم' : ' عملاء جدد استلموا طلباتهم'),
+                      TextSpan(
+                          text: month.count == 1
+                              ? ' عميل جديد استلم طلبه'
+                              : month.count == 2
+                                  ? ' عميلان جديدان استلما طلبيهما'
+                                  : '${_countedNewCustomers(month.count).substring('${month.count}'.length)} استلموا طلباتهم'),
                     ]),
                     style: _t(14.5, FontWeight.w500, Colors.white.withValues(alpha: 0.92)),
                   ),
@@ -947,8 +971,10 @@ class _MemberView extends ConsumerWidget {
               const SizedBox(height: 4),
               Text('شارك رمزك ${m.code} ليظهر هنا كل عميل جديد يطلب باستخدامه',
                   textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.5)),
-              const SizedBox(height: 12),
-              _PrimaryButton(label: 'شاركه الآن', onTap: () => showBizShareSheet(context)),
+              if (m.active) ...[
+                const SizedBox(height: 12),
+                _PrimaryButton(label: 'شاركه الآن', onTap: () => showBizShareSheet(context)),
+              ],
             ]),
           ),
         )
@@ -1125,7 +1151,7 @@ class _CustomerRow extends StatelessWidget {
           Directionality(
             textDirection: Directionality.of(context),
             child: Row(children: [
-              for (var i = 1; i <= 6; i++) ...[
+              for (var i = 1; i <= 5; i++) ...[
                 if (i > 1) const SizedBox(width: 4),
                 Expanded(
                   child: Container(
@@ -1284,6 +1310,13 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
   bool _checking = false, _busy = false, _filled = false;
   String? _done; // the code, once created (S5)
 
+  /// The short terms; the cap per new customer comes from the programme (audit 16 Dec: it was shown nowhere).
+  static List<String> _termsFor(BizProgramme? p) => [
+        _terms[0],
+        'بحد أقصى ${pct(p?.firstCap ?? 100)} د.ل عن أول طلب لكل عميل جديد',
+        ..._terms.skip(1),
+      ];
+
   static const _terms = [
     'تُحتسب المكافأة للعملاء الجدد على باهي فقط',
     'تُصرف المكافأة بعد التوصيل وانتهاء مدة الإرجاع',
@@ -1428,14 +1461,14 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          _ok == false && _msg != null ? _msg! : 'من 4 إلى 12 حرفاً أو رقماً، دون أسماء علامات تجارية',
+          _ok == false && _msg != null ? _msg! : 'من 4 إلى 12 حرفاً إنجليزياً أو رقماً، فيه حرف واحد على الأقل، دون أسماء علامات تجارية',
           style: _t(13, FontWeight.w500, _ok == false ? AppColors.danger : context.col.ink3),
         ),
         if (!widget.change) ...[
           const SizedBox(height: 34),
           Text('باختصار', style: _t(18, FontWeight.w800, context.col.ink0)),
           const SizedBox(height: 12),
-          for (var i = 0; i < _terms.length; i++)
+          for (var i = 0; i < _termsFor(hub?.programme).length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Row(children: [
@@ -1447,7 +1480,7 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
                   child: Text('${i + 1}', style: _t(12, FontWeight.w800, AppColors.primary)),
                 ),
                 const SizedBox(width: 12),
-                Expanded(child: Text(_terms[i], style: _t(15, FontWeight.w500, context.col.ink0, h: 1.45))),
+                Expanded(child: Text(_termsFor(hub?.programme)[i], style: _t(15, FontWeight.w500, context.col.ink0, h: 1.45))),
               ]),
             ),
           Align(
@@ -1553,7 +1586,7 @@ class _ReadyView extends StatelessWidget {
                       style: OutlinedButton.styleFrom(
                           side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                      child: Text('تعرّف على طرق الربح', style: _t(17, FontWeight.w800, Colors.white)),
+                      child: Text('الذهاب إلى بزنس مع باهي', style: _t(17, FontWeight.w800, Colors.white)),
                     ),
                   ),
                 ]),
@@ -1666,9 +1699,11 @@ class _ShareSheet extends ConsumerWidget {
 
   String _message(BizHub hub, _ShareItem? it) {
     final m = hub.member!;
-    final d = pct(hub.programme?.discount ?? 10);
+    final p = hub.programme;
+    final d = pct(p?.discount ?? 10);
+    final cap = pct(p?.discountCap ?? 39);
     final head = it == null ? 'تسوّق من باهي' : it.name;
-    return '$head\nخصم $d% على طلبك الأول برمز ${m.code}\n${_link(m, it)}';
+    return '$head\nخصم $d% على طلبك الأول (حتى $cap د.ل) برمز ${m.code}\n${_link(m, it)}';
   }
 
   Future<void> _go(BuildContext context, BizHub hub, String format, _ShareItem? it) async {
@@ -1681,7 +1716,8 @@ class _ShareSheet extends ConsumerWidget {
         if (!await launchUrl(wa)) await SharePlus.instance.share(ShareParams(text: text));
       case 'qr':
         if (!context.mounted) return;
-        await showDialog(context: context, builder: (_) => _QrDialog(code: m.code, link: _link(m, it)));
+        await showDialog(
+            context: context, builder: (_) => _QrDialog(code: m.code, link: _link(m, it), cap: hub.programme?.discountCap ?? 39));
       default: // status / story: the 9:16 card
         if (!context.mounted) return;
         await Navigator.of(context).push(MaterialPageRoute(
@@ -1690,6 +1726,7 @@ class _ShareSheet extends ConsumerWidget {
             code: m.code,
             link: _link(m, it),
             discount: hub.programme?.discount ?? 10,
+            discountCap: hub.programme?.discountCap,
             productName: it?.name,
             image: it?.image,
             price: it?.price,
@@ -1725,7 +1762,8 @@ class _ShareSheet extends ConsumerWidget {
               Text('شارك واربح', style: _t(24, FontWeight.w900, context.col.ink0)),
               const SizedBox(height: 4),
               // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
-              Text('خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، و${pctL(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))}* لك',
+              Text(
+                  'خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، و${pctL(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))}* لك',
                   style: _t(14.5, FontWeight.w500, context.col.ink2)),
             ]),
           ),
@@ -1891,7 +1929,8 @@ class _Format extends StatelessWidget {
 
 class _QrDialog extends StatelessWidget {
   final String code, link;
-  const _QrDialog({required this.code, required this.link});
+  final num cap;
+  const _QrDialog({required this.code, required this.link, required this.cap});
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Colors.white,
@@ -1902,6 +1941,7 @@ class _QrDialog extends StatelessWidget {
             QrImageView(data: link, size: 230, backgroundColor: Colors.white),
             const SizedBox(height: 14),
             Text('خصم ${pctL(bizDiscountPct)} على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
+            Text('بحد أقصى ${_lyd(context, cap)}', style: _t(12.5, FontWeight.w500, const Color(0xFF5B6270))),
             const SizedBox(height: 4),
             Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2)),
             const SizedBox(height: 10),
@@ -1916,6 +1956,7 @@ class _QrDialog extends StatelessWidget {
 class BizCardScreen extends StatefulWidget {
   final String code, link, caption;
   final num discount;
+  final num? discountCap;
   final String? productName, image, title, subtitle;
   final int? price, oldPrice;
   const BizCardScreen(
@@ -1924,6 +1965,7 @@ class BizCardScreen extends StatefulWidget {
       required this.link,
       required this.caption,
       this.discount = 10,
+      this.discountCap,
       this.productName,
       this.image,
       this.price,
@@ -1971,6 +2013,7 @@ class _BizCardScreenState extends State<BizCardScreen> {
                       code: widget.code,
                       link: widget.link,
                       discount: widget.discount,
+                      discountCap: widget.discountCap,
                       productName: widget.productName,
                       image: widget.image,
                       price: widget.price,
@@ -1995,6 +2038,9 @@ class _BizCardScreenState extends State<BizCardScreen> {
 class BizShareCard extends StatelessWidget {
   final String code, link;
   final num discount;
+
+  /// «بحد أقصى 39 د.ل» under the discount, so a big order is not promised more than it gets.
+  final num? discountCap;
   final String? productName, image, title, subtitle;
   final int? price, oldPrice;
   const BizShareCard(
@@ -2002,6 +2048,7 @@ class BizShareCard extends StatelessWidget {
       required this.code,
       required this.link,
       this.discount = 10,
+      this.discountCap,
       this.productName,
       this.image,
       this.price,
@@ -2088,6 +2135,7 @@ class BizShareCard extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('خصم ${pctL(discount)} على طلبك الأول', style: _t(u(38), FontWeight.w800, Colors.white)),
+                      if (discountCap != null) Text('بحد أقصى ${pct(discountCap!)} د.ل', style: _t(u(28), FontWeight.w500, Colors.white70)),
                       SizedBox(height: u(14)),
                       Row(children: [
                         Text('برمز ', style: _t(u(32), FontWeight.w500, Colors.white70)),
@@ -2201,7 +2249,8 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
     final m = widget.hub.member!;
     final p = widget.hub.programme;
     final bonus = p?.walletBonus ?? 20;
-    final toWallet = (m.balance * (1 + bonus / 100)).floor();
+    // Same sum as the server: the balance plus the bonus rounded down (was 1 د.ل short at some rates, audit 16 Dec).
+    final toWallet = m.balance + (m.balance * bonus / 100).floor();
     final bankMin = (p?.bankMin ?? 50).toInt();
     final label = _askBank
         ? 'تأكيد وسحب ${m.balance} د.ل'
@@ -2239,15 +2288,23 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                 onTap: () => setState(() => _method = 'wallet'),
               ),
               const SizedBox(height: 12),
-              _Option(
-                selected: _method == 'bank',
-                title: 'إلى حسابي المصرفي',
-                sub: m.hasBank && m.ibanLast4 != null
-                    ? 'يوم السبت · الحد الأدنى $bankMin د.ل · ****${m.ibanLast4}'
-                    : 'يوم السبت · الحد الأدنى $bankMin د.ل',
-                icon: Icons.account_balance_outlined,
-                trailing: _money(context, m.balance, 24, context.col.ink0),
-                onTap: () => setState(() => _method = 'bank'),
+              // Below the minimum it says so up front instead of failing after the tap (audit 16 Dec).
+              Opacity(
+                opacity: m.balance < bankMin ? 0.5 : 1,
+                child: _Option(
+                  selected: _method == 'bank',
+                  title: 'إلى حسابي المصرفي',
+                  sub: m.balance < bankMin
+                      ? 'متاح عند بلوغ رصيدك $bankMin د.ل'
+                      : m.hasBank && m.ibanLast4 != null
+                          ? 'يوم السبت · الحد الأدنى $bankMin د.ل · ****${m.ibanLast4}'
+                          : 'يوم السبت · الحد الأدنى $bankMin د.ل',
+                  icon: Icons.account_balance_outlined,
+                  trailing: _money(context, m.balance, 24, context.col.ink0),
+                  onTap: () {
+                    if (m.balance >= bankMin) setState(() => _method = 'bank');
+                  },
+                ),
               ),
             ] else ...[
               Text('بيانات حسابك المصرفي', style: _t(16, FontWeight.w800, context.col.ink0)),
@@ -2345,14 +2402,11 @@ class _FirstRewardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = hub.member!;
-    // The customer whose delivery made it available: the newest delivered one, first name only.
-    String? who;
-    for (final c in hub.customers) {
-      if (c.status == 'delivered' && c.amount > 0) {
-        who = c.name.trim().split(RegExp(r'\s+')).first;
-        break;
-      }
-    }
+    // The customer whose reward became available: «confirmed» on the server («delivered» = still pending), first name
+    // only. Several at once: no name, and «أرباحك الأولى» since the amount is all of them (audit 16 Dec).
+    final ready = hub.customers.where((c) => c.status == 'confirmed' && c.amount > 0).toList();
+    final String? who = ready.length == 1 ? ready.first.name.trim().split(RegExp(r'\s+')).first : null;
+    final several = ready.length > 1;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -2378,7 +2432,7 @@ class _FirstRewardScreen extends StatelessWidget {
                   child: IconButton(icon: const Icon(Icons.close_rounded, color: _navy2), onPressed: () => Navigator.pop(context)),
                 ),
                 const Spacer(flex: 3),
-                Text('مكافأتك الأولى', style: _t(26, FontWeight.w900, _navy2)),
+                Text(several ? 'أرباحك الأولى' : 'مكافأتك الأولى', style: _t(26, FontWeight.w900, _navy2)),
                 const SizedBox(height: 4),
                 // Shrinks for a 4-digit amount / large text instead of running off the screen.
                 FittedBox(
@@ -2392,8 +2446,14 @@ class _FirstRewardScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(who != null ? 'وصل طلب $who، وأصبحت مكافأتك متاحة' : 'استلم عميلك طلبه، وأصبحت مكافأتك متاحة',
-                    textAlign: TextAlign.center, style: _t(18, FontWeight.w500, _navy2, h: 1.5)),
+                Text(
+                    who != null
+                        ? 'وصل طلب $who، وأصبحت مكافأتك متاحة'
+                        : several
+                            ? 'استلم عملاؤك طلباتهم، وأصبحت أرباحك متاحة'
+                            : 'استلم عميلك طلبه، وأصبحت مكافأتك متاحة',
+                    textAlign: TextAlign.center,
+                    style: _t(18, FontWeight.w500, _navy2, h: 1.5)),
                 const Spacer(flex: 5),
                 SizedBox(
                   width: double.infinity,
@@ -2404,9 +2464,13 @@ class _FirstRewardScreen extends StatelessWidget {
                       builder: (_) => BizCardScreen(
                         code: m.code,
                         link: m.shareUrl,
-                        title: 'مكافأتي الأولى ${m.balance.toInt()} د.ل من باهي',
-                        subtitle: 'جرّب باهي برمزي واحصل على خصم ${pctL(bizDiscountPct)} على طلبك الأول',
-                        caption: 'جرّب باهي برمزي ${m.code} واحصل على خصم ${pct(bizDiscountPct)}% على طلبك الأول\n${m.shareUrl}',
+                        title: '${several ? 'أرباحي الأولى' : 'مكافأتي الأولى'} ${m.balance.toInt()} د.ل من باهي',
+                        // The band under it already says the discount; the subtitle says something else (audit 16 Dec).
+                        subtitle: 'تسوّق كل ما تحتاجه من باهي، والتوصيل إلى باب بيتك',
+                        discount: hub.programme?.discount ?? 10,
+                        discountCap: hub.programme?.discountCap,
+                        caption: 'جرّب باهي برمزي ${m.code} واحصل على '
+                            '${hub.programme?.offerAr ?? 'خصم ${pct(bizDiscountPct)}% على طلبك الأول'}\n${m.shareUrl}',
                       ),
                     )),
                     style: ElevatedButton.styleFrom(
@@ -2440,27 +2504,41 @@ class _FirstRewardScreen extends StatelessWidget {
 // S12 · Level reached
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
 
+/// The counted noun after a number above 2, by its last two digits: 3–10 plural (عملاء جدد), 11–99 singular
+/// accusative (عميلاً جديداً), a round hundred singular genitive (100 عميل جديد). Audit 16 Dec: «100 عميلاً» was wrong.
+String _countedNewCustomers(int n) {
+  final r = n % 100;
+  if (n == 0) return '0 عملاء جدد';
+  if (n >= 100 && (r == 0 || r == 1 || r == 2)) return '$n عميل جديد';
+  if (r >= 3 && r <= 10) return '$n عملاء جدد';
+  return '$n عميلاً جديداً';
+}
+
 /// «بلغت 30 عميلاً جديداً»: the counted noun agrees with the number.
 String _newCustomers(int n) => n == 1
     ? 'عميلاً جديداً واحداً'
     : n == 2
         ? 'عميلين جديدين'
-        : n <= 10
-            ? '$n عملاء جدد'
-            : '$n عميلاً جديداً';
+        : _countedNewCustomers(n);
 
 /// «تبقّى لك عميلان جديدان»: the same count as the subject of the sentence (nominative).
 String _newCustomersNom(int n) => n == 1
     ? 'عميل جديد واحد'
     : n == 2
         ? 'عميلان جديدان'
-        : n <= 10
-            ? '$n عملاء جدد'
-            : '$n عميلاً جديداً';
+        : _countedNewCustomers(n);
 
 /// S12: a level reached this month. Navy veil with confetti, a white card: what it means, what it added.
 Future<void> showBizLevelUp(BuildContext context, BizHub hub) {
   final m = hub.month!;
+  // Reaching a level whose rate is the same as the one below (مؤثر 15% → شريك 15%) recalculates nothing: say what the
+  // level adds instead, and do not repeat the «+N» the earlier level already showed (audit 16 Dec).
+  final levels = hub.programme?.levels ?? const <BizLevel>[];
+  final prev = levels.where((l) => l.level == m.level - 1).firstOrNull;
+  final cur = levels.where((l) => l.level == m.level).firstOrNull;
+  final sameRate = prev != null && prev.rate == m.rate;
+  final repeat = cur?.repeatRate;
+  final days = hub.programme?.repeatDays ?? 90;
   return showGeneralDialog(
     context: context,
     barrierDismissible: false,
@@ -2511,18 +2589,29 @@ Future<void> showBizLevelUp(BuildContext context, BizHub hub) {
                     decoration:
                         BoxDecoration(color: _tealSoft.withValues(alpha: ctx.isDark ? 0.12 : 0.7), borderRadius: BorderRadius.circular(20)),
                     child: Column(children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text.rich(
+                      if (sameRate && repeat != null && repeat > 0)
+                        Text.rich(
                           TextSpan(children: [
-                            const TextSpan(text: 'أُعيد احتساب طلبات هذا الشهر بنسبة '),
-                            TextSpan(text: pctL(m.rate), style: _t(16, FontWeight.w900, ctx.col.ink0)),
+                            const TextSpan(text: 'تربح الآن أيضاً '),
+                            TextSpan(text: pctL(repeat), style: _t(16, FontWeight.w900, ctx.col.ink0)),
+                            TextSpan(text: ' من الطلبات التالية لعملائك الجدد، لمدة $days يوماً من أول طلب لكل منهم'),
                           ]),
-                          maxLines: 1,
-                          style: _t(15.5, FontWeight.w600, ctx.col.ink0),
+                          textAlign: TextAlign.center,
+                          style: _t(15.5, FontWeight.w600, ctx.col.ink0, h: 1.5),
+                        )
+                      else
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text.rich(
+                            TextSpan(children: [
+                              const TextSpan(text: 'أُعيد احتساب طلبات هذا الشهر بنسبة '),
+                              TextSpan(text: pctL(m.rate), style: _t(16, FontWeight.w900, ctx.col.ink0)),
+                            ]),
+                            maxLines: 1,
+                            style: _t(15.5, FontWeight.w600, ctx.col.ink0),
+                          ),
                         ),
-                      ),
-                      if (m.rerateAdded > 0) ...[
+                      if (m.rerateAdded > 0 && !sameRate) ...[
                         const SizedBox(height: 6),
                         Text.rich(
                           TextSpan(children: [

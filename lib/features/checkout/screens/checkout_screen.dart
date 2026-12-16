@@ -19,6 +19,7 @@ import '../../../core/providers/cart_split_provider.dart';
 import '../../../core/models/cart.dart';
 import '../widgets/split_deliveries_card.dart';
 import '../../../core/providers/welcome_coupon_provider.dart';
+import '../../business/business_api.dart' show bizOfferProvider;
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/services/pending_checkout_service.dart';
 import '../../../shared/widgets/pending_payment_watcher.dart';
@@ -1069,6 +1070,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           data: body,
           options: Options(headers: {'Idempotency-Key': _idemKey}));
       _idemKey = null; // the server answered: the next attempt is a new one
+      // A promoter link's offer is for the first order only: once an order exists, stop showing it (audit 16 Dec).
+      ref.read(bizOfferProvider.notifier).clear();
 
       if (_paymentMethod.isNotEmpty) {
         SharedPreferences.getInstance().then((p) => p.setString(

@@ -37,9 +37,7 @@ void _kitToast(BuildContext context, String text, {bool view = false}) {
       const SizedBox(width: 8),
       Expanded(child: Text(text, style: _t(13.5, FontWeight.w600, Colors.white))),
     ]),
-    action: view
-        ? SnackBarAction(label: 'عرض', textColor: AppColors.primary, onPressed: () => safePush(context, '/business/picks'))
-        : null,
+    action: view ? SnackBarAction(label: 'عرض', textColor: AppColors.primary, onPressed: () => safePush(context, '/business/picks')) : null,
   ));
 }
 
@@ -138,7 +136,8 @@ class _KitSaveSheetState extends ConsumerState<_KitSaveSheet> {
               mine.hasError
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Text(bizError(mine.error!, true), textAlign: TextAlign.center, style: _t(14, FontWeight.w600, AppColors.danger)))
+                      child:
+                          Text(bizError(mine.error!, true), textAlign: TextAlign.center, style: _t(14, FontWeight.w600, AppColors.danger)))
                   : const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(color: AppColors.primary)))
             else
               Flexible(
@@ -172,7 +171,7 @@ class _KitSaveSheetState extends ConsumerState<_KitSaveSheet> {
             if (_error != null)
               Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, style: _t(13, FontWeight.w600, AppColors.danger))),
             const SizedBox(height: 10),
-            _PrimaryButton(label: 'حفظ', busy: _busy, onTap: m == null ? () {} : () => _save(m)),
+            _PrimaryButton(label: 'حفظ', busy: _busy, onTap: m == null ? null : () => _save(m)),
           ]),
         ),
       ),
@@ -227,7 +226,8 @@ class _Thumbs extends StatelessWidget {
     Widget cell(KitProduct? p, double s) => Container(
           width: s,
           height: s,
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: context.col.border)),
+          decoration:
+              BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6), border: Border.all(color: context.col.border)),
           padding: const EdgeInsets.all(2),
           child: p?.image == null
               ? null
@@ -293,7 +293,8 @@ class BizSaveProductButton extends ConsumerWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, size: 19, color: saved ? AppColors.teal700 : context.col.ink0),
+          Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+              size: 19, color: saved ? AppColors.teal700 : context.col.ink0),
           const SizedBox(width: 6),
           Text(wide ? (saved ? 'محفوظ في مختاراتي' : 'احفظ في مختاراتي') : (saved ? 'محفوظ' : 'احفظ'),
               style: _t(14.5, FontWeight.w800, saved ? AppColors.teal700 : context.col.ink0)),
@@ -349,7 +350,8 @@ class _BizSavePageChipState extends ConsumerState<BizSavePageChip> {
               border: Border.all(color: saved ? AppColors.primary.withValues(alpha: 0.5) : context.col.border),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, size: 17, color: saved ? AppColors.teal700 : context.col.ink0),
+              Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                  size: 17, color: saved ? AppColors.teal700 : context.col.ink0),
               const SizedBox(width: 5),
               Text(saved ? 'محفوظة' : 'احفظ', style: _t(13, FontWeight.w800, saved ? AppColors.teal700 : context.col.ink0)),
             ]),
@@ -419,7 +421,8 @@ class _KitMineScreenState extends ConsumerState<KitMineScreen> {
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 160),
                             alignment: Alignment.center,
-                            decoration: BoxDecoration(color: _tab == i ? _navy2 : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+                            decoration:
+                                BoxDecoration(color: _tab == i ? _navy2 : Colors.transparent, borderRadius: BorderRadius.circular(9)),
                             child: Text(label, style: _t(14, FontWeight.w800, _tab == i ? Colors.white : context.col.ink1)),
                           ),
                         ),
@@ -483,12 +486,14 @@ class _KitMineScreenState extends ConsumerState<KitMineScreen> {
           Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-            decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+            decoration: BoxDecoration(
+                color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
             child: Row(children: [
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+                decoration:
+                    BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
                 child: Icon(
                     switch (s.kind) {
                       'category' => Icons.grid_view_rounded,
@@ -532,7 +537,8 @@ class _ListCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
+          decoration: BoxDecoration(
+              color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
           child: Row(children: [
             _Thumbs(items: l.items, size: 92),
             const SizedBox(width: 14),
@@ -597,9 +603,10 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
       await f();
     } catch (e) {
       if (mounted) _kitToast(context, bizError(e, true));
-      _items = null; // back to the server's order
-      if (mounted) setState(() {});
     }
+    // Done or refused: back to the server's list either way, so a later change elsewhere shows (audit 16 Dec).
+    _items = null;
+    if (mounted) setState(() {});
   }
 
   @override
@@ -607,7 +614,8 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
     final m = ref.watch(kitMineProvider).valueOrNull;
     final l = m?.list(widget.id);
     if (m != null && l == null) {
-      return Scaffold(appBar: AppBar(), body: Center(child: Text('لم تعد هذه القائمة موجودة', style: _t(15, FontWeight.w700, context.col.ink2))));
+      return Scaffold(
+          appBar: AppBar(), body: Center(child: Text('لم تعد هذه القائمة موجودة', style: _t(15, FontWeight.w700, context.col.ink2))));
     }
     if (l == null) return const Scaffold(body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
     final items = _items ?? l.items;
@@ -630,12 +638,12 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                   context: context,
                   builder: (ctx) => AlertDialog(
                     title: Text('حذف القائمة؟', style: _t(18, FontWeight.w800, ctx.col.ink0)),
-                    content: Text('ستُحذف «${l.name}» من مختاراتي. المنتجات نفسها لا تتأثر.', style: _t(14, FontWeight.w500, ctx.col.ink2, h: 1.5)),
+                    content: Text('ستُحذف «${l.name}» من مختاراتي. المنتجات نفسها لا تتأثر.',
+                        style: _t(14, FontWeight.w500, ctx.col.ink2, h: 1.5)),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                       TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text('حذف', style: _t(14, FontWeight.w800, AppColors.danger))),
+                          onPressed: () => Navigator.pop(ctx, true), child: Text('حذف', style: _t(14, FontWeight.w800, AppColors.danger))),
                     ],
                   ),
                 );
@@ -662,13 +670,15 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                 if (name != null) await _do(() => n.updateList(l.id, name: name));
               },
               child: Row(children: [
-                Flexible(child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(26, FontWeight.w900, context.col.ink0))),
+                Flexible(
+                    child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(26, FontWeight.w900, context.col.ink0))),
                 const SizedBox(width: 6),
                 Icon(Icons.edit_outlined, size: 18, color: context.col.ink3),
               ]),
             ),
             const SizedBox(height: 2),
-            Text(items.isEmpty ? 'فارغة' : '${kitCount(items.length)} · اسحب لتغيير الترتيب', style: _t(13, FontWeight.w500, context.col.ink3)),
+            Text(items.isEmpty ? 'فارغة' : '${kitCount(items.length)} · اسحب لتغيير الترتيب',
+                style: _t(13, FontWeight.w500, context.col.ink3)),
           ]),
         ),
         Expanded(
@@ -682,7 +692,8 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   itemCount: items.length,
                   buildDefaultDragHandles: false,
-                  proxyDecorator: (child, _, __) => Material(color: Colors.transparent, elevation: 6, borderRadius: BorderRadius.circular(14), child: child),
+                  proxyDecorator: (child, _, __) =>
+                      Material(color: Colors.transparent, elevation: 6, borderRadius: BorderRadius.circular(14), child: child),
                   onReorder: (a, b) {
                     final list = [...items];
                     final x = list.removeAt(a);
@@ -698,11 +709,14 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
                         decoration: BoxDecoration(
-                            color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+                            color: context.col.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: context.col.border)),
                         child: Row(children: [
                           ReorderableDragStartListener(
                             index: i,
-                            child: Padding(padding: const EdgeInsets.all(8), child: Icon(Icons.drag_indicator_rounded, color: context.col.ink3)),
+                            child: Padding(
+                                padding: const EdgeInsets.all(8), child: Icon(Icons.drag_indicator_rounded, color: context.col.ink3)),
                           ),
                           GestureDetector(
                             onTap: () => safePush(context, '/product/${p.id}'),
@@ -711,7 +725,10 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w700, context.col.ink0, h: 1.35)),
+                              Text(p.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _t(13.5, FontWeight.w700, context.col.ink0, h: 1.35)),
                               const SizedBox(height: 3),
                               p.available
                                   ? Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0))
@@ -764,6 +781,7 @@ class _Fmt {
 }
 
 const _fmtPost45 = _Fmt('post45', 'منشور طولي 4:5', 'منتج واحد في كل صورة', Icons.crop_portrait_rounded);
+const _fmtPostPage = _Fmt('post45', 'منشور طولي 4:5', 'صورة واحدة', Icons.crop_portrait_rounded);
 const _fmtPost11 = _Fmt('post11', 'منشور مربع 1:1', 'منتج واحد في كل صورة', Icons.crop_square_rounded);
 const _fmtGrid = _Fmt('grid', 'شبكة منتجات', '2 أو 4 أو 6 منتجات في صورة واحدة', Icons.grid_view_rounded);
 const _fmtCarousel = _Fmt('carousel', 'عرض شرائح', 'غلاف، ثم منتج في كل شريحة، ثم الرمز', Icons.view_carousel_outlined);
@@ -833,11 +851,11 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     if (_reseller) return [_fmtPost45, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtPhotos];
     if (d.kind == 'product') return [_fmtPost45, _fmtPost11, _fmtStory, _fmtPhotos];
     if (d.kind == 'list') return [_fmtPost45, _fmtPost11, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
-    return [_fmtPost45, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
+    // Category / brand / store / app / offer: the 4:5 post is one picture of the whole thing, not one per product.
+    return [_fmtPostPage, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
   }
 
   List<int> _gridOptions(int n) => [2, 4, 6].where((x) => x <= n).toList();
-
 
   bool _styleable(KitData d) => !_reseller && (_fmt == 'grid' || ((_fmt == 'post45' || _fmt == 'post11') && !d.isCollection));
 
@@ -859,13 +877,9 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       case 'post45':
       case 'post11':
         if (d.isCollection) {
-          return [
-            switch (d.kind) { 'app' => KitPostApp(d: d), 'offer' => KitPostOffer(d: d), _ => KitPostCollection(d: d) }
-          ];
+          return [switch (d.kind) {  'app' => KitPostApp(d: d), 'offer' => KitPostOffer(d: d), _ => KitPostCollection(d: d)}];
         }
-        return [
-          for (final p in ps) KitPostOne(d: d, p: p, style: _style, square: _fmt == 'post11', showName: name, showPrice: _showPrice)
-        ];
+        return [for (final p in ps) KitPostOne(d: d, p: p, style: _style, square: _fmt == 'post11', showName: name, showPrice: _showPrice)];
       case 'grid':
         return [KitPostGrid(d: d, items: ps.take(_gridN).toList(), title: d.title, style: _style, showName: name, showPrice: _showPrice)];
       case 'carousel':
@@ -879,7 +893,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
           return [
             AspectRatio(
                 aspectRatio: 9 / 16,
-                child: BizShareCard(code: d.code, link: d.link, discount: d.discount, title: d.title, subtitle: d.subtitle))
+                child: BizShareCard(
+                    code: d.code, link: d.link, discount: d.discount, discountCap: d.discountCap, title: d.title, subtitle: d.subtitle))
           ];
         }
         return [
@@ -888,8 +903,9 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
               aspectRatio: 9 / 16,
               child: BizShareCard(
                   code: d.code,
-                  link: d.kind == 'list' ? d.link : d.link,
+                  link: d.link,
                   discount: d.discount,
+                  discountCap: d.discountCap,
                   productName: p.name,
                   image: p.image,
                   price: _showPrice ? p.price : null,
@@ -914,7 +930,12 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     }..remove('');
     await Future.wait([
       for (final u in urls) precacheImage(CachedNetworkImageProvider(u), context).catchError((_) {}),
-      for (final a in const ['assets/images/badge_appstore.png', 'assets/images/badge_googleplay.png', 'assets/images/kit_wordmark_white.png', 'assets/images/logo_wordmark.png'])
+      for (final a in const [
+        'assets/images/badge_appstore.png',
+        'assets/images/badge_googleplay.png',
+        'assets/images/kit_wordmark_white.png',
+        'assets/images/logo_wordmark.png'
+      ])
         precacheImage(AssetImage(a), context).catchError((_) {}),
     ]);
     final dir = await getTemporaryDirectory();
@@ -1017,7 +1038,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   Widget build(BuildContext context) {
     final async = _reseller || _what == null ? null : ref.watch(kitDataProvider(_what!));
     final d = _data();
-    final title = _step == 0 ? 'مشاركة' : (d?.isCollection ?? false ? d!.title : (d?.kind == 'list' || _reseller ? (d?.title ?? '') : 'منتج'));
+    final title =
+        _step == 0 ? 'مشاركة' : (d?.isCollection ?? false ? d!.title : (d?.kind == 'list' || _reseller ? (d?.title ?? '') : 'منتج'));
     final ui0 = Scaffold(
       backgroundColor: context.col.bg,
       appBar: AppBar(
@@ -1056,7 +1078,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
             child: _PrimaryButton(
               label: _step == 2 ? 'التالي: النص والمشاركة' : 'التالي',
               busy: _busy,
-              onTap: (_step == 0 && _what == null) || (_step == 1 && (_fmt.isEmpty || d == null)) ? () {} : () => _next(d),
+              onTap: (_step == 0 && _what == null) || (_step == 1 && (_fmt.isEmpty || d == null)) ? null : () => _next(d),
             ),
           ),
         ),
@@ -1089,14 +1111,19 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   Widget _stepWhat(BuildContext context) {
     final p = ref.watch(bizHubProvider).valueOrNull?.programme;
     final tiles = <(String, IconData, String, String)>[
-      ('product', Icons.sell_outlined, 'منتج واحد', 'من أي صفحة منتج'),
-      ('list', Icons.collections_bookmark_outlined, 'قائمة من مختاراتي', 'من 2 إلى 10 منتجات'),
+      ('product', Icons.sell_outlined, 'منتج واحد', 'من المنتجات المحفوظة'),
+      ('list', Icons.collections_bookmark_outlined, 'قائمة من مختاراتي', 'حتى 10 منتجات'),
       ('category', Icons.grid_view_rounded, 'قسم', 'مثل: عطور نسائية'),
       ('brand', Icons.star_border_rounded, 'علامة تجارية', 'مثل: adidas'),
       ('store', Icons.storefront_outlined, 'متجر', 'كل منتجات المتجر'),
       ('campaign', Icons.card_giftcard_rounded, 'حملة من باهي', 'قريباً'),
       ('app', Icons.phone_iphone_rounded, 'تطبيق باهي', 'التطبيق كاملاً'),
-      ('offer', Icons.percent_rounded, 'عرض الطلب الأول', 'خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد'),
+      (
+        'offer',
+        Icons.percent_rounded,
+        'عرض الطلب الأول',
+        'خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، حتى ${pct(p?.discountCap ?? 39)} د.ل'
+      ),
     ];
     return ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16), children: [
       Text('ماذا تريد أن تشارك؟', style: _t(21, FontWeight.w900, context.col.ink0)),
@@ -1150,7 +1177,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+                  decoration:
+                      BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
                   child: Icon(f.icon, color: AppColors.teal700, size: 22),
                 ),
                 const SizedBox(width: 12),
@@ -1178,7 +1206,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: _gridN == n && _fmt == 'grid' ? _navy2 : context.col.border),
                           ),
-                          child: Text('$n', style: _t(13, FontWeight.w800, _gridN == n && _fmt == 'grid' ? Colors.white : context.col.ink0)),
+                          child:
+                              Text('$n', style: _t(13, FontWeight.w800, _gridN == n && _fmt == 'grid' ? Colors.white : context.col.ink0)),
                         ),
                       ),
                   ]),
@@ -1221,7 +1250,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
               width: i == _page ? 16 : 6,
               height: 6,
               margin: const EdgeInsets.symmetric(horizontal: 2.5),
-              decoration: BoxDecoration(color: i == _page ? AppColors.primary : context.col.border, borderRadius: BorderRadius.circular(9999)),
+              decoration:
+                  BoxDecoration(color: i == _page ? AppColors.primary : context.col.border, borderRadius: BorderRadius.circular(9999)),
             ),
         ]),
         const SizedBox(height: 2),
@@ -1245,7 +1275,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
                         KitStyle.white => null,
                         KitStyle.tiffany => _kTiffanyGrad,
                         KitStyle.dark => const LinearGradient(colors: [Color(0xFF22262B), Color(0xFF141619)]),
-                        KitStyle.winter => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDF4F8), Colors.white]),
+                        KitStyle.winter => const LinearGradient(
+                            begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDF4F8), Colors.white]),
                       },
                       color: s == KitStyle.white ? Colors.white : null,
                       border: Border.all(color: _style == s ? AppColors.primary : context.col.border, width: _style == s ? 3 : 1),
@@ -1270,7 +1301,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       ],
       const SizedBox(height: 14),
       Container(
-        decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+        decoration: BoxDecoration(
+            color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
         child: Column(children: [
           _toggle(context, 'أظهر السعر', null, _showPrice, (v) => setState(() => _showPrice = v)),
           if (nameable) ...[
@@ -1281,7 +1313,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       ),
       if (!_reseller) ...[
         const SizedBox(height: 10),
-        Text('رمزك $code ورمز QR يظهران دائماً على المنشور', textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink3)),
+        Text('رمزك $code ورمز QR يظهران دائماً على المنشور',
+            textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink3)),
       ],
     ]);
   }
@@ -1333,7 +1366,8 @@ class _WhatTile extends StatelessWidget {
   final String label, sub;
   final bool selected, disabled;
   final VoidCallback onTap;
-  const _WhatTile({required this.icon, required this.label, required this.sub, required this.selected, required this.disabled, required this.onTap});
+  const _WhatTile(
+      {required this.icon, required this.label, required this.sub, required this.selected, required this.disabled, required this.onTap});
   @override
   Widget build(BuildContext context) => Opacity(
         opacity: disabled ? 0.5 : 1,
@@ -1351,7 +1385,8 @@ class _WhatTile extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9)),
+                decoration:
+                    BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9)),
                 child: Icon(icon, size: 19, color: AppColors.teal700),
               ),
               const Spacer(),
@@ -1378,7 +1413,8 @@ class _WhatPicker extends StatelessWidget {
       for (final l in mine.lists) {
         for (final p in l.available) {
           if (!seen.add(p.id)) continue;
-          rows.add(_row(context, _Thumbs(items: [p], size: 48), p.name, _lyd(context, p.price), (w: (kind: 'product', ref: '${p.id}'), label: p.name)));
+          rows.add(_row(context, _Thumbs(items: [p], size: 48), p.name, _lyd(context, p.price),
+              (w: (kind: 'product', ref: '${p.id}'), label: p.name)));
         }
       }
       hint = 'تظهر هنا المنتجات المحفوظة في قوائمك. احفظ أي منتج من صفحته («احفظ»).';
@@ -1399,7 +1435,8 @@ class _WhatPicker extends StatelessWidget {
             Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+              decoration:
+                  BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
               child: const Icon(Icons.bookmark_rounded, color: AppColors.teal700),
             ),
             s.label,
@@ -1432,7 +1469,8 @@ class _WhatPicker extends StatelessWidget {
                 },
                 style: _t(20, FontWeight.w900, context.col.ink0)),
           ),
-          if (rows.isNotEmpty) Flexible(child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(horizontal: 18), children: rows)),
+          if (rows.isNotEmpty)
+            Flexible(child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(horizontal: 18), children: rows)),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
             child: Text(rows.isEmpty ? 'لا يوجد شيء محفوظ بعد. $hint' : hint,
@@ -1476,17 +1514,20 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
     head = d.kind == 'product' ? '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}' : d.title;
     cta = 'اطلب الآن من ${shop.name}: ${shop.host}\nالدفع عند الاستلام';
   } else {
-    final dd = pct(d.discount);
+    // «\u200E» keeps «10%» in that order once pasted into Facebook / WhatsApp (plain text, no isolation there).
+    final dd = '\u200E${pct(d.discount)}';
+    final cap = pct(d.discountCap);
     head = switch (d.kind) {
       'product' => '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}، من تطبيق باهي.',
       'list' => '${d.title}: ${d.subtitle ?? 'منتجات مختارة من تطبيق باهي'}.',
       'app' => 'تطبيق باهي: كل ما تحتاجه في تطبيق واحد، ${d.subtitle ?? ''}.',
-      'offer' => 'خصم $dd% على طلبك الأول من تطبيق باهي.',
+      'offer' => 'عرض الطلب الأول من تطبيق باهي.',
       _ => '${d.title}: ${d.subtitle ?? 'في تطبيق باهي'}.',
     };
-    cta = 'حمّل تطبيق باهي واستخدم رمزي ${d.code} لتحصل على خصم $dd% على أول طلب: $link';
+    cta = 'حمّل تطبيق باهي واستخدم رمزي ${d.code} لتحصل على خصم $dd% على أول طلب (حتى $cap د.ل): $link';
   }
-  final detailedBody = d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
+  final detailedBody =
+      d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
   final short = '$head\n$cta';
   final tags = shop == null ? d.hashtags : d.hashtags.where((t) => t != '#باهي').toList();
   return switch (tone) {
@@ -1546,20 +1587,24 @@ class _CaptionSheetState extends State<_CaptionSheet> {
           if (!mounted) return;
           if (!saved) {
             _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
-            await SharePlus.instance.share(ShareParams(files: files, text: text));
+            await SharePlus.instance.share(ShareParams(files: files, text: text, sharePositionOrigin: _kitOrigin(context)));
             return;
           }
           await showDialog(context: context, builder: (_) => _InstagramStep(count: widget.files.length));
         case 'save':
           final saved = await _kitToPhotos(widget.files);
           if (mounted) {
-            _kitToast(context, saved ? 'حُفظت ${widget.files.length == 1 ? 'الصورة' : 'الصور'} في صورك، ونُسخ النص' : 'اسمح لباهي بحفظ الصور من إعدادات الهاتف');
+            _kitToast(
+                context,
+                saved
+                    ? 'حُفظت ${widget.files.length == 1 ? 'الصورة' : 'الصور'} في صورك، ونُسخ النص'
+                    : 'اسمح لباهي بحفظ الصور من إعدادات الهاتف');
           }
         case 'facebook':
           if (mounted) _kitToast(context, 'تم نسخ النص، الصقه في المنشور');
-          await SharePlus.instance.share(ShareParams(files: files, text: text));
+          await SharePlus.instance.share(ShareParams(files: files, text: text, sharePositionOrigin: _kitOrigin(context)));
         default: // whatsapp, other
-          await SharePlus.instance.share(ShareParams(files: files, text: text));
+          await SharePlus.instance.share(ShareParams(files: files, text: text, sharePositionOrigin: _kitOrigin(context)));
       }
     } catch (_) {
       if (mounted) _kitToast(context, 'تعذّرت المشاركة، حاول مرة أخرى');
@@ -1618,12 +1663,33 @@ class _CaptionSheetState extends State<_CaptionSheet> {
             Text('شارك على', style: _t(15, FontWeight.w800, context.col.ink0)),
             const SizedBox(height: 10),
             Row(children: [
-              _Target(label: 'فيسبوك', icon: Icons.facebook_rounded, fg: const Color(0xFF1877F2), bg: const Color(0xFFE7F0FE), onTap: () => _go('facebook')),
-              _Target(label: 'إنستغرام', icon: Icons.camera_alt_outlined, fg: const Color(0xFFD1309A), bg: const Color(0xFFFBE4F2), onTap: () => _go('instagram')),
-              _Target(label: 'واتساب', icon: Icons.chat_bubble_outline_rounded, fg: const Color(0xFF25A35A), bg: const Color(0xFFE6F8EC), onTap: () => _go('whatsapp')),
-              _Target(label: 'حفظ الصور', icon: Icons.download_rounded, fg: context.col.ink0, bg: context.col.surfaceSoft, onTap: () => _go('save')),
+              _Target(
+                  label: 'فيسبوك',
+                  icon: Icons.facebook_rounded,
+                  fg: const Color(0xFF1877F2),
+                  bg: const Color(0xFFE7F0FE),
+                  onTap: () => _go('facebook')),
+              _Target(
+                  label: 'إنستغرام',
+                  icon: Icons.camera_alt_outlined,
+                  fg: const Color(0xFFD1309A),
+                  bg: const Color(0xFFFBE4F2),
+                  onTap: () => _go('instagram')),
+              _Target(
+                  label: 'واتساب',
+                  icon: Icons.chat_bubble_outline_rounded,
+                  fg: const Color(0xFF25A35A),
+                  bg: const Color(0xFFE6F8EC),
+                  onTap: () => _go('whatsapp')),
+              _Target(
+                  label: 'حفظ الصور',
+                  icon: Icons.download_rounded,
+                  fg: context.col.ink0,
+                  bg: context.col.surfaceSoft,
+                  onTap: () => _go('save')),
             ]),
-            if (_busy) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(color: AppColors.primary, minHeight: 2)),
+            if (_busy)
+              const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator(color: AppColors.primary, minHeight: 2)),
           ]),
         ),
       );
@@ -1689,7 +1755,8 @@ class _InstagramStep extends StatelessWidget {
           const SizedBox(height: 14),
           Text('تم نسخ النص، الصقه في إنستغرام', textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
           const SizedBox(height: 6),
-          Text('إنستغرام لا يستقبل النص من التطبيقات الأخرى', textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2)),
+          Text('إنستغرام لا يستقبل النص من التطبيقات الأخرى',
+              textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2)),
           const SizedBox(height: 16),
           step(1, count == 1 ? 'اختر الصورة في إنستغرام (حُفظت في صورك)' : 'اختر الصور في إنستغرام (حُفظت في صورك)'),
           step(2, 'اضغط مطولاً في خانة الوصف'),
@@ -1733,7 +1800,7 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
     final d = widget.d;
     final lines = d.products.take(10).map((p) => '${p.name}: ${p.price} د.ل').join('\n');
     if (widget.shop != null) return '$lines\n\nاطلب الآن من ${widget.shop!.name}: ${widget.shop!.host}';
-    return '$lines\n\nرمزي: ${d.code} (خصم ${pct(d.discount)}% على أول طلب في تطبيق باهي)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
+    return '$lines\n\nرمزي: ${d.code} (خصم \u200E${pct(d.discount)}% على أول طلب في تطبيق باهي، حتى ${pct(d.discountCap)} د.ل)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
   }
 
   Future<void> _save() async {
@@ -1761,7 +1828,8 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
       final ok = paths.isNotEmpty && await _kitToPhotos(paths);
       if (widget.what != null) kitShared('photos', widget.what!);
       if (mounted) {
-        _kitToast(context, ok ? 'حُفظت ${kitImages(paths.length)} في صورك، ونُسخ النص' : 'تعذّر حفظ الصور. اسمح لباهي بحفظ الصور من إعدادات الهاتف');
+        _kitToast(context,
+            ok ? 'حُفظت ${kitImages(paths.length)} في صورك، ونُسخ النص' : 'تعذّر حفظ الصور. اسمح لباهي بحفظ الصور من إعدادات الهاتف');
       }
     } catch (_) {
       if (mounted) _kitToast(context, 'تعذّر تنزيل الصور، تحقق من الاتصال وحاول مرة أخرى');
@@ -1781,7 +1849,8 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
           elevation: 0,
         ),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
-          Text('صور المنتجات كما في التطبيق، بدون أي إضافات. صمّم منشورك بنفسك.', style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
+          Text('صور المنتجات كما في التطبيق، بدون أي إضافات. صمّم منشورك بنفسك.',
+              style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
           const SizedBox(height: 12),
           GridView.count(
             crossAxisCount: 3,
@@ -1800,7 +1869,8 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _on.contains(img) ? AppColors.primary : context.col.border, width: _on.contains(img) ? 1.6 : 1),
+                          border: Border.all(
+                              color: _on.contains(img) ? AppColors.primary : context.col.border, width: _on.contains(img) ? 1.6 : 1),
                         ),
                         child: CachedNetworkImage(
                             imageUrl: Product.resolveImageUrl(img) ?? '',
@@ -1830,7 +1900,8 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
+            decoration: BoxDecoration(
+                color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text('النص والأسعار', style: _t(15, FontWeight.w800, context.col.ink0))),
@@ -1902,7 +1973,7 @@ class KitSetScreen extends ConsumerWidget {
                   ),
                 )
               : ListView(padding: EdgeInsets.zero, children: [
-                  if (s.bar.isNotEmpty)
+                  if (s.bar.isNotEmpty && _offerStillHers(ref))
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -1934,7 +2005,9 @@ class KitSetScreen extends ConsumerWidget {
                         onTap: () => safePush(context, '/product/${p.id}'),
                         child: Container(
                           decoration: BoxDecoration(
-                              color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+                              color: context.col.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: context.col.border)),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                             Expanded(
                               child: Container(
@@ -1951,7 +2024,10 @@ class KitSetScreen extends ConsumerWidget {
                             Padding(
                               padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13, FontWeight.w700, context.col.ink0, h: 1.35)),
+                                Text(p.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _t(13, FontWeight.w700, context.col.ink0, h: 1.35)),
                                 const SizedBox(height: 4),
                                 Row(children: [
                                   Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0)),
@@ -1984,12 +2060,14 @@ class _KitHubTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+          decoration: BoxDecoration(
+              color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
           child: Row(children: [
             Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+              decoration:
+                  BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
               child: Icon(icon, size: 20, color: AppColors.teal700),
             ),
             const SizedBox(width: 10),
@@ -2002,4 +2080,11 @@ class _KitHubTile extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// iPad shows the share sheet as a popover and needs where it comes from (share_plus refuses without it).
+Rect? _kitOrigin(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
 }

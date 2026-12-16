@@ -24,7 +24,13 @@ class KitProduct {
   final List<String> images;
   final bool available;
   const KitProduct(
-      {required this.id, required this.price, this.oldPrice, required this.name, this.image, this.images = const [], this.available = true});
+      {required this.id,
+      required this.price,
+      this.oldPrice,
+      required this.name,
+      this.image,
+      this.images = const [],
+      this.available = true});
   factory KitProduct.fromJson(Map j) => KitProduct(
         id: _i(j['id']),
         price: _i(j['price']),
@@ -96,6 +102,9 @@ class KitData {
   final List<KitProduct> products;
   final List<String> hashtags;
   final num discount;
+
+  /// The most the first-order discount takes off (39 د.ل today): every post says it (audit 16 Dec).
+  final num discountCap;
   const KitData(
       {required this.kind,
       required this.title,
@@ -107,7 +116,8 @@ class KitData {
       this.subtitle,
       required this.products,
       this.hashtags = const [],
-      this.discount = 10});
+      this.discount = 10,
+      this.discountCap = 39});
   factory KitData.fromJson(Map j) => KitData(
         kind: '${j['kind'] ?? ''}',
         title: '${j['title'] ?? ''}',
@@ -120,6 +130,7 @@ class KitData {
         products: ((j['products'] as List?) ?? const []).map((e) => KitProduct.fromJson(e as Map)).toList(),
         hashtags: ((j['hashtags'] as List?) ?? const []).map((e) => '$e').toList(),
         discount: j['discount'] is num ? j['discount'] as num : 10,
+        discountCap: j['discount_cap'] is num ? j['discount_cap'] as num : (bizHubCap ?? 39),
       );
 
   bool get isSet => kind == 'list';
@@ -140,20 +151,23 @@ Future<List<KitProduct>> _demoLoad() async {
     final res = await _dio.get('/products', queryParameters: {'per_page': 12, 'sort': 'popular'});
     final raw = (res.data as Map)['data'];
     final list = raw is Map ? raw['data'] as List : raw as List;
-    _demoProducts = list.map((e) {
-      final m = e as Map;
-      final imgs = (m['images'] is List ? m['images'] as List : const []).map((x) => '$x').toList();
-      final price = (m['price'] as num?)?.round() ?? 0;
-      final sale = (m['sale_price'] as num?)?.round();
-      final onSale = sale != null && sale > 0 && sale < price;
-      return KitProduct(
-          id: _i(m['id']),
-          price: onSale ? sale : price,
-          oldPrice: onSale ? price : null,
-          name: '${m['name_ar'] ?? m['name'] ?? ''}',
-          image: imgs.isNotEmpty ? imgs.first : null,
-          images: imgs.take(4).toList());
-    }).where((p) => p.price > 0 && p.image != null).toList();
+    _demoProducts = list
+        .map((e) {
+          final m = e as Map;
+          final imgs = (m['images'] is List ? m['images'] as List : const []).map((x) => '$x').toList();
+          final price = (m['price'] as num?)?.round() ?? 0;
+          final sale = (m['sale_price'] as num?)?.round();
+          final onSale = sale != null && sale > 0 && sale < price;
+          return KitProduct(
+              id: _i(m['id']),
+              price: onSale ? sale : price,
+              oldPrice: onSale ? price : null,
+              name: '${m['name_ar'] ?? m['name'] ?? ''}',
+              image: imgs.isNotEmpty ? imgs.first : null,
+              images: imgs.take(4).toList());
+        })
+        .where((p) => p.price > 0 && p.image != null)
+        .toList();
   } catch (_) {
     _demoProducts = const [];
   }
@@ -180,12 +194,26 @@ Future<KitData> _demoKit(KitWhat w) async {
   switch (w.kind) {
     case 'product':
       final p = ps.firstWhere((x) => '${x.id}' == w.ref, orElse: () => ps.first);
-      return KitData(kind: 'product', ref: w.ref, title: p.name, link: 'https://baahy.com/r/$code?p=${p.id}', code: code,
-          firstName: 'نور', products: [p], hashtags: const ['#باهي', '#عطور', '#ليبيا']);
+      return KitData(
+          kind: 'product',
+          ref: w.ref,
+          title: p.name,
+          link: 'https://baahy.com/r/$code?p=${p.id}',
+          code: code,
+          firstName: 'نور',
+          products: [p],
+          hashtags: const ['#باهي', '#عطور', '#ليبيا']);
     case 'list':
       final l = mine.list(int.tryParse(w.ref ?? '') ?? 0) ?? mine.lists.first;
-      return KitData(kind: 'list', ref: '${l.id}', title: l.name, subtitle: '${l.items.length} منتجات مختارة من تطبيق باهي',
-          link: 'https://baahy.com/r/$code/s/${l.id}', code: code, firstName: 'نور', products: l.items,
+      return KitData(
+          kind: 'list',
+          ref: '${l.id}',
+          title: l.name,
+          subtitle: '${l.items.length} منتجات مختارة من تطبيق باهي',
+          link: 'https://baahy.com/r/$code/s/${l.id}',
+          code: code,
+          firstName: 'نور',
+          products: l.items,
           hashtags: const ['#باهي', '#هدايا', '#ليبيا', '#تسوق_اونلاين']);
     default:
       final t = switch (w.kind) {
@@ -195,8 +223,17 @@ Future<KitData> _demoKit(KitWhat w) async {
         'app' => (null, 'كل ما تحتاجه في تطبيق واحد', 'أكثر من 4,000 منتج من متاجر مختلفة'),
         _ => (null, 'خصم على طلبك الأول', 'من تطبيق باهي'),
       };
-      return KitData(kind: w.kind, ref: w.ref, label: t.$1, title: t.$2, subtitle: t.$3, link: 'https://baahy.com/r/$code',
-          code: code, firstName: 'نور', products: ps.take(6).toList(), hashtags: const ['#باهي', '#ليبيا', '#تسوق_اونلاين']);
+      return KitData(
+          kind: w.kind,
+          ref: w.ref,
+          label: t.$1,
+          title: t.$2,
+          subtitle: t.$3,
+          link: 'https://baahy.com/r/$code',
+          code: code,
+          firstName: 'نور',
+          products: ps.take(6).toList(),
+          hashtags: const ['#باهي', '#ليبيا', '#تسوق_اونلاين']);
   }
 }
 
@@ -370,8 +407,12 @@ final kitPublicSetProvider = FutureProvider.autoDispose.family<KitPublicSet?, ({
   if (bizDemoOn) {
     final m = await _demo();
     final l = m.lists.first;
-    return KitPublicSet(code: 'NOOR25', bar: 'رمز NOOR25 مُفعّل: خصم 10% على طلبك الأول', name: l.name,
-        subtitle: '${l.items.length} منتجات مختارة', products: l.items);
+    return KitPublicSet(
+        code: 'NOOR25',
+        bar: 'رمز NOOR25 مُفعّل: خصم 10% على طلبك الأول',
+        name: l.name,
+        subtitle: '${l.items.length} منتجات مختارة',
+        products: l.items);
   }
   try {
     final res = await _dio.get('/business/set/${Uri.encodeComponent(k.code)}/${k.id}');

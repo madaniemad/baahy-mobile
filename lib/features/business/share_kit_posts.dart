@@ -14,12 +14,16 @@ const _kTiffany = AppColors.primary; // #1FD7E2
 const _kTealDark = Color(0xFF0E98A1);
 
 const _kTiffanyGrad = LinearGradient(
-    begin: Alignment(-0.3, -1), end: Alignment(0.3, 1), colors: [Color(0xFF5BE6EE), Color(0xFF1FD7E2), Color(0xFF12BFCB)], stops: [0, 0.45, 1]);
+    begin: Alignment(-0.3, -1),
+    end: Alignment(0.3, 1),
+    colors: [Color(0xFF5BE6EE), Color(0xFF1FD7E2), Color(0xFF12BFCB)],
+    stops: [0, 0.45, 1]);
 
 enum KitStyle { white, tiffany, dark, winter }
 
 extension KitStyleName on KitStyle {
-  String get label => switch (this) { KitStyle.white => 'أبيض', KitStyle.tiffany => 'تيفاني', KitStyle.dark => 'داكن', KitStyle.winter => 'شتوي' };
+  String get label =>
+      switch (this) { KitStyle.white => 'أبيض', KitStyle.tiffany => 'تيفاني', KitStyle.dark => 'داكن', KitStyle.winter => 'شتوي' };
 }
 
 /// A style's colours (Kit.tsx SK).
@@ -44,7 +48,13 @@ class _Sk {
 
 _Sk _skOf(KitStyle s, double Function(double) u) => switch (s) {
       KitStyle.white => const _Sk(
-          bg: Colors.white, ink: _kInk, mute: _kMute, band: Color(0xFFEFFCFD), bandInk: _kInk, code: _kTealDark, tileBorder: Color(0xFFE8ECEF)),
+          bg: Colors.white,
+          ink: _kInk,
+          mute: _kMute,
+          band: Color(0xFFEFFCFD),
+          bandInk: _kInk,
+          code: _kTealDark,
+          tileBorder: Color(0xFFE8ECEF)),
       KitStyle.tiffany => _Sk(
           grad: _kTiffanyGrad,
           bg: _kTiffany,
@@ -66,7 +76,10 @@ _Sk _skOf(KitStyle s, double Function(double) u) => switch (s) {
           tileShadow: [BoxShadow(color: const Color(0x73000000), blurRadius: u(70), offset: Offset(0, u(30)))]),
       KitStyle.winter => _Sk(
           grad: const LinearGradient(
-              begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDF4F8), Color(0xFFF4FBFD), Colors.white], stops: [0, 0.55, 1]),
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFDDF4F8), Color(0xFFF4FBFD), Colors.white],
+              stops: [0, 0.55, 1]),
           bg: const Color(0xFFEEF9FB),
           ink: _kInk,
           mute: _kMute,
@@ -105,7 +118,15 @@ class _KitTile extends StatelessWidget {
   final Color? border;
   final double Function(double) u;
   const _KitTile(
-      {required this.image, required this.w, required this.h, required this.u, this.r = 36, this.pad = 0.07, this.bg = Colors.white, this.shadow = const [], this.border});
+      {required this.image,
+      required this.w,
+      required this.h,
+      required this.u,
+      this.r = 36,
+      this.pad = 0.07,
+      this.bg = Colors.white,
+      this.shadow = const [],
+      this.border});
   @override
   Widget build(BuildContext context) {
     final url = Product.resolveImageUrl(image);
@@ -113,14 +134,18 @@ class _KitTile extends StatelessWidget {
       width: w,
       height: h,
       decoration: BoxDecoration(
-          color: bg, borderRadius: BorderRadius.circular(r), boxShadow: shadow, border: border == null ? null : Border.all(color: border!, width: u(2))),
+          color: bg,
+          borderRadius: BorderRadius.circular(r),
+          boxShadow: shadow,
+          border: border == null ? null : Border.all(color: border!, width: u(2))),
       alignment: Alignment.center,
       padding: EdgeInsets.symmetric(horizontal: w * pad, vertical: h * pad),
       child: url == null
           ? const SizedBox.shrink()
           : ClipRRect(
               borderRadius: BorderRadius.circular(r * 0.45),
-              child: Image(image: CachedNetworkImageProvider(url), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              child:
+                  Image(image: CachedNetworkImageProvider(url), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
             ),
     );
   }
@@ -137,7 +162,8 @@ Widget _kitPrice(KitProduct p, double s, Color ink, Color mute, {Color? color}) 
         if (p.oldPrice != null && p.oldPrice! > p.price) ...[
           SizedBox(width: s * 0.3),
           Text('${p.oldPrice}',
-              style: _t(s * 0.5, FontWeight.w500, mute).copyWith(decoration: TextDecoration.lineThrough, decorationColor: mute, decorationThickness: 2)),
+              style: _t(s * 0.5, FontWeight.w500, mute)
+                  .copyWith(decoration: TextDecoration.lineThrough, decorationColor: mute, decorationThickness: 2)),
         ],
       ],
     );
@@ -192,7 +218,9 @@ Widget _kitCta(KitData d, _Sk sk, double Function(double) u, {double w = 960, do
             Text.rich(TextSpan(children: [
               TextSpan(text: 'خصم ', style: _t(u(26), FontWeight.w500, sk.dark ? const Color(0xB3FFFFFF) : _kMute)),
               TextSpan(text: pctL(d.discount), style: _t(u(26), FontWeight.w700, sk.dark ? const Color(0xD9FFFFFF) : _kInk)),
-              TextSpan(text: ' على أول طلب', style: _t(u(26), FontWeight.w500, sk.dark ? const Color(0xB3FFFFFF) : _kMute)),
+              TextSpan(
+                  text: ' على أول طلب، حتى ${pct(d.discountCap)} د.ل',
+                  style: _t(u(26), FontWeight.w500, sk.dark ? const Color(0xB3FFFFFF) : _kMute)),
             ])),
             SizedBox(height: u(10)),
             _kitBadges(h * 0.24 * u(1)),
@@ -230,7 +258,13 @@ class KitPostOne extends StatelessWidget {
   final KitStyle style;
   final bool square, showName, showPrice;
   const KitPostOne(
-      {super.key, required this.d, required this.p, this.style = KitStyle.white, this.square = false, this.showName = false, this.showPrice = true});
+      {super.key,
+      required this.d,
+      required this.p,
+      this.style = KitStyle.white,
+      this.square = false,
+      this.showName = false,
+      this.showPrice = true});
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +322,13 @@ class KitPostGrid extends StatelessWidget {
   final KitStyle style;
   final bool showName, showPrice;
   const KitPostGrid(
-      {super.key, required this.d, required this.items, required this.title, this.style = KitStyle.white, this.showName = false, this.showPrice = true});
+      {super.key,
+      required this.d,
+      required this.items,
+      required this.title,
+      this.style = KitStyle.white,
+      this.showName = false,
+      this.showPrice = true});
 
   @override
   Widget build(BuildContext context) => _KitBoard(
@@ -324,7 +364,8 @@ class KitPostGrid extends StatelessWidget {
                 Container(
                     width: u(90),
                     height: u(8),
-                    decoration: BoxDecoration(color: style == KitStyle.tiffany ? _kInk : _kTiffany, borderRadius: BorderRadius.circular(u(4)))),
+                    decoration:
+                        BoxDecoration(color: style == KitStyle.tiffany ? _kInk : _kTiffany, borderRadius: BorderRadius.circular(u(4)))),
               ]),
             ),
             Positioned(
@@ -342,7 +383,8 @@ class KitPostGrid extends StatelessWidget {
                         child: Padding(
                           padding: EdgeInsets.only(top: u(10)),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(n >= 5 ? 24 : 28), FontWeight.w500, sk.mute)),
+                            Text(p.name,
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(n >= 5 ? 24 : 28), FontWeight.w500, sk.mute)),
                             if (showPrice) _kitPrice(p, u(n >= 5 ? 36 : 42), sk.ink, sk.mute),
                           ]),
                         ),
@@ -385,7 +427,10 @@ class KitCarCover extends StatelessWidget {
               child: DecoratedBox(
                   decoration: BoxDecoration(
                       gradient: LinearGradient(
-                          begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFEFFCFD), Colors.white], stops: [0, 0.6]))),
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFEFFCFD), Colors.white],
+                          stops: [0, 0.6]))),
             ),
             for (var i = 0; i < ps.length; i++)
               Positioned(
@@ -466,7 +511,7 @@ class KitCarClose extends StatelessWidget {
                   TextSpan(children: [
                     TextSpan(text: 'خصم ', style: _t(u(44), FontWeight.w500, _kInk)),
                     TextSpan(text: pctL(d.discount), style: _t(u(46), FontWeight.w800, _kInk)),
-                    TextSpan(text: ' على أول طلب برمز', style: _t(u(44), FontWeight.w500, _kInk)),
+                    TextSpan(text: ' على أول طلب (حتى ${pct(d.discountCap)} د.ل) برمز', style: _t(u(44), FontWeight.w500, _kInk)),
                   ]),
                   textAlign: TextAlign.center),
             ]),
@@ -486,7 +531,8 @@ class KitCarClose extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: u(30)),
-                  child: Text(d.code, textDirection: TextDirection.ltr, style: _t(u(124), FontWeight.w800, _kInk).copyWith(letterSpacing: u(8))),
+                  child: Text(d.code,
+                      textDirection: TextDirection.ltr, style: _t(u(124), FontWeight.w800, _kInk).copyWith(letterSpacing: u(8))),
                 ),
               ),
             ),
@@ -495,7 +541,8 @@ class KitCarClose extends StatelessWidget {
               left: 0,
               right: 0,
               top: u(650),
-              child: Text('اكتب الرمز عند إتمام طلبك في التطبيق', textAlign: TextAlign.center, style: _t(u(32), FontWeight.w500, const Color(0xB808122B)))),
+              child: Text('اكتب الرمز عند إتمام طلبك في التطبيق',
+                  textAlign: TextAlign.center, style: _t(u(32), FontWeight.w500, const Color(0xB808122B)))),
           Positioned(left: 0, right: 0, top: u(740), child: Center(child: _kitBadges(u(76)))),
           Positioned(
             left: 0,
@@ -506,10 +553,12 @@ class KitCarClose extends StatelessWidget {
               SizedBox(width: u(26)),
               SizedBox(
                   width: u(300),
-                  child: Text('أو امسح الرمز لفتح المنتجات مباشرة', style: _t(u(30), FontWeight.w500, const Color(0xB808122B), h: 1.35))),
+                  child: Text(d.kind == 'app' || d.kind == 'offer' ? 'أو امسح الرمز لفتح تطبيق باهي' : 'أو امسح الرمز لفتح المنتجات مباشرة',
+                      style: _t(u(30), FontWeight.w500, const Color(0xB808122B), h: 1.35))),
             ]),
           ),
-          Positioned(left: 0, right: 0, top: u(1200), child: Center(child: Image.asset('assets/images/kit_wordmark_white.png', height: u(60)))),
+          Positioned(
+              left: 0, right: 0, top: u(1200), child: Center(child: Image.asset('assets/images/kit_wordmark_white.png', height: u(60)))),
         ]),
       );
 }
@@ -525,7 +574,8 @@ class KitPostCollection extends StatelessWidget {
         h: 1350,
         builder: (context, u) {
           final sk = _skOf(KitStyle.white, u);
-          final tint = switch (d.kind) { 'category' => const Color(0xFFFBF3F1), 'brand' => const Color(0xFFF6F3EC), _ => const Color(0xFFF3F1FA) };
+          final tint =
+              switch (d.kind) { 'category' => const Color(0xFFFBF3F1), 'brand' => const Color(0xFFF6F3EC), _ => const Color(0xFFF3F1FA) };
           final ps = d.products;
           final side = [BoxShadow(color: const Color(0x1A08122B), blurRadius: u(50), offset: Offset(0, u(20)))];
           final mid = [BoxShadow(color: const Color(0x2908122B), blurRadius: u(70), offset: Offset(0, u(30)))];
@@ -534,7 +584,8 @@ class KitPostCollection extends StatelessWidget {
             Positioned.fill(
               child: DecoratedBox(
                   decoration: BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tint, Colors.white], stops: const [0, 0.7]))),
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tint, Colors.white], stops: const [0, 0.7]))),
             ),
             Positioned(
               right: u(70),
@@ -553,7 +604,8 @@ class KitPostCollection extends StatelessWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: Text(d.title,
                       maxLines: 1,
-                      style: _t(u(104), latin ? FontWeight.w800 : FontWeight.w700, _kInk, h: 1.25).copyWith(letterSpacing: latin ? -u(1) : 0)),
+                      style:
+                          _t(u(104), latin ? FontWeight.w800 : FontWeight.w700, _kInk, h: 1.25).copyWith(letterSpacing: latin ? -u(1) : 0)),
                 ),
                 if (d.subtitle != null) Text(d.subtitle!, maxLines: 2, style: _t(u(40), FontWeight.w400, _kMute, h: 1.3)),
               ]),
@@ -566,9 +618,11 @@ class KitPostCollection extends StatelessWidget {
                 height: u(620),
                 child: Stack(children: [
                   if (ps.length > 1)
-                    Positioned(left: 0, top: u(70), child: _KitTile(image: ps[1].image, w: u(330), h: u(480), r: u(30), u: u, shadow: side)),
+                    Positioned(
+                        left: 0, top: u(70), child: _KitTile(image: ps[1].image, w: u(330), h: u(480), r: u(30), u: u, shadow: side)),
                   if (ps.length > 2)
-                    Positioned(left: u(630), top: u(70), child: _KitTile(image: ps[2].image, w: u(330), h: u(480), r: u(30), u: u, shadow: side)),
+                    Positioned(
+                        left: u(630), top: u(70), child: _KitTile(image: ps[2].image, w: u(330), h: u(480), r: u(30), u: u, shadow: side)),
                   Positioned(left: u(270), top: 0, child: _KitTile(image: ps[0].image, w: u(420), h: u(600), r: u(34), u: u, shadow: mid)),
                 ]),
               ),
@@ -589,7 +643,12 @@ class KitPostApp extends StatelessWidget {
           final shadow = [BoxShadow(color: const Color(0x1A08122B), blurRadius: u(40), offset: Offset(0, u(16)))];
           return Stack(children: [
             const Positioned.fill(child: ColoredBox(color: Colors.white)),
-            Positioned(left: 0, top: 0, width: u(1080), height: u(660), child: const DecoratedBox(decoration: BoxDecoration(gradient: _kTiffanyGrad))),
+            Positioned(
+                left: 0,
+                top: 0,
+                width: u(1080),
+                height: u(660),
+                child: const DecoratedBox(decoration: BoxDecoration(gradient: _kTiffanyGrad))),
             Positioned(
               right: u(70),
               top: u(86),
@@ -609,7 +668,8 @@ class KitPostApp extends StatelessWidget {
               top: u(520),
               width: u(960),
               child: Wrap(spacing: u(24), runSpacing: u(24), children: [
-                for (final p in d.products.take(6)) _KitTile(image: p.image, w: u(304), h: u(270), r: u(26), pad: 0.08, u: u, shadow: shadow),
+                for (final p in d.products.take(6))
+                  _KitTile(image: p.image, w: u(304), h: u(270), r: u(26), pad: 0.08, u: u, shadow: shadow),
               ]),
             ),
             Positioned(left: u(60), top: u(1124), child: _kitCta(d, sk, u)),
@@ -629,7 +689,8 @@ class KitPostOffer extends StatelessWidget {
           final shadow = [BoxShadow(color: const Color(0x2408122B), blurRadius: u(40), offset: Offset(0, u(16)))];
           return Stack(children: [
             const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: _kTiffanyGrad))),
-            Positioned(left: 0, right: 0, top: u(90), child: Center(child: Image.asset('assets/images/kit_wordmark_white.png', height: u(66)))),
+            Positioned(
+                left: 0, right: 0, top: u(90), child: Center(child: Image.asset('assets/images/kit_wordmark_white.png', height: u(66)))),
             Positioned(
               left: 0,
               right: 0,
@@ -639,8 +700,11 @@ class KitPostOffer extends StatelessWidget {
                 Text(pctL(d.discount),
                     textAlign: TextAlign.center,
                     style: _t(u(330), FontWeight.w800, Colors.white, h: 1.05).copyWith(
-                        letterSpacing: -u(12), shadows: [Shadow(color: const Color(0x2E08122B), blurRadius: u(60), offset: Offset(0, u(24)))])),
+                        letterSpacing: -u(12),
+                        shadows: [Shadow(color: const Color(0x2E08122B), blurRadius: u(60), offset: Offset(0, u(24)))])),
                 Text('من تطبيق باهي', textAlign: TextAlign.center, style: _t(u(42), FontWeight.w500, _kInk)),
+                Text('بحد أقصى ${pct(d.discountCap)} د.ل للعملاء الجدد',
+                    textAlign: TextAlign.center, style: _t(u(32), FontWeight.w500, _kInk)),
               ]),
             ),
             Positioned(
@@ -692,7 +756,12 @@ Widget _shopMark(KitShop s, double size, {bool onColor = false}) {
     alignment: Alignment.center,
     decoration: BoxDecoration(color: onColor ? Colors.white : s.color, borderRadius: BorderRadius.circular(size * 0.28)),
     child: logo != null
-        ? Image(image: CachedNetworkImageProvider(logo), fit: BoxFit.cover, width: size, height: size, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+        ? Image(
+            image: CachedNetworkImageProvider(logo),
+            fit: BoxFit.cover,
+            width: size,
+            height: size,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink())
         : Text(s.letter, style: _t(size * 0.55, FontWeight.w700, onColor ? s.color : Colors.white, h: 1.2)),
   );
 }
@@ -783,7 +852,8 @@ class KitShopGrid extends StatelessWidget {
                   _shopLogo(shop, u(56)),
                 ]),
                 SizedBox(height: u(10)),
-                Container(width: u(90), height: u(8), decoration: BoxDecoration(color: shop.color, borderRadius: BorderRadius.circular(u(4)))),
+                Container(
+                    width: u(90), height: u(8), decoration: BoxDecoration(color: shop.color, borderRadius: BorderRadius.circular(u(4)))),
               ]),
             ),
             Positioned(
@@ -801,7 +871,8 @@ class KitShopGrid extends StatelessWidget {
                         child: Padding(
                           padding: EdgeInsets.only(top: u(10)),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(n >= 5 ? 24 : 28), FontWeight.w400, _kMute)),
+                            Text(p.name,
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(n >= 5 ? 24 : 28), FontWeight.w400, _kMute)),
                             if (showPrice) _kitPrice(p, u(n >= 5 ? 36 : 42), _kInk, _kMute, color: shop.color),
                           ]),
                         ),
@@ -827,7 +898,10 @@ class KitShopClose extends StatelessWidget {
             child: DecoratedBox(
                 decoration: BoxDecoration(
                     gradient: LinearGradient(
-                        begin: const Alignment(-0.35, -1), end: const Alignment(0.35, 1), colors: [shop.light, shop.color, shop.dark], stops: const [0, 0.6, 1]))),
+                        begin: const Alignment(-0.35, -1),
+                        end: const Alignment(0.35, 1),
+                        colors: [shop.light, shop.color, shop.dark],
+                        stops: const [0, 0.6, 1]))),
           ),
           Positioned(left: 0, right: 0, top: u(130), child: Center(child: _shopMark(shop, u(150), onColor: true))),
           Positioned(
@@ -839,7 +913,8 @@ class KitShopClose extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(shop.name, maxLines: 1, textAlign: TextAlign.center, style: _t(u(80), FontWeight.w700, Colors.white))),
               SizedBox(height: u(8)),
-              Text('اطلب الآن، والدفع عند الاستلام', textAlign: TextAlign.center, style: _t(u(40), FontWeight.w400, const Color(0xD9FFFFFF))),
+              Text('اطلب الآن، والدفع عند الاستلام',
+                  textAlign: TextAlign.center, style: _t(u(40), FontWeight.w400, const Color(0xD9FFFFFF))),
             ]),
           ),
           Positioned(
@@ -855,7 +930,8 @@ class KitShopClose extends StatelessWidget {
               left: 0,
               right: 0,
               top: u(1050),
-              child: Text(shop.host, textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: _t(u(52), FontWeight.w700, Colors.white))),
+              child: Text(shop.host,
+                  textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: _t(u(52), FontWeight.w700, Colors.white))),
         ]),
       );
 }

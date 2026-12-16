@@ -875,7 +875,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                               ),
                               // «بزنس مع باهي»: a member's reward on this product (S7), or the 10% a
                               // promoter's link brought her.
-                              BizProductRewardLine(productId: product.id, product: product),
+                              BizProductRewardLine(productId: product.id, product: product, variationId: _selectedVariation?.id),
                               const BizOfferLine(),
                               // Stock indicator
                               const SizedBox(height: 10),

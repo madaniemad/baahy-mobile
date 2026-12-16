@@ -34,20 +34,60 @@ BizHub _demoHub() => BizHub.fromJson({
           {'level': 2, 'name': 'مؤثر', 'from': 30, 'to': 99, 'rate': 15, 'repeat_rate': null},
           {'level': 3, 'name': 'شريك', 'from': 100, 'to': null, 'rate': 15, 'repeat_rate': 5},
         ],
-        'customer_discount': 10, 'customer_discount_cap': 39, 'wallet_bonus': 20, 'bank_min': 50,
+        'customer_discount': 10,
+        'customer_discount_cap': 39,
+        'wallet_bonus': 20,
+        'bank_min': 50,
       },
       'suggested_code': 'NOOR25',
       if (_bizDemoMember || _bizDemoJoined) ...{
-        'member': {'code': 'NOOR25', 'status': 'active', 'share_url': 'https://baahy.com/r/NOOR25', 'can_change_code': true,
-            'show_name': true, 'has_bank': false, 'balance': 112, 'pending': 136, 'paid_out': 0},
+        'member': {
+          'code': 'NOOR25',
+          'status': 'active',
+          'share_url': 'https://baahy.com/r/NOOR25',
+          'can_change_code': true,
+          'show_name': true,
+          'has_bank': false,
+          'balance': 112,
+          'pending': 136,
+          'paid_out': 0
+        },
         'month': kBizDemo == 'levelup'
-            ? {'count': 30, 'pending': 4, 'level': 2, 'level_name': 'مؤثر', 'rate': 15, 'next_level_at': 100, 'left': 70,
-                'next_level_name': 'شريك', 'next_rate': 15, 'rerate_added': 412}
-            : {'count': 3, 'pending': 2, 'level': 1, 'level_name': 'مسوّق', 'rate': 10, 'next_level_at': 30, 'left': 27,
-                'next_level_name': 'مؤثر', 'next_rate': 15},
+            ? {
+                'count': 30,
+                'pending': 4,
+                'level': 2,
+                'level_name': 'مؤثر',
+                'rate': 15,
+                'next_level_at': 100,
+                'left': 70,
+                'next_level_name': 'شريك',
+                'next_rate': 15,
+                'rerate_added': 412
+              }
+            : {
+                'count': 3,
+                'pending': 2,
+                'level': 1,
+                'level_name': 'مسوّق',
+                'rate': 10,
+                'next_level_at': 30,
+                'left': 27,
+                'next_level_name': 'مؤثر',
+                'next_rate': 15
+              },
         'first_payout': true,
         'customers': [
-          {'name': 'أحمد ب.', 'status': 'registered', 'chip': 'مسجّل', 'note': 'سجّل ولم يطلب بعد', 'amount': 0, 'potential': 'حتى 10%', 'can_remind': true, 'link_id': 1},
+          {
+            'name': 'أحمد ب.',
+            'status': 'registered',
+            'chip': 'مسجّل',
+            'note': 'سجّل ولم يطلب بعد',
+            'amount': 0,
+            'potential': 'حتى 10%',
+            'can_remind': true,
+            'link_id': 1
+          },
           {'name': 'مريم ك.', 'status': 'delivered', 'chip': 'تم التوصيل', 'note': '10% من 681 د.ل', 'amount': 68},
           {'name': 'هند ع.', 'status': 'delivered', 'chip': 'تم التوصيل', 'note': '10% من 441 د.ل', 'amount': 44},
           {'name': 'سارة م.', 'status': 'confirmed', 'chip': 'مؤكد', 'note': '6% من 400 د.ل', 'amount': 24},
@@ -76,15 +116,30 @@ class BizLevel {
 class BizProgramme {
   final List<BizLevel> levels;
   final num discount, discountCap, walletBonus, bankMin;
+
+  /// Most a member earns on one new customer's first order, and how long شريك earns on that customer's later orders.
+  final num firstCap;
+  final int repeatDays;
   final String headline, footnote, termsUrl;
-  const BizProgramme({required this.levels, required this.discount, required this.discountCap,
-      required this.walletBonus, required this.bankMin, required this.headline, required this.footnote, required this.termsUrl});
+  const BizProgramme(
+      {required this.levels,
+      required this.discount,
+      required this.discountCap,
+      required this.walletBonus,
+      required this.bankMin,
+      this.firstCap = 100,
+      this.repeatDays = 90,
+      required this.headline,
+      required this.footnote,
+      required this.termsUrl});
   factory BizProgramme.fromJson(Map j) => BizProgramme(
         levels: ((j['levels'] as List?) ?? const []).map((e) => BizLevel.fromJson(e as Map)).toList(),
         discount: _num(j['customer_discount'] ?? 10),
         discountCap: _num(j['customer_discount_cap'] ?? 39),
         walletBonus: _num(j['wallet_bonus'] ?? 20),
         bankMin: _num(j['bank_min'] ?? 50),
+        firstCap: _num(j['first_cap'] ?? 100),
+        repeatDays: _int(j['repeat_days'] ?? 90),
         headline: '${j['headline'] ?? 'اربح حتى 15%* من كل عميل جديد يطلب باستخدام رمزك'}',
         footnote: '${j['footnote'] ?? '*تختلف المكافأة حسب المنتج، وفق شروط البرنامج'}',
         termsUrl: '${j['terms_url'] ?? 'https://baahy.com/business/terms'}',
@@ -93,11 +148,16 @@ class BizProgramme {
   /// The highest «حتى X%» on offer (the headline number).
   num get topRate => levels.isEmpty ? 15 : levels.map((l) => l.rate).reduce((a, b) => a > b ? a : b);
 
-  /// What an order of [price] earns at [rate]: on what she pays after her discount (with its cap), rounded down.
+  /// What an order of [price] earns at [rate]: on what she pays after her discount (with its cap), rounded down,
+  /// at most [firstCap].
   int example(num price, num rate) {
     final off = (price * discount / 100) > discountCap ? discountCap : price * discount / 100;
-    return ((price - off) * rate / 100).floor();
+    final x = ((price - off) * rate / 100).floor();
+    return x > firstCap ? firstCap.toInt() : x;
   }
+
+  /// «خصم 10% على طلبك الأول» with its cap, so a big order is not promised more than it gets.
+  String get offerAr => 'خصم ${pct(discount)}% على طلبك الأول (حتى ${pct(discountCap)} د.ل)';
 }
 
 class BizCustomer {
@@ -106,22 +166,35 @@ class BizCustomer {
   final int amount;
   final bool canRemind;
   final int? linkId;
-  const BizCustomer({required this.name, required this.status, required this.chip, this.note, this.potential,
-      this.repeatNote, required this.amount, this.canRemind = false, this.linkId});
+  const BizCustomer(
+      {required this.name,
+      required this.status,
+      required this.chip,
+      this.note,
+      this.potential,
+      this.repeatNote,
+      required this.amount,
+      this.canRemind = false,
+      this.linkId});
   factory BizCustomer.fromJson(Map j) => BizCustomer(
-        name: '${j['name'] ?? ''}', status: '${j['status'] ?? ''}', chip: '${j['chip'] ?? ''}',
-        note: j['note'] as String?, potential: j['potential'] as String?, repeatNote: j['repeat_note'] as String?,
-        amount: _int(j['amount']), canRemind: j['can_remind'] == true, linkId: j['link_id'] == null ? null : _int(j['link_id']),
+        name: '${j['name'] ?? ''}',
+        status: '${j['status'] ?? ''}',
+        chip: '${j['chip'] ?? ''}',
+        note: j['note'] as String?,
+        potential: j['potential'] as String?,
+        repeatNote: j['repeat_note'] as String?,
+        amount: _int(j['amount']),
+        canRemind: j['can_remind'] == true,
+        linkId: j['link_id'] == null ? null : _int(j['link_id']),
       );
 
-  /// How far along the chip row this customer is (registered → paid), for the 6-step bar on each row.
+  /// How far along this customer is (registered → confirmed), for the 5-step bar on each row.
   int get step => switch (status) {
         'registered' => 1,
         'ordered' => 2,
         'on_the_way' => 3,
         'delivered' => 4,
         'confirmed' => 5,
-        'paid' => 6,
         _ => 0,
       };
 }
@@ -131,14 +204,30 @@ class BizMember {
   final bool canChangeCode, showName, hasBank;
   final String? bankHolder, ibanLast4;
   final int balance, pending, paidOut;
-  const BizMember({required this.code, required this.status, required this.shareUrl, required this.canChangeCode,
-      required this.showName, required this.hasBank, this.bankHolder, this.ibanLast4,
-      required this.balance, required this.pending, required this.paidOut});
+  const BizMember(
+      {required this.code,
+      required this.status,
+      required this.shareUrl,
+      required this.canChangeCode,
+      required this.showName,
+      required this.hasBank,
+      this.bankHolder,
+      this.ibanLast4,
+      required this.balance,
+      required this.pending,
+      required this.paidOut});
   factory BizMember.fromJson(Map j) => BizMember(
-        code: '${j['code'] ?? ''}', status: '${j['status'] ?? 'active'}', shareUrl: '${j['share_url'] ?? ''}',
-        canChangeCode: j['can_change_code'] == true, showName: j['show_name'] == true, hasBank: j['has_bank'] == true,
-        bankHolder: j['bank_holder'] as String?, ibanLast4: j['iban_last4'] as String?,
-        balance: _int(j['balance']), pending: _int(j['pending']), paidOut: _int(j['paid_out']),
+        code: '${j['code'] ?? ''}',
+        status: '${j['status'] ?? 'active'}',
+        shareUrl: '${j['share_url'] ?? ''}',
+        canChangeCode: j['can_change_code'] == true,
+        showName: j['show_name'] == true,
+        hasBank: j['has_bank'] == true,
+        bankHolder: j['bank_holder'] as String?,
+        ibanLast4: j['iban_last4'] as String?,
+        balance: _int(j['balance']),
+        pending: _int(j['pending']),
+        paidOut: _int(j['paid_out']),
       );
   bool get active => status == 'active';
 }
@@ -153,13 +242,27 @@ class BizMonth {
 
   /// What reaching this month's level added to the pending balance (S12 «+N د.ل»).
   final int rerateAdded;
-  const BizMonth({required this.count, required this.pending, required this.level, required this.left,
-      required this.levelName, required this.rate, this.nextAt, this.nextName, this.nextRate, this.rerateAdded = 0});
+  const BizMonth(
+      {required this.count,
+      required this.pending,
+      required this.level,
+      required this.left,
+      required this.levelName,
+      required this.rate,
+      this.nextAt,
+      this.nextName,
+      this.nextRate,
+      this.rerateAdded = 0});
   factory BizMonth.fromJson(Map j) => BizMonth(
-        count: _int(j['count']), pending: _int(j['pending']), level: _int(j['level']), left: _int(j['left']),
-        levelName: '${j['level_name'] ?? ''}', rate: _num(j['rate']),
+        count: _int(j['count']),
+        pending: _int(j['pending']),
+        level: _int(j['level']),
+        left: _int(j['left']),
+        levelName: '${j['level_name'] ?? ''}',
+        rate: _num(j['rate']),
         nextAt: j['next_level_at'] == null ? null : _int(j['next_level_at']),
-        nextName: j['next_level_name'] as String?, nextRate: j['next_rate'] == null ? null : _num(j['next_rate']),
+        nextName: j['next_level_name'] as String?,
+        nextRate: j['next_rate'] == null ? null : _num(j['next_rate']),
         rerateAdded: _int(j['rerate_added']),
       );
 }
@@ -172,8 +275,14 @@ class BizHub {
   final BizMonth? month;
   final bool firstPayout;
   final List<BizCustomer> customers;
-  const BizHub({required this.enabled, this.programme, this.member, this.suggestedCode, this.month,
-      this.firstPayout = false, this.customers = const []});
+  const BizHub(
+      {required this.enabled,
+      this.programme,
+      this.member,
+      this.suggestedCode,
+      this.month,
+      this.firstPayout = false,
+      this.customers = const []});
   static const off = BizHub(enabled: false);
   factory BizHub.fromJson(Map j) => j['enabled'] != true
       ? off
@@ -211,13 +320,20 @@ BizHub? _lastHub;
 /// The new customer's discount, % (programme setting, 10 until the hub has loaded). Never hardcode «10%» in copy.
 num get bizDiscountPct => _lastHub?.programme?.discount ?? 10;
 
-/// A member's reward on one product (S7): 0 = show nothing (not a member, programme off, or no margin).
-final bizProductRewardProvider = FutureProvider.autoDispose.family<({int reward, String? label, String? url}), int>((ref, id) async {
+/// The first-order discount's cap from the hub, until the kit's own answer carries it.
+num? get bizHubCap => _lastHub?.programme?.discountCap;
+
+/// A member's reward on one product (S7), for the size/colour she picked when it has its own price: 0 = show nothing
+/// (not a member, programme off, or no margin).
+final bizProductRewardProvider =
+    FutureProvider.autoDispose.family<({int reward, String? label, String? url}), ({int id, int? variationId})>((ref, key) async {
+  final id = key.id;
   final hub = await ref.watch(bizHubProvider.future);
   if (!hub.enabled || !(hub.member?.active ?? false)) return (reward: 0, label: null, url: null);
   if (bizDemoOn) return (reward: 36, label: null, url: 'https://baahy.com/r/NOOR25?p=$id');
   try {
-    final res = await _dio.get('/business/products/$id/reward');
+    final res =
+        await _dio.get('/business/products/$id/reward', queryParameters: {if (key.variationId != null) 'variation_id': key.variationId});
     final d = res.data as Map;
     return (reward: _int(d['reward']), label: d['label'] as String?, url: d['share_url'] as String?);
   } catch (_) {
@@ -230,11 +346,16 @@ class BizPick {
   final int? oldPrice;
   final String name, shareUrl;
   final String? image;
-  const BizPick({required this.id, required this.price, required this.reward, this.oldPrice,
-      required this.name, required this.shareUrl, this.image});
-  factory BizPick.fromJson(Map j) => BizPick(id: _int(j['id']), price: _int(j['price']), reward: _int(j['reward']),
-      oldPrice: j['old_price'] == null ? null : _int(j['old_price']), name: '${j['name'] ?? ''}',
-      shareUrl: '${j['share_url'] ?? ''}', image: j['image'] as String?);
+  const BizPick(
+      {required this.id, required this.price, required this.reward, this.oldPrice, required this.name, required this.shareUrl, this.image});
+  factory BizPick.fromJson(Map j) => BizPick(
+      id: _int(j['id']),
+      price: _int(j['price']),
+      reward: _int(j['reward']),
+      oldPrice: j['old_price'] == null ? null : _int(j['old_price']),
+      name: '${j['name'] ?? ''}',
+      shareUrl: '${j['share_url'] ?? ''}',
+      image: j['image'] as String?);
 }
 
 /// «منتجات مقترحة للمشاركة اليوم» (S6).
@@ -248,8 +369,13 @@ final bizPicksProvider = FutureProvider.autoDispose<List<BizPick>>((ref) async {
         final m = e as Map;
         final price = _num(m['sale_price'] ?? m['price']).toInt();
         final imgs = m['images'] is List ? m['images'] as List : const [];
-        return BizPick(id: _int(m['id']), price: price, reward: (price * 0.09).floor(), name: '${m['name_ar'] ?? m['name'] ?? ''}',
-            shareUrl: 'https://baahy.com/r/NOOR25?p=${m['id']}', image: imgs.isNotEmpty ? '${imgs.first}' : m['image'] as String?);
+        return BizPick(
+            id: _int(m['id']),
+            price: price,
+            reward: (price * 0.09).floor(),
+            name: '${m['name_ar'] ?? m['name'] ?? ''}',
+            shareUrl: 'https://baahy.com/r/NOOR25?p=${m['id']}',
+            image: imgs.isNotEmpty ? '${imgs.first}' : m['image'] as String?);
       }).toList();
     } catch (_) {
       return const [];
@@ -332,6 +458,12 @@ class BizOffer {
   final String bar;
   final DateTime expires;
   const BizOffer(this.code, this.bar, this.expires);
+
+  /// «خصم 10% على طلبك الأول» as the server wrote it in the bar (its real %), without «عرض من نور: ».
+  String get offerText {
+    final i = bar.indexOf(': ');
+    return i >= 0 ? bar.substring(i + 2) : bar;
+  }
 }
 
 class BizOfferNotifier extends StateNotifier<BizOffer?> {

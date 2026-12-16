@@ -96,6 +96,9 @@ class RsMe {
   final bool hasBank;
   final num refusalRate;
   final int refusalWarn, refusalLimit, refusalOrders, refusalWindow;
+
+  /// Counted orders before any refusal fee applies (server business_reseller_refusal_min).
+  final int refusalMin;
   const RsMe(
       {required this.enabled,
       this.store,
@@ -118,7 +121,8 @@ class RsMe {
       this.refusalWarn = 20,
       this.refusalLimit = 30,
       this.refusalOrders = 0,
-      this.refusalWindow = 20});
+      this.refusalWindow = 20,
+      this.refusalMin = 5});
   static const off = RsMe(enabled: false);
   factory RsMe.fromJson(Map j) {
     final b = (j['balances'] as Map?) ?? const {};
@@ -146,6 +150,7 @@ class RsMe {
       refusalLimit: r['limit'] == null ? 30 : _i(r['limit']),
       refusalWindow: r['window'] == null ? 20 : _i(r['window']),
       refusalOrders: _i(r['orders']),
+      refusalMin: r['min'] == null ? 5 : _i(r['min']),
     );
   }
 }
@@ -345,7 +350,14 @@ class RsIssue {
   final int? requestId;
   final String? status, reason, note, replacementNumber, replacementStatus;
   const RsIssue(
-      {this.canReport = false, this.reportBy, this.requestId, this.status, this.reason, this.note, this.replacementNumber, this.replacementStatus});
+      {this.canReport = false,
+      this.reportBy,
+      this.requestId,
+      this.status,
+      this.reason,
+      this.note,
+      this.replacementNumber,
+      this.replacementStatus});
   factory RsIssue.fromJson(Map? j) {
     final r = j?['request'] as Map?;
     final x = r?['replacement'] as Map?;
@@ -404,8 +416,8 @@ class RsOrder {
         needsConfirm: j['needs_confirm'] == true,
         items: ((j['items'] as List?) ?? const []).map((e) {
           final m = e as Map;
-          return RsOrderItem(
-              _i(m['id']), '${m['name'] ?? ''}', _s(m['image']), _i(m['qty']), m['returnable'] == null ? _i(m['qty']) : _i(m['returnable']));
+          return RsOrderItem(_i(m['id']), '${m['name'] ?? ''}', _s(m['image']), _i(m['qty']),
+              m['returnable'] == null ? _i(m['qty']) : _i(m['returnable']));
         }).toList(),
         issue: RsIssue.fromJson(j['issue'] as Map?),
       );
@@ -428,7 +440,8 @@ class RsApi {
   }
 
   static Future<void> apply({required String name, required String slug, required String city, String? fb, String? ig}) =>
-      _dio.post('/reseller/apply', data: {'name': name, 'slug': slug, 'city': city, if (fb != null) 'fb_link': fb, if (ig != null) 'ig_link': ig});
+      _dio.post('/reseller/apply',
+          data: {'name': name, 'slug': slug, 'city': city, if (fb != null) 'fb_link': fb, if (ig != null) 'ig_link': ig});
 
   /// Store design. [logoPath] uploads a new logo (multipart).
   static Future<RsStore> update(Map<String, dynamic> fields, {String? logoPath}) async {
