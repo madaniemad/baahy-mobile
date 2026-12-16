@@ -338,12 +338,11 @@ class BizProductRewardLine extends ConsumerWidget {
           child: Row(children: [
             const Icon(Icons.monetization_on_outlined, size: 20, color: green),
             const SizedBox(width: 8),
+            // The exact amount at her level today, never «حتى» (review note 2); the server's label still says «حتى».
             Expanded(
-              child: r.label != null
-                  ? Text(r.label!, style: _t(14.5, FontWeight.w800, context.col.ink0))
-                  : Text.rich(
+              child: Text.rich(
                       TextSpan(children: [
-                        const TextSpan(text: 'مكافأتك من هذا المنتج: حتى '),
+                        const TextSpan(text: 'مكافأتك من هذا المنتج: '),
                         TextSpan(text: '${r.reward.toInt()}', style: _t(17, FontWeight.w900, green)),
                         TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w600, green)),
                       ]),
@@ -1725,7 +1724,8 @@ class _ShareSheet extends ConsumerWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('شارك واربح', style: _t(24, FontWeight.w900, context.col.ink0)),
               const SizedBox(height: 4),
-              Text('خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، وحتى ${pctL(p?.topRate ?? 15)}* لك',
+              // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
+              Text('خصم ${pctL(p?.discount ?? 10)} لعميلك الجديد، و${pctL(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))}* لك',
                   style: _t(14.5, FontWeight.w500, context.col.ink2)),
             ]),
           ),
@@ -1822,7 +1822,7 @@ class _ShareSheet extends ConsumerWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
-                      child: Text('مكافأتك: حتى ${k.reward}', maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
+                      child: Text('مكافأتك: ${_lyd(context, k.reward)}', maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
                     ),
                     const SizedBox(height: 2),
                     GestureDetector(
