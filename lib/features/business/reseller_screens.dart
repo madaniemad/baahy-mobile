@@ -52,7 +52,27 @@ String _payLabel(String m) => switch (m) {
     };
 
 String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+/// «منتجان» / «3 منتجات» / «11 منتجاً»: the counted noun agrees with the number (1 is phrased by the caller).
+String _products(int n) => n == 2 ? 'منتجان' : (n >= 3 && n <= 10) ? '$n منتجات' : '$n منتجاً';
+/// Back: pop, or (opened from a link, nothing under it) the «بزنس مع باهي» hub.
+class _RsBack extends StatelessWidget {
+  const _RsBack();
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'رجوع',
+        icon: Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: context.col.ink0),
+        onPressed: () => context.canPop() ? context.pop() : context.go('/business'),
+      );
+}
+
 String _dmy(DateTime d) => '${d.day}/${d.month}/${d.year}';
+
+/// «02:00», or «02:00 غداً» / «02:00 (17/12)» when the deadline is not today (a 3-hour window crosses midnight).
+String _deadline(DateTime d) {
+  final now = DateTime.now();
+  final day = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  return day == 0 ? _hm(d) : (day == 1 ? '${_hm(d)} غداً' : '${_hm(d)} (${d.day}/${d.month})');
+}
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // Hub card (both hub views): «ابدأ متجرك الإلكتروني» or «متجرك»
@@ -174,7 +194,7 @@ class _RsMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Column(children: [
-          Align(alignment: AlignmentDirectional.centerStart, child: BackButton(color: context.col.ink0)),
+          Align(alignment: AlignmentDirectional.centerStart, child: const _RsBack()),
           Expanded(
             child: Center(
               child: Padding(
@@ -284,7 +304,7 @@ class _RsApplyViewState extends ConsumerState<_RsApplyView> {
     final domain = widget.me.domain;
     return SafeArea(
       child: Column(children: [
-        Align(alignment: AlignmentDirectional.centerStart, child: BackButton(color: context.col.ink0)),
+        Align(alignment: AlignmentDirectional.centerStart, child: const _RsBack()),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 18), children: [
             Text('ابدأ متجرك الإلكتروني', style: _t(26, FontWeight.w900, context.col.ink0)),
@@ -366,7 +386,7 @@ class _RsDashboardState extends ConsumerState<_RsDashboard> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
           child: Row(children: [
-            BackButton(color: context.col.ink0),
+            const _RsBack(),
             _StoreMark(store: s, size: 40),
             const SizedBox(width: 10),
             Expanded(child: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(20, FontWeight.w900, context.col.ink0))),
@@ -413,12 +433,14 @@ class _RsDashboardState extends ConsumerState<_RsDashboard> {
             ],
           ]),
         ),
+        // IndexedStack: a tab keeps its list and scroll when she switches away and back, instead of reloading every
+        // pick page on each switch (audit 2026-12-16: request volume against the 60/min limit).
         Expanded(
-          child: switch (_tab) {
-            0 => _RsProductsTab(me: me),
-            1 => const _RsOrdersTab(),
-            _ => _RsEarningsTab(me: me),
-          },
+          child: IndexedStack(index: _tab, children: [
+            _RsProductsTab(me: me),
+            const _RsOrdersTab(),
+            _RsEarningsTab(me: me),
+          ]),
         ),
         // «أرباحك هذا الشهر» (board).
         SafeArea(
@@ -505,11 +527,15 @@ class _Notice extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: warn ? const Color(0xFFFFF6E5) : _tealSoft,
+          // Dark mode: a faint tint with the same outline, not a bright cream / tiffany box on black.
+          color: (warn ? const Color(0xFFFFF6E5) : _tealSoft).withValues(alpha: context.isDark ? 0.1 : 1),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: warn ? const Color(0xFFF2D49B) : const Color(0xFFB8EEF1)),
         ),
-        child: Text(text, style: _t(13, FontWeight.w600, warn ? const Color(0xFF8A5A00) : _tealDeep, h: 1.5)),
+        child: Text(text,
+            style: _t(13, FontWeight.w600,
+                context.isDark ? (warn ? const Color(0xFFF2D49B) : const Color(0xFFB8EEF1)) : (warn ? const Color(0xFF8A5A00) : _tealDeep),
+                h: 1.5)),
       );
 }
 
@@ -620,10 +646,12 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
           border: Border.all(color: context.col.border, width: 1.2),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('هامش الربح العام', style: _t(17, FontWeight.w900, context.col.ink0))),
+          Wrap(spacing: 6, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: Text('هامش الربح العام', style: _t(17, FontWeight.w900, context.col.ink0)),
+            ),
             for (final v in [for (var x = 5; x <= me.maxMarkup; x += 5) x]) ...[
-              const SizedBox(width: 6),
               GestureDetector(
                 onTap: () => _setStoreMarkup(v),
                 child: Container(
@@ -644,7 +672,7 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 4, 4),
         child: Row(children: [
           Expanded(child: Text('منتجات متجرك', style: _t(18, FontWeight.w900, context.col.ink0))),
           TextButton(
@@ -664,7 +692,7 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
           child: Text(
             'اضغط على المنتج لتحديد ربحه أو إظهاره في واجهة المتجر (حتى ${me.store!.featuredMax})، واضغط مطولاً واسحبه لترتيب متجرك.'
-            '${_unavailable == 1 ? ' منتج واحد غير متوفر حالياً ومخفي، ويعود تلقائياً.' : _unavailable == 2 ? ' منتجان غير متوفرين حالياً ومخفيان، ويعودان تلقائياً.' : _unavailable > 2 ? ' $_unavailable منتجات غير متوفرة حالياً ومخفية، وتعود تلقائياً.' : ''}',
+            '${_unavailable == 1 ? ' منتج واحد غير متوفر حالياً ومخفي، ويعود تلقائياً.' : _unavailable == 2 ? ' منتجان غير متوفرين حالياً ومخفيان، ويعودان تلقائياً.' : _unavailable > 10 ? ' $_unavailable منتجاً غير متوفرة حالياً ومخفية، وتعود تلقائياً.' : _unavailable > 2 ? ' $_unavailable منتجات غير متوفرة حالياً ومخفية، وتعود تلقائياً.' : ''}',
             style: _t(12, FontWeight.w500, context.col.ink3, h: 1.5),
           ),
         ),
@@ -940,29 +968,45 @@ class _RsOrdersTab extends ConsumerStatefulWidget {
 
 class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
   final _items = <RsOrder>[];
-  int _page = 0, _last = 1;
+  final _busy = <int>{}; // orders with a confirm/cancel on its way: their buttons wait (no double post)
+  int _page = 0, _last = 1, _gen = 0;
   bool _loading = false;
   String? _error;
+  Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     _more();
+    // The 3-hour confirm window: the card's actions close by themselves at the deadline, without a manual refresh.
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _items.any((o) => o.needsConfirm)) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   Future<void> _reload() async {
+    _gen++; // a page still on its way from before the reload is dropped, not appended to the fresh list
     _items.clear();
     _page = 0;
     _last = 1;
+    _loading = false;
+    _error = null;
     await _more();
   }
 
   Future<void> _more() async {
     if (_loading || _page >= _last) return;
+    final gen = _gen;
     setState(() => _loading = true);
     try {
       final r = await RsApi.orders(page: _page + 1);
-      if (mounted)
+      if (mounted && gen == _gen)
         setState(() {
           _items.addAll(r.items);
           _page = r.page;
@@ -970,9 +1014,9 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
           _error = null;
         });
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted && gen == _gen) setState(() => _error = bizError(e, true));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && gen == _gen) setState(() => _loading = false);
     }
   }
 
@@ -991,6 +1035,8 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
       );
       if (ok != true) return;
     }
+    if (_busy.contains(o.id)) return;
+    setState(() => _busy.add(o.id));
     try {
       confirm ? await RsApi.confirm(o.id) : await RsApi.decline(o.id);
       if (!mounted) return;
@@ -999,6 +1045,8 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
       _reload();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+    } finally {
+      if (mounted) setState(() => _busy.remove(o.id));
     }
   }
 
@@ -1025,16 +1073,26 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
       onRefresh: _reload,
       child: NotificationListener<ScrollNotification>(
         onNotification: (n) {
-          if (n.metrics.pixels > n.metrics.maxScrollExtent - 300) _more();
+          // After a failed page, wait for her tap on «إعادة المحاولة»: no request on every scroll event.
+          if (_error == null && n.metrics.pixels > n.metrics.maxScrollExtent - 300) _more();
           return false;
         },
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           itemCount: _items.length + (_page < _last ? 1 : 0),
           itemBuilder: (_, i) => i >= _items.length
-              ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary)))
+              ? (_error != null && !_loading
+                  ? Center(
+                      child: TextButton(
+                          onPressed: () {
+                            setState(() => _error = null);
+                            _more();
+                          },
+                          child: Text('$_error\nإعادة المحاولة', textAlign: TextAlign.center)))
+                  : const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary))))
               : Padding(
-                  padding: const EdgeInsets.only(bottom: 12), child: _OrderCard(o: _items[i], onAct: (c) => _act(_items[i], c), onChanged: _reload)),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _OrderCard(o: _items[i], busy: _busy.contains(_items[i].id), onAct: (c) => _act(_items[i], c), onChanged: _reload)),
         ),
       ),
     );
@@ -1043,11 +1101,14 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
 
 class _OrderCard extends StatelessWidget {
   final RsOrder o;
+  final bool busy;
   final void Function(bool confirm) onAct;
   final VoidCallback onChanged;
-  const _OrderCard({required this.o, required this.onAct, required this.onChanged});
+  const _OrderCard({required this.o, this.busy = false, required this.onAct, required this.onChanged});
   @override
   Widget build(BuildContext context) {
+    // Past the deadline the server cancels it (sweep): the actions close here at once, not at the next refresh.
+    final expired = o.needsConfirm && o.confirmBy != null && DateTime.now().isAfter(o.confirmBy!);
     final sc = _orderStatusColor(o.needsConfirm ? 'awaiting_you' : o.status);
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1123,10 +1184,14 @@ class _OrderCard extends StatelessWidget {
           Text(o.profitStatus == 'expected' ? 'ربحك المتوقع  ' : 'ربحك  ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
           _money(context, o.profit, 17, AppColors.success),
         ]),
-        if (o.needsConfirm) ...[
+        if (expired) ...[
+          const SizedBox(height: 12),
+          const _Notice(text: 'انتهت مهلة التأكيد، ويُلغى الطلب تلقائياً.'),
+        ],
+        if (o.needsConfirm && !expired) ...[
           const SizedBox(height: 12),
           _Notice(
-            text: 'اتصل بالعميل وأكّد الطلب${o.confirmBy != null ? ' قبل ${_hm(o.confirmBy!)}' : ''}، وإلا يُلغى تلقائياً.',
+            text: 'اتصل بالعميل وأكّد الطلب${o.confirmBy != null ? ' قبل ${_deadline(o.confirmBy!)}' : ''}، وإلا يُلغى تلقائياً.',
           ),
           const SizedBox(height: 10),
           Row(children: [
@@ -1148,18 +1213,20 @@ class _OrderCard extends StatelessWidget {
             ],
             Expanded(
               child: ElevatedButton(
-                onPressed: () => onAct(true),
+                onPressed: busy ? null : () => onAct(true),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   elevation: 0,
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: Text('تأكيد الطلب', style: _t(14, FontWeight.w800, Colors.white)),
+                child: busy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Text('تأكيد الطلب', style: _t(14, FontWeight.w800, Colors.white)),
               ),
             ),
             const SizedBox(width: 4),
-            TextButton(onPressed: () => onAct(false), child: Text('إلغاء', style: _t(14, FontWeight.w700, AppColors.danger))),
+            TextButton(onPressed: busy ? null : () => onAct(false), child: Text('إلغاء', style: _t(14, FontWeight.w700, AppColors.danger))),
           ]),
         ],
         if (o.issue.status != null) ...[
@@ -1251,7 +1318,12 @@ class _IssueSheetState extends State<_IssueSheet> {
   }
 
   Future<void> _addPhotos() async {
-    final picked = await ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 85, limit: 5 - _photos.length);
+    final left = 5 - _photos.length;
+    if (left <= 0) return;
+    // image_picker refuses a multi-pick limit under 2, so the last free slot takes one photo.
+    final picked = left == 1
+        ? [if (await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85) case final f?) f]
+        : await ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 85, limit: left);
     if (picked.isEmpty || !mounted) return;
     setState(() => _photos.addAll(picked.take(5 - _photos.length).map((f) => f.path)));
   }
@@ -1407,7 +1479,7 @@ class _RsEarningsTab extends ConsumerWidget {
     final warn = me.refusalOrders > 0 && me.refusalRate >= me.refusalWarn;
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: () async => ref.invalidate(rsMeProvider),
+      onRefresh: () => ref.refresh(rsMeProvider.future),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), children: [
         Container(
           padding: const EdgeInsets.all(18),
@@ -1446,13 +1518,16 @@ class _RsEarningsTab extends ConsumerWidget {
           ]),
         ),
         const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: _Stat(label: 'الطلبات', value: '${me.orders}')),
-          const SizedBox(width: 10),
-          Expanded(child: _Stat(label: 'تم تسليمها', value: '${me.delivered}')),
-          const SizedBox(width: 10),
-          Expanded(child: _Stat(label: 'تم سحبه', value: '${me.paidOut}')),
-        ]),
+        IntrinsicHeight(
+          // One height for the three boxes, whatever each label's line height (they differed by a few px).
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: _Stat(label: 'الطلبات', value: '${me.orders}')),
+            const SizedBox(width: 10),
+            Expanded(child: _Stat(label: 'تم تسليمها', value: '${me.delivered}')),
+            const SizedBox(width: 10),
+            Expanded(child: _Stat(label: 'تم سحبه (د.ل)', value: '${me.paidOut}')),
+          ]),
+        ),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
@@ -1468,18 +1543,26 @@ class _RsEarningsTab extends ConsumerWidget {
             ]),
             const SizedBox(height: 6),
             Text(
-              'من آخر 20 طلباً. إذا تجاوزت ${pctL(me.refusalLimit)} تُخصم رسوم توصيل الطلبات المرفوضة من أرباحك. '
+              'من آخر ${me.refusalWindow} طلباً. إذا تجاوزت ${pctL(me.refusalLimit)} تُخصم رسوم توصيل الطلبات المرفوضة من أرباحك. '
               'أكّد الطلبات مع عملائك قبل إرسالها لتجنّب الرفض.',
               style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.5),
             ),
           ]),
         ),
         const SizedBox(height: 14),
-        Text(
-            '• ربحك هو الفرق بين سعر البيع في متجرك وسعر باهي، بالدينار الكامل.\n'
-            '• يُضاف ربح الطلب إلى «قيد الانتظار» عند تسليمه، ثم يصبح متاحاً للسحب.\n'
-            '• السحب إلى محفظتك في باهي فوراً مع +${me.walletBonus}%، أو إلى حسابك المصرفي يوم السبت (الحد الأدنى ${me.bankMin} د.ل).',
-            style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.7)),
+        // Bullets as rows: a wrapped line starts under its text, not under the dot.
+        for (final line in [
+          'ربحك هو الفرق بين سعر البيع في متجرك وسعر باهي، بالدينار الكامل.',
+          'يُضاف ربح الطلب إلى «قيد الانتظار» عند تسليمه، ثم يصبح متاحاً للسحب.',
+          'السحب إلى محفظتك في باهي فوراً مع ${pctL(me.walletBonus)}+، أو إلى حسابك المصرفي يوم السبت (الحد الأدنى ${me.bankMin} د.ل).',
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('•  ', style: _t(12.5, FontWeight.w700, context.col.ink2, h: 1.7)),
+              Expanded(child: Text(line, style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.7))),
+            ]),
+          ),
       ]),
     );
   }
@@ -1490,13 +1573,13 @@ class _Stat extends StatelessWidget {
   const _Stat({required this.label, required this.value});
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
         decoration: BoxDecoration(
           color: context.col.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: context.col.border, width: 1.2),
         ),
-        child: Column(children: [
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text(value, style: _t(20, FontWeight.w900, context.col.ink0)),
           Text(label, style: _t(12, FontWeight.w500, context.col.ink3)),
         ]),
@@ -1647,7 +1730,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
   final _chosen = <int>{};
   String _collection = 'best';
   int _page = 0, _last = 1, _gen = 0;
-  bool _loading = false, _saving = false;
+  bool _loading = false, _saving = false, _failed = false;
   Timer? _deb;
 
   @override
@@ -1670,6 +1753,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
       _page = 0;
       _last = 1;
       _loading = false;
+      _failed = false;
     });
     _more();
   }
@@ -1687,7 +1771,11 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
         _last = r.lastPage;
       });
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+      // One message, then wait for her retry: no request (and snackbar) on every scroll event.
+      if (mounted && gen == _gen) {
+        setState(() => _failed = true);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+      }
     } finally {
       if (mounted && gen == _gen) setState(() => _loading = false);
     }
@@ -1699,7 +1787,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
     try {
       final n = await RsApi.addPicks(_chosen.toList());
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('أُضيف $n إلى متجرك')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n == 1 ? 'أُضيف منتج واحد إلى متجرك' : 'أُضيف ${_products(n)} إلى متجرك')));
       context.pop(true);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
@@ -1756,7 +1844,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
-              if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) _more();
+              if (!_failed && n.metrics.pixels > n.metrics.maxScrollExtent - 400) _more();
               return false;
             },
             child: _items.isEmpty && !_loading
@@ -1766,6 +1854,15 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
                     itemCount: _items.length + (_page < _last ? 1 : 0),
                     itemBuilder: (_, i) {
                       if (i >= _items.length) {
+                        if (_failed && !_loading) {
+                          return Center(
+                              child: TextButton(
+                                  onPressed: () {
+                                    setState(() => _failed = false);
+                                    _more();
+                                  },
+                                  child: const Text('إعادة المحاولة')));
+                        }
                         return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
                       }
                       final p = _items[i];
@@ -1790,7 +1887,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
             child: _PrimaryButton(
-              label: _chosen.isEmpty ? 'اختر منتجات لإضافتها' : 'أضف ${_chosen.length} إلى متجري',
+              label: _chosen.isEmpty ? 'اختر منتجات لإضافتها' : 'أضف ${_chosen.length == 1 ? 'منتجاً واحداً' : _chosen.length == 2 ? 'منتجين' : _products(_chosen.length)} إلى متجري',
               busy: _saving,
               onTap: _chosen.isEmpty ? null : _save,
             ),
@@ -1970,7 +2067,7 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                           child: _logoPath != null
                               ? Image.file(File(_logoPath!), fit: BoxFit.cover)
                               : (s.logo != null && !_removeLogo)
-                                  ? CachedNetworkImage(imageUrl: s.logo!, fit: BoxFit.cover)
+                                  ? CachedNetworkImage(imageUrl: s.logo!, fit: BoxFit.cover, memCacheWidth: 240)
                                   : Container(
                                       color: _hex(_color ?? s.color),
                                       alignment: Alignment.center,
@@ -2042,13 +2139,17 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                     ),
                   ),
                   _section('لون المتجر'),
-                  Wrap(spacing: 10, runSpacing: 10, children: [
+                  // One row of swatches on any phone (8 at 40px wrapped 7 + 1 on a 402-pt iPhone).
+                  LayoutBuilder(builder: (context, box) {
+                    final n = _me!.colors.length;
+                    final d = n == 0 ? 40.0 : ((box.maxWidth - 8 * (n - 1)) / n).clamp(28.0, 40.0);
+                    return Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final h in _me!.colors)
                       GestureDetector(
                         onTap: () => setState(() => _color = h),
                         child: Container(
-                          width: 40,
-                          height: 40,
+                          width: d,
+                          height: d,
                           decoration: BoxDecoration(
                             color: _hex(h),
                             shape: BoxShape.circle,
@@ -2057,7 +2158,8 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                           child: _color == h ? const Icon(Icons.check_rounded, color: Colors.white, size: 20) : null,
                         ),
                       ),
-                  ]),
+                    ]);
+                  }),
                   _section('نوع المتجر'),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     for (final t in (s.themes.isEmpty ? _themeNames.keys.toList() : s.themes))

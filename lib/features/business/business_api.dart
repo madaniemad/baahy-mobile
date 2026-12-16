@@ -193,14 +193,23 @@ class BizHub {
 final bizHubProvider = FutureProvider<BizHub>((ref) async {
   if (bizDemoOn) return _demoHub();
   final signedIn = ref.watch(authProvider.select((a) => a.isLoggedIn));
-  if (!signedIn) return BizHub.off;
+  if (!signedIn) return _lastHub = BizHub.off;
   try {
     final res = await _dio.get('/business');
-    return BizHub.fromJson(res.data as Map);
+    return _lastHub = BizHub.fromJson(res.data as Map);
+  } on DioException catch (e) {
+    // Only the server saying no turns the programme off; a blip or a 429 keeps the last hub (audit 2026-12-16).
+    final code = e.response?.statusCode;
+    if (code == 401 || code == 403 || code == 404) return _lastHub = BizHub.off;
+    return _lastHub ?? BizHub.off;
   } catch (_) {
-    return BizHub.off;
+    return _lastHub ?? BizHub.off;
   }
 });
+BizHub? _lastHub;
+
+/// The new customer's discount, % (programme setting, 10 until the hub has loaded). Never hardcode «10%» in copy.
+num get bizDiscountPct => _lastHub?.programme?.discount ?? 10;
 
 /// A member's reward on one product (S7): 0 = show nothing (not a member, programme off, or no margin).
 final bizProductRewardProvider = FutureProvider.autoDispose.family<({int reward, String? label, String? url}), int>((ref, id) async {

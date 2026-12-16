@@ -417,7 +417,7 @@ class BizOfferLine extends ConsumerWidget {
       child: Row(children: [
         const Icon(Icons.local_offer_outlined, size: 15, color: AppColors.teal700),
         const SizedBox(width: 6),
-        Flexible(child: Text('خصم \u206610%\u2069 على طلبك الأول (رمز ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
+        Flexible(child: Text('خصم ${pctL(bizDiscountPct)} على طلبك الأول (رمز ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
       ]),
     );
   }
@@ -439,9 +439,18 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
   @override
   void initState() {
     super.initState();
-    // Always fresh on open: balances and statuses move with deliveries.
-    Future.microtask(() => ref.invalidate(bizHubProvider));
+    // Always fresh on open: balances and statuses move with deliveries. S11/S12 are judged on that fresh copy only,
+    // never on the cached one shown meanwhile (audit 2026-12-16: the celebration came one visit late).
+    Future.microtask(() async {
+      ref.invalidate(bizHubProvider);
+      try {
+        await ref.read(bizHubProvider.future);
+      } catch (_) {}
+      if (mounted) setState(() => _fresh = true);
+    });
   }
+
+  bool _fresh = false;
 
   Future<void> _checkLevel(BizHub hub) async {
     if (_levelChecked || hub.month == null || hub.member == null) return;
@@ -480,7 +489,7 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(bizHubProvider);
     final hub = async.valueOrNull;
-    if (hub != null && hub.isMember) {
+    if (_fresh && !async.isLoading && hub != null && hub.isMember) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkLevel(hub));
     }
     // The hub opens on the navy header: white status bar text (boards S3/S9).
@@ -495,7 +504,7 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
                 ? _Unavailable()
                 : RefreshIndicator(
                     color: AppColors.primary,
-                    onRefresh: () async => ref.invalidate(bizHubProvider),
+                    onRefresh: () => ref.refresh(bizHubProvider.future),
                     child: hub.isMember ? _MemberView(hub: hub) : _IntroView(hub: hub),
                   ),
       ),
@@ -856,7 +865,7 @@ class _MemberView extends ConsumerWidget {
                     TextSpan(children: [
                       const TextSpan(text: 'هذا الشهر: '),
                       TextSpan(text: '${month.count}', style: _t(14.5, FontWeight.w900, Colors.white)),
-                      TextSpan(text: month.count == 1 ? ' عميل جديد استلم طلبه' : ' عملاء جدد استلموا طلباتهم'),
+                      TextSpan(text: month.count == 1 ? ' عميل جديد استلم طلبه' : month.count == 2 ? ' عميلان جديدان استلما طلبيهما' : month.count > 10 ? ' عميلاً جديداً استلموا طلباتهم' : ' عملاء جدد استلموا طلباتهم'),
                     ]),
                     style: _t(14.5, FontWeight.w500, Colors.white.withValues(alpha: 0.92)),
                   ),
@@ -1006,8 +1015,8 @@ class _LevelProgress extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             near
-                ? 'تبقّى ${month.left} عملاء وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
-                : 'تبقّى ${month.left} عميلاً لتصبح ${_asPredicate(month.nextName!)}',
+                ? 'تبقّى لك ${_newCustomersNom(month.left)} وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
+                : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}',
             style: _t(15, FontWeight.w600, context.col.ink0),
           ),
         ],
@@ -1835,7 +1844,7 @@ class _QrDialog extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             QrImageView(data: link, size: 230, backgroundColor: Colors.white),
             const SizedBox(height: 14),
-            Text('خصم \u206610%\u2069 على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
+            Text('خصم ${pctL(bizDiscountPct)} على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
             const SizedBox(height: 4),
             Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2)),
             const SizedBox(height: 10),
@@ -2335,8 +2344,8 @@ class _FirstRewardScreen extends StatelessWidget {
                         code: m.code,
                         link: m.shareUrl,
                         title: 'مكافأتي الأولى ${m.balance.toInt()} د.ل من باهي',
-                        subtitle: 'جرّب باهي برمزي واحصل على خصم \u206610%\u2069 على طلبك الأول',
-                        caption: 'جرّب باهي برمزي ${m.code} واحصل على خصم 10% على طلبك الأول\n${m.shareUrl}',
+                        subtitle: 'جرّب باهي برمزي واحصل على خصم ${pctL(bizDiscountPct)} على طلبك الأول',
+                        caption: 'جرّب باهي برمزي ${m.code} واحصل على خصم ${pct(bizDiscountPct)}% على طلبك الأول\n${m.shareUrl}',
                       ),
                     )),
                     style: ElevatedButton.styleFrom(
@@ -2375,6 +2384,15 @@ String _newCustomers(int n) => n == 1
     ? 'عميلاً جديداً واحداً'
     : n == 2
         ? 'عميلين جديدين'
+        : n <= 10
+            ? '$n عملاء جدد'
+            : '$n عميلاً جديداً';
+
+/// «تبقّى لك عميلان جديدان»: the same count as the subject of the sentence (nominative).
+String _newCustomersNom(int n) => n == 1
+    ? 'عميل جديد واحد'
+    : n == 2
+        ? 'عميلان جديدان'
         : n <= 10
             ? '$n عملاء جدد'
             : '$n عميلاً جديداً';

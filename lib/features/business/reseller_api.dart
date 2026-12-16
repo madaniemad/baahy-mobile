@@ -95,7 +95,7 @@ class RsMe {
   final String? suggestedSlug, ibanLast4;
   final bool hasBank;
   final num refusalRate;
-  final int refusalWarn, refusalLimit, refusalOrders;
+  final int refusalWarn, refusalLimit, refusalOrders, refusalWindow;
   const RsMe(
       {required this.enabled,
       this.store,
@@ -117,7 +117,8 @@ class RsMe {
       this.refusalRate = 0,
       this.refusalWarn = 20,
       this.refusalLimit = 30,
-      this.refusalOrders = 0});
+      this.refusalOrders = 0,
+      this.refusalWindow = 20});
   static const off = RsMe(enabled: false);
   factory RsMe.fromJson(Map j) {
     final b = (j['balances'] as Map?) ?? const {};
@@ -143,6 +144,7 @@ class RsMe {
       refusalRate: (r['rate'] as num?) ?? 0,
       refusalWarn: r['warn_at'] == null ? 20 : _i(r['warn_at']),
       refusalLimit: r['limit'] == null ? 30 : _i(r['limit']),
+      refusalWindow: r['window'] == null ? 20 : _i(r['window']),
       refusalOrders: _i(r['orders']),
     );
   }
@@ -266,13 +268,20 @@ List<RsOrder> _demoOrders() {
 final rsMeProvider = FutureProvider<RsMe>((ref) async {
   if (bizDemoOn && kBizDemo.startsWith('store')) return _demoMe();
   final signedIn = ref.watch(authProvider.select((a) => a.isLoggedIn));
-  if (!signedIn) return RsMe.off;
+  if (!signedIn) return _lastRsMe = RsMe.off;
   try {
-    return RsMe.fromJson(_data(await _dio.get('/reseller')));
+    return _lastRsMe = RsMe.fromJson(_data(await _dio.get('/reseller')));
+  } on DioException catch (e) {
+    // Only the server saying no (off / not allowed) turns the store off. A blip, a timeout or a 429 after an action keeps
+    // what she was looking at, instead of swapping the dashboard for «غير متاح حالياً» (audit 2026-12-16).
+    final code = e.response?.statusCode;
+    if (code == 401 || code == 403 || code == 404) return _lastRsMe = RsMe.off;
+    return _lastRsMe ?? RsMe.off;
   } catch (_) {
-    return RsMe.off;
+    return _lastRsMe ?? RsMe.off;
   }
 });
+RsMe? _lastRsMe;
 
 class RsProduct {
   final int id, price, profit, markup;
