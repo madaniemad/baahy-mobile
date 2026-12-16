@@ -87,7 +87,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
       // The programme's own screens (push notices carry baahy://business).
       if (uri.host == 'business') {
-        return ref.read(authProvider).isLoggedIn || bizDemoOn ? '/business' : '/signin';
+        if (!(ref.read(authProvider).isLoggedIn || bizDemoOn)) return '/signin';
+        // baahy://business/store: her reseller store (Track B notices).
+        return uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'store' ? '/business/store' : '/business';
       }
       final isInvite = uri.host == 'invite'
           || (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'invite');
@@ -239,6 +241,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business',      builder: (_, __) => const BusinessHubScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/join', builder: (_, state) =>
           BusinessJoinScreen(change: state.uri.queryParameters['change'] == '1')),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store', builder: (_, __) => const ResellerStoreScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store/add', builder: (_, __) => const ResellerAddProductsScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store/settings', builder: (_, __) => const ResellerSettingsScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/rewards-hub',   builder: (_, __) => const RewardsHubScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/settings',      builder: (_, __) => const SettingsScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/return-policy', builder: (_, __) => const ReturnPolicyScreen()),

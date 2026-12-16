@@ -14,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -26,6 +27,9 @@ import '../../core/utils/l10n.dart';
 import '../../core/utils/navigation.dart';
 import '../../shared/theme/app_theme.dart';
 import 'business_api.dart';
+import 'reseller_api.dart';
+
+part 'reseller_screens.dart';
 
 const _fb = ['Tajawal'];
 TextStyle _t(double size, FontWeight w, Color c, {double? h}) =>
@@ -651,6 +655,8 @@ class _IntroView extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 8),
+          // Track B: her own store (hidden unless the programme is on for her).
+          const ResellerHubCard(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Text(p.footnote, style: _t(11.5, FontWeight.w400, context.col.ink3)),
@@ -902,6 +908,8 @@ class _MemberView extends ConsumerWidget {
         )
       else
         for (final c in hub.customers) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: _CustomerRow(c: c)),
+      // Track B: her own store (hidden unless the programme is on for her).
+      const Padding(padding: EdgeInsets.only(top: 8), child: ResellerHubCard()),
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
         child: Text(p.footnote, style: _t(11.5, FontWeight.w400, context.col.ink3)),
