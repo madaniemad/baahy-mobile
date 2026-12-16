@@ -1187,6 +1187,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        // «بزنس مع باهي» members: save to «مختاراتي» (nothing for other customers).
+                        BizSaveProductIcon(product: product),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           // «شارك واربح» for a member with a reward on it; the plain share otherwise.

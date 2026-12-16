@@ -274,31 +274,31 @@ Future<String?> _askName(BuildContext context, {required String title, String in
   );
 }
 
-/// The product page's «احفظ» next to «شارك واربح» (members only).
-class BizSaveProductButton extends ConsumerWidget {
+/// «احفظ» on the product page as a bookmark in the top bar, beside share and favourite (Emad 17 Dec: subtle).
+/// Members only; nothing for other customers.
+class BizSaveProductIcon extends ConsumerWidget {
   final Product product;
-  final bool wide;
-  const BizSaveProductButton({super.key, required this.product, this.wide = false});
+  const BizSaveProductIcon({super.key, required this.product});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(kitOnProvider)) return const SizedBox.shrink();
     final saved = ref.watch(kitMineProvider).valueOrNull?.lists.any((l) => l.has(product.id)) ?? false;
-    return SizedBox(
-      height: 46,
-      child: OutlinedButton(
-        onPressed: () => showKitSaveSheet(context, kitProductOf(product, ar: context.isAr)),
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          side: BorderSide(color: saved ? AppColors.primary : context.col.borderStrong),
-          backgroundColor: saved ? _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1) : null,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showKitSaveSheet(context, kitProductOf(product, ar: context.isAr)),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 3).add(const EdgeInsets.all(1)),
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: context.col.surface.withValues(alpha: 0.95),
+            shape: BoxShape.circle,
+            border: Border.all(color: saved ? AppColors.primary : context.col.border),
+            boxShadow: AppShadows.shadowLifted,
+          ),
+          child: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+              size: 20, color: saved ? AppColors.teal700 : context.col.ink0),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              size: 19, color: saved ? AppColors.teal700 : context.col.ink0),
-          const SizedBox(width: 6),
-          Text(wide ? (saved ? 'محفوظ في مختاراتي' : 'احفظ في مختاراتي') : (saved ? 'محفوظ' : 'احفظ'),
-              style: _t(14.5, FontWeight.w800, saved ? AppColors.teal700 : context.col.ink0)),
-        ]),
       ),
     );
   }

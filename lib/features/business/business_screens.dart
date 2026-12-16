@@ -334,63 +334,53 @@ class BizProductRewardLine extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final r = ref.watch(bizProductRewardProvider((id: productId, variationId: variationId))).valueOrNull;
     if (r == null || r.reward <= 0) return const SizedBox.shrink();
-    const green = AppColors.success;
+    // Slim for members (Emad 17 Dec: «more subtle, not take over the product page»): one tiffany strip with the
+    // amount and a small «شارك». The big «شارك واربح» button is gone (the top share icon opens the same sheet) and
+    // «احفظ» is a bookmark icon in the top bar (BizSaveProductIcon). No green (brand rule).
+    void share() => product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url);
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: green.withValues(alpha: context.isDark ? 0.10 : 0.07),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: green.withValues(alpha: 0.35)),
-          ),
-          child: Row(children: [
-            const Icon(Icons.monetization_on_outlined, size: 20, color: green),
-            const SizedBox(width: 8),
-            // The exact amount at her level today, never «حتى» (review note 2); the server's label still says «حتى».
-            Expanded(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: r.varies ? 'مكافأتك من هذا المنتج: حتى ' : 'مكافأتك من هذا المنتج: '),
-                  TextSpan(text: '${r.reward.toInt()}', style: _t(17, FontWeight.w900, green)),
-                  TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w600, green)),
-                  // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
-                  TextSpan(text: '\nعلى أول طلب لعميل جديد برمزك، بعد التوصيل', style: _t(12, FontWeight.w500, context.col.ink3, h: 1.6)),
-                ]),
-                style: _t(14.5, FontWeight.w800, context.col.ink0),
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+        color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 0.7),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: share,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
+            child: Row(children: [
+              const Icon(Icons.payments_outlined, size: 18, color: _tealDeep),
+              const SizedBox(width: 8),
+              // The exact amount at her level today; «حتى» only while sizes at different prices are unpicked.
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: r.varies ? 'مكافأتك: حتى ' : 'مكافأتك: '),
+                    TextSpan(text: '${r.reward.toInt()}', style: _t(15, FontWeight.w900, _tealDeep)),
+                    TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w700, _tealDeep)),
+                    // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
+                    TextSpan(text: '  على أول طلب لعميل جديد برمزك', style: _t(11.5, FontWeight.w500, context.col.ink3)),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _t(13.5, FontWeight.w800, context.col.ink0),
+                ),
               ),
-            ),
-          ]),
+              const SizedBox(width: 8),
+              Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(9999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.ios_share_rounded, size: 14, color: Colors.white),
+                  const SizedBox(width: 5),
+                  Text('شارك', style: _t(13, FontWeight.w800, Colors.white)),
+                ]),
+              ),
+            ]),
+          ),
         ),
-        const SizedBox(height: 10),
-        // Board S7's «شارك واربح». Add to cart stays the page's own bottom button. «احفظ» = share kit (kit-1 #1).
-        Row(children: [
-          Expanded(
-              child: SizedBox(
-            height: 46,
-            child: ElevatedButton(
-              onPressed: () =>
-                  product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  elevation: 0,
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.ios_share_rounded, size: 18, color: Colors.white),
-                const SizedBox(width: 8),
-                Text('شارك واربح', style: _t(16, FontWeight.w800, Colors.white)),
-              ]),
-            ),
-          )),
-          if (product != null && ref.watch(kitOnProvider)) ...[
-            const SizedBox(width: 8),
-            BizSaveProductButton(product: product!),
-          ],
-        ]),
-      ]),
+      ),
     );
   }
 }
