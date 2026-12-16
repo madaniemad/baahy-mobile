@@ -632,52 +632,6 @@ class KitPostCollection extends StatelessWidget {
       );
 }
 
-class KitPostApp extends StatelessWidget {
-  final KitData d;
-  const KitPostApp({super.key, required this.d});
-  @override
-  Widget build(BuildContext context) => _KitBoard(
-        h: 1350,
-        builder: (context, u) {
-          final sk = _skOf(KitStyle.white, u);
-          final shadow = [BoxShadow(color: const Color(0x1A08122B), blurRadius: u(40), offset: Offset(0, u(16)))];
-          return Stack(children: [
-            const Positioned.fill(child: ColoredBox(color: Colors.white)),
-            Positioned(
-                left: 0,
-                top: 0,
-                width: u(1080),
-                height: u(660),
-                child: const DecoratedBox(decoration: BoxDecoration(gradient: _kTiffanyGrad))),
-            Positioned(
-              right: u(70),
-              top: u(86),
-              width: u(940),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Image.asset('assets/images/kit_wordmark_white.png', height: u(74)),
-                SizedBox(height: u(26)),
-                Text('كل ما تحتاجه\nفي تطبيق واحد', style: _t(u(78), FontWeight.w700, _kInk, h: 1.2)),
-                if (d.subtitle != null) ...[
-                  SizedBox(height: u(14)),
-                  Text(d.subtitle!, maxLines: 1, style: _t(u(40), FontWeight.w400, const Color(0xB808122B))),
-                ],
-              ]),
-            ),
-            Positioned(
-              left: u(60),
-              top: u(520),
-              width: u(960),
-              child: Wrap(spacing: u(24), runSpacing: u(24), children: [
-                for (final p in d.products.take(6))
-                  _KitTile(image: p.image, w: u(304), h: u(270), r: u(26), pad: 0.08, u: u, shadow: shadow),
-              ]),
-            ),
-            Positioned(left: u(60), top: u(1124), child: _kitCta(d, sk, u)),
-          ]);
-        },
-      );
-}
-
 class KitPostOffer extends StatelessWidget {
   final KitData d;
   const KitPostOffer({super.key, required this.d});

@@ -851,6 +851,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     if (_reseller) return [_fmtPost45, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtPhotos];
     if (d.kind == 'product') return [_fmtPost45, _fmtPost11, _fmtStory, _fmtPhotos];
     if (d.kind == 'list') return [_fmtPost45, _fmtPost11, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
+    // The «download Baahy» advert (spec v2): a 4:5 post or a 9:16 story, in the style she picks.
+    if (d.kind == 'app') return const [_fmtPostPage, _fmtStory];
     // Category / brand / store / app / offer: the 4:5 post is one picture of the whole thing, not one per product.
     return [_fmtPostPage, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
   }
@@ -873,11 +875,12 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
         _ => [for (final p in ps) KitShopOne(shop: shop, p: p, showPrice: _showPrice)],
       };
     }
+    if (d.kind == 'app') return [BizAdvert(style: ref.read(advStyleProvider), story: _fmt == 'story', data: _advData(d))];
     switch (_fmt) {
       case 'post45':
       case 'post11':
         if (d.isCollection) {
-          return [switch (d.kind) {  'app' => KitPostApp(d: d), 'offer' => KitPostOffer(d: d), _ => KitPostCollection(d: d)}];
+          return [d.kind == 'offer' ? KitPostOffer(d: d) : KitPostCollection(d: d)];
         }
         return [for (final p in ps) KitPostOne(d: d, p: p, style: _style, square: _fmt == 'post11', showName: name, showPrice: _showPrice)];
       case 'grid':
@@ -916,7 +919,10 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     return const [];
   }
 
-  String _key() => '$_fmt|$_gridN|$_style|$_showPrice|$_showName|${_title.text}|${_what?.kind}:${_what?.ref}';
+  AdvData _advData(KitData d) => AdvData.of(d, ref.read(appConfigProvider));
+
+  String _key() =>
+      '$_fmt|$_gridN|$_style|$_showPrice|$_showName|${_title.text}|${_what?.kind}:${_what?.ref}|${ref.read(advStyleProvider).name}';
 
   /// Draws every slide and saves it (1080 px wide). Cached until something on the post changes.
   Future<List<String>> _render(KitData d) async {
@@ -937,6 +943,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
         'assets/images/logo_wordmark.png'
       ])
         precacheImage(AssetImage(a), context).catchError((_) {}),
+      if (d.kind == 'app') advertPrecache(context, _advData(d)),
     ]);
     final dir = await getTemporaryDirectory();
     final stamp = DateTime.now().millisecondsSinceEpoch;
@@ -1037,6 +1044,9 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   @override
   Widget build(BuildContext context) {
     final async = _reseller || _what == null ? null : ref.watch(kitDataProvider(_what!));
+    // The advert redraws with her style pick and the live payment methods.
+    ref.watch(advStyleProvider);
+    ref.watch(appConfigProvider);
     final d = _data();
     final title =
         _step == 0 ? 'مشاركة' : (d?.isCollection ?? false ? d!.title : (d?.kind == 'list' || _reseller ? (d?.title ?? '') : 'منتج'));
@@ -1090,7 +1100,13 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
         left: 0,
         top: 0,
         width: 360,
-        child: IgnorePointer(child: RepaintBoundary(key: _capKey, child: _capSlide ?? const SizedBox(width: 360, height: 1))),
+        // Material: outside the Scaffold, text would otherwise get Flutter's yellow "no Material" underline.
+        child: IgnorePointer(
+          child: Material(
+            type: MaterialType.transparency,
+            child: RepaintBoundary(key: _capKey, child: _capSlide ?? const SizedBox(width: 360, height: 1)),
+          ),
+        ),
       ),
       Positioned.fill(child: ui0),
     ]);
@@ -1257,6 +1273,15 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
         const SizedBox(height: 2),
         Center(child: Text(kitImages(slides.length), style: _t(12, FontWeight.w600, context.col.ink3))),
       ],
+      if (d.kind == 'app') ...[
+        const SizedBox(height: 16),
+        AdvStylePicker(
+          value: ref.watch(advStyleProvider),
+          story: _fmt == 'story',
+          data: _advData(d),
+          onPick: (s) => ref.read(advStyleProvider.notifier).set(s),
+        ),
+      ],
       if (styles) ...[
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -1299,6 +1324,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
           style: _t(15, FontWeight.w700, context.col.ink0),
         ),
       ],
+      if (d.kind != 'app') ...[
       const SizedBox(height: 14),
       Container(
         decoration: BoxDecoration(
@@ -1311,6 +1337,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
           ],
         ]),
       ),
+      ],
       if (!_reseller) ...[
         const SizedBox(height: 10),
         Text('رمزك $code ورمز QR يظهران دائماً على المنشور',
@@ -1520,7 +1547,8 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
     head = switch (d.kind) {
       'product' => '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}، من تطبيق باهي.',
       'list' => '${d.title}: ${d.subtitle ?? 'منتجات مختارة من تطبيق باهي'}.',
-      'app' => 'تطبيق باهي: كل ما تحتاجه في تطبيق واحد، ${d.subtitle ?? ''}.',
+      // No counts and no delivery time (Emad, advert v2): the server's subtitle is not used here.
+      'app' => 'تطبيق باهي: كل الأقسام من متاجر متعددة في تطبيق واحد.',
       'offer' => 'عرض الطلب الأول من تطبيق باهي.',
       _ => '${d.title}: ${d.subtitle ?? 'في تطبيق باهي'}.',
     };

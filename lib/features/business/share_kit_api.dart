@@ -14,6 +14,7 @@ Dio get _dio => ApiClient.instance.dio;
 
 int _i(dynamic v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
 String? _s(dynamic v) => v == null || '$v'.isEmpty ? null : '$v';
+int _r(dynamic v) => v is num ? v.round() : (double.tryParse('${v ?? ''}') ?? 0).round();
 
 /// One product as a post draws it: whole dinars, the old price only with a live sale price.
 class KitProduct {
@@ -95,6 +96,29 @@ class KitMine {
   }
 }
 
+/// A live reduction for the «download Baahy» advert (kind 'app'): whole dinars, [pct] off.
+class KitDeal {
+  final int id, price, oldPrice, pct;
+  final String? image;
+  const KitDeal({required this.id, required this.price, required this.oldPrice, required this.pct, this.image});
+  factory KitDeal.fromJson(Map j) {
+    final price = _r(j['price']), old = _r(j['old_price']);
+    final p = j['pct'] != null ? _r(j['pct']) : (old > 0 ? (100 * (1 - price / old)).round() : 0);
+    return KitDeal(id: _i(j['id']), price: price, oldPrice: old, pct: p, image: _s(j['image']));
+  }
+  bool get valid => price > 0 && oldPrice > price;
+}
+
+/// A top-level department for the advert (kind 'app'), in app order.
+class KitCat {
+  final int id;
+  final String name;
+  final String? image;
+  const KitCat({required this.id, required this.name, this.image});
+  factory KitCat.fromJson(Map j) =>
+      KitCat(id: _i(j['id']), name: '${j['name'] ?? j['name_ar'] ?? ''}'.trim(), image: _s(j['image']));
+}
+
 /// What one post is drawn from.
 class KitData {
   final String kind, title, link, code, firstName;
@@ -102,6 +126,10 @@ class KitData {
   final List<KitProduct> products;
   final List<String> hashtags;
   final num discount;
+
+  /// Kind 'app' only: the advert's live reductions (up to 6, a different pick daily) and departments (up to 9).
+  final List<KitDeal> deals;
+  final List<KitCat> categories;
 
   /// The most the first-order discount takes off (39 د.ل today): every post says it (audit 16 Dec).
   final num discountCap;
@@ -117,7 +145,9 @@ class KitData {
       required this.products,
       this.hashtags = const [],
       this.discount = 10,
-      this.discountCap = 39});
+      this.discountCap = 39,
+      this.deals = const [],
+      this.categories = const []});
   factory KitData.fromJson(Map j) => KitData(
         kind: '${j['kind'] ?? ''}',
         title: '${j['title'] ?? ''}',
@@ -131,6 +161,11 @@ class KitData {
         hashtags: ((j['hashtags'] as List?) ?? const []).map((e) => '$e').toList(),
         discount: j['discount'] is num ? j['discount'] as num : 10,
         discountCap: j['discount_cap'] is num ? j['discount_cap'] as num : (bizHubCap ?? 39),
+        deals: ((j['deals'] as List?) ?? const []).map((e) => KitDeal.fromJson(e as Map)).where((x) => x.valid).toList(),
+        categories: ((j['categories'] as List?) ?? const [])
+            .map((e) => KitCat.fromJson(e as Map))
+            .where((c) => c.name.isNotEmpty)
+            .toList(),
       );
 
   bool get isSet => kind == 'list';
@@ -220,7 +255,7 @@ Future<KitData> _demoKit(KitWhat w) async {
         'category' => ('قسم', 'عطور نسائية', 'أكثر من 120 منتجاً في تطبيق باهي'),
         'brand' => ('علامة تجارية', 'adidas', 'أكثر من 40 منتجاً من adidas في تطبيق باهي'),
         'store' => ('متجر', 'ريناس للعطور', '120 منتجاً من ريناس للعطور في تطبيق باهي'),
-        'app' => (null, 'كل ما تحتاجه في تطبيق واحد', 'أكثر من 4,000 منتج من متاجر مختلفة'),
+        'app' => (null, 'كل ما تحتاجه في تطبيق واحد', 'كل الأقسام من متاجر متعددة في مكان واحد'),
         _ => (null, 'خصم على طلبك الأول', 'من تطبيق باهي'),
       };
       return KitData(
@@ -233,8 +268,43 @@ Future<KitData> _demoKit(KitWhat w) async {
           code: code,
           firstName: 'نور',
           products: ps.take(6).toList(),
-          hashtags: const ['#باهي', '#ليبيا', '#تسوق_اونلاين']);
+          hashtags: const ['#باهي', '#ليبيا', '#تسوق_اونلاين'],
+          deals: w.kind == 'app' ? _demoDeals : const [],
+          categories: w.kind == 'app' ? await _demoCats() : const []);
   }
+}
+
+// The advert's sample (the deals on the approved renders, api.baahy.com 16 Dec 2026). BIZ_DEMO_DEALS=n keeps the
+// first n only, to check the fewer-deals layouts.
+const _kDemoDealsN = int.fromEnvironment('BIZ_DEMO_DEALS', defaultValue: 6);
+final _demoDeals = const [
+  KitDeal(id: 686, price: 280, oldPrice: 400, pct: 30,
+      image: 'https://images.baahy.com/wp-content/uploads/2022/06/07141001/71wRAqlOUL._AC_UF10001000_QL80_.jpg'),
+  KitDeal(id: 60074, price: 354, oldPrice: 506, pct: 30, image: 'products/V344IH1684/1.webp'),
+  KitDeal(id: 335, price: 224, oldPrice: 320, pct: 30, image: 'https://images.baahy.com/wp-content/uploads/2025/07/20222537/89.png'),
+  KitDeal(id: 669, price: 48, oldPrice: 88, pct: 45,
+      image: 'https://images.baahy.com/wp-content/uploads/2022/10/31211531/P47-Wireless-Bluetooth-Earphones-1-1.jpg'),
+  KitDeal(id: 796, price: 128, oldPrice: 200, pct: 36,
+      image: 'https://images.baahy.com/wp-content/uploads/2021/09/06165548/Gemini_Generated_Image_vke7vwvke7vwvke7-e1773770575184.png'),
+  KitDeal(id: 647, price: 104, oldPrice: 144, pct: 28, image: 'https://images.baahy.com/wp-content/uploads/2022/12/16230021/71qfWHNa9cL.jpg'),
+].take(_kDemoDealsN).toList();
+
+List<KitCat>? _demoCatList;
+Future<List<KitCat>> _demoCats() async {
+  if (_demoCatList != null) return _demoCatList!;
+  try {
+    final res = await _dio.get('/categories');
+    final raw = res.data is Map ? (res.data as Map)['data'] : res.data;
+    _demoCatList = (raw as List)
+        .map((e) => e as Map)
+        .where((m) => m['parent_id'] == null)
+        .map((m) => KitCat(id: _i(m['id']), name: '${m['name_ar'] ?? m['name'] ?? ''}', image: _s(m['image'])))
+        .take(9)
+        .toList();
+  } catch (_) {
+    _demoCatList = const [];
+  }
+  return _demoCatList!;
 }
 
 // ── «مختاراتي» ───────────────────────────────────────────────────────────────────────────────────────────────────

@@ -25,7 +25,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/models/app_config.dart';
 import '../../core/models/product.dart';
+import '../../core/providers/app_config_provider.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/welcome_coupon_provider.dart';
 import '../../core/services/direct_share.dart';
@@ -39,6 +41,7 @@ import 'share_kit_api.dart';
 export 'share_kit_api.dart';
 
 part 'reseller_screens.dart';
+part 'share_advert.dart';
 part 'share_kit_posts.dart';
 part 'share_kit_screens.dart';
 
@@ -2219,6 +2222,9 @@ class BizCardScreen extends StatefulWidget {
   final num? discountCap;
   final String? productName, image, title, subtitle;
   final int? price, oldPrice;
+
+  /// The old cream general card even without a product (the advert's fallback when its data cannot load).
+  final bool legacy;
   const BizCardScreen(
       {super.key,
       required this.code,
@@ -2232,7 +2238,11 @@ class BizCardScreen extends StatefulWidget {
       this.price,
       this.oldPrice,
       this.title,
-      this.subtitle});
+      this.subtitle,
+      this.legacy = false});
+
+  /// No product and no title of its own: the general card, which is the «download Baahy» advert.
+  bool get general => !legacy && productName == null && image == null && title == null;
   @override
   State<BizCardScreen> createState() => _BizCardScreenState();
 }
@@ -2266,7 +2276,9 @@ class _BizCardScreenState extends State<BizCardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => widget.general
+      ? _BizAdvertCardScreen(w: widget)
+      : Scaffold(
         backgroundColor: const Color(0xFF1B1F24),
         appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0),
         body: SafeArea(
