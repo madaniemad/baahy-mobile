@@ -517,6 +517,13 @@ class _StoreLinkRow extends StatelessWidget {
             icon: Icon(Icons.ios_share_rounded, size: 19, color: context.col.ink2),
             onPressed: () => SharePlus.instance.share(ShareParams(text: 'تسوّق من ${store.name}: ${store.url}')),
           ),
+          // Share kit (board kit-7): white-label posts of her picks, with her name, colour and link.
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'منشورات متجرك',
+            icon: Icon(Icons.auto_awesome_mosaic_outlined, size: 19, color: context.col.ink2),
+            onPressed: () => _openShopPosts(context, store),
+          ),
         ]),
       );
 }
@@ -2206,5 +2213,33 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
               ),
             ]),
     );
+  }
+}
+
+
+/// Her store's posts (share kit, white-label): up to 10 of her in-stock picks with a photo, featured first, at her prices.
+Future<void> _openShopPosts(BuildContext context, RsStore store) async {
+  try {
+    final r = await RsApi.allPicks();
+    final ps = [...r.items.where((p) => p.inStock && p.image != null)]..sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+    if (!context.mounted) return;
+    if (ps.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أضف منتجات إلى متجرك أولاً')));
+      return;
+    }
+    final items = [
+      for (final p in ps.take(10))
+        KitProduct(
+            id: p.id,
+            price: p.price,
+            oldPrice: p.compareAt != null && p.compareAt! > p.price ? p.compareAt : null,
+            name: p.name,
+            image: p.image,
+            images: [if (p.image != null) p.image!]),
+    ];
+    await openKitShare(context, null,
+        shop: KitShop(name: store.name, url: store.url, color: _hex(store.color), logo: store.logo), shopItems: items);
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
   }
 }
