@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pictures the «بزنس مع باهي» share kit hands straight to Facebook / WhatsApp / Instagram (MainActivity.kt). -->
+<paths>
+    <cache-path name="cache" path="."/>
+    <files-path name="files" path="."/>
+</paths>

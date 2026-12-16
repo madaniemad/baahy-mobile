@@ -18,6 +18,8 @@ PODS:
     - FBAEMKit (= 18.1.0)
     - FBSDKCoreKit_Basics (= 18.1.0)
   - FBSDKCoreKit_Basics (18.1.0)
+  - FBSDKShareKit (18.1.0):
+    - FBSDKCoreKit (= 18.1.0)
   - Firebase/CoreOnly (12.15.0):
     - FirebaseCore (~> 12.15.0)
   - Firebase/Messaging (12.15.0):
@@ -185,6 +187,7 @@ DEPENDENCIES:
   - camera_avfoundation (from `.symlinks/plugins/camera_avfoundation/ios`)
   - connectivity_plus (from `.symlinks/plugins/connectivity_plus/ios`)
   - facebook_app_events (from `.symlinks/plugins/facebook_app_events/ios`)
+  - FBSDKShareKit (~> 18.0)
   - firebase_analytics (from `.symlinks/plugins/firebase_analytics/ios`)
   - firebase_core (from `.symlinks/plugins/firebase_core/ios`)
   - firebase_messaging (from `.symlinks/plugins/firebase_messaging/ios`)
@@ -208,6 +211,7 @@ SPEC REPOS:
     - FBAEMKit
     - FBSDKCoreKit
     - FBSDKCoreKit_Basics
+    - FBSDKShareKit
     - Firebase
     - FirebaseAnalytics
     - FirebaseCore
@@ -282,6 +286,7 @@ SPEC CHECKSUMS:
   FBAEMKit: 64088ff0380f50e4a56e2ee07d984f7f1aef7595
   FBSDKCoreKit: 8390ea3a8fac186f444275f31d7512e760b47cba
   FBSDKCoreKit_Basics: 3a0005c78b355388bf2df5c6dbe6381b77ea4be3
+  FBSDKShareKit: e0893ca96a6e33f61385914a06ce2bd064a5dbdc
   Firebase: a8539b633d474fbeb654c7043f9c1649e274045b
   firebase_analytics: eb8345c126a25cd1914597079faf3e64c2e6835f
   firebase_core: 1c1e250a77e2df9e80bb8bf0875c8b427044a697
@@ -315,6 +320,6 @@ SPEC CHECKSUMS:
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
   webview_flutter_wkwebview: 8ebf4fded22593026f7dbff1fbff31ea98573c8d
 
-PODFILE CHECKSUM: 3efa554c8b22185a0aba498bcecf135dba140de8
+PODFILE CHECKSUM: 2f370ebbdf4c6fe21ea97ad528ccd616346ddd9b
 
 COCOAPODS: 1.16.2

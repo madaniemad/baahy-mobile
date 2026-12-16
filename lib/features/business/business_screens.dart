@@ -28,6 +28,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/product.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/welcome_coupon_provider.dart';
+import '../../core/services/direct_share.dart';
 import '../../core/utils/l10n.dart';
 import '../../core/utils/navigation.dart';
 import '../../shared/theme/app_theme.dart';
@@ -1976,6 +1977,7 @@ class _ShareSheet extends ConsumerWidget {
         await Navigator.of(context).push(MaterialPageRoute(
           fullscreenDialog: true,
           builder: (_) => BizCardScreen(
+            target: format == 'story' ? 'instagram' : 'whatsapp',
             code: m.code,
             link: _link(m, it),
             discount: hub.programme?.discount ?? 10,
@@ -2209,6 +2211,10 @@ class _QrDialog extends StatelessWidget {
 
 class BizCardScreen extends StatefulWidget {
   final String code, link, caption;
+
+  /// Where «مشاركة» sends the card: 'instagram' = Instagram story editor, 'whatsapp' = WhatsApp (status on top),
+  /// null = the phone's share window. A phone that cannot go direct falls back to the share window.
+  final String? target;
   final num discount;
   final num? discountCap;
   final String? productName, image, title, subtitle;
@@ -2218,6 +2224,7 @@ class BizCardScreen extends StatefulWidget {
       required this.code,
       required this.link,
       required this.caption,
+      this.target,
       this.discount = 10,
       this.discountCap,
       this.productName,
@@ -2243,6 +2250,13 @@ class _BizCardScreenState extends State<BizCardScreen> {
       final dir = await getTemporaryDirectory();
       final f = File('${dir.path}/baahy-${widget.code}-${DateTime.now().millisecondsSinceEpoch}.png');
       await f.writeAsBytes(data!.buffer.asUint8List());
+      await Clipboard.setData(ClipboardData(text: widget.caption));
+      final direct = switch (widget.target) {
+        'instagram' => await DirectShare.story('instagram', f.path, text: widget.caption),
+        'whatsapp' => await DirectShare.send('whatsapp', [f.path], widget.caption),
+        _ => false,
+      };
+      if (direct) return;
       await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')], text: widget.caption));
     } catch (_) {
       await SharePlus.instance.share(ShareParams(text: widget.caption));
@@ -2281,7 +2295,14 @@ class _BizCardScreenState extends State<BizCardScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: _PrimaryButton(label: 'مشاركة', busy: _busy, onTap: _share),
+              child: _PrimaryButton(
+                  label: switch (widget.target) {
+                    'instagram' => 'انشر في ستوري إنستغرام',
+                    'whatsapp' => 'شارك على واتساب',
+                    _ => 'مشاركة',
+                  },
+                  busy: _busy,
+                  onTap: _share),
             ),
           ]),
         ),

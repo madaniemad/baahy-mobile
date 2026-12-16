@@ -54,6 +54,16 @@
                 <data android:scheme="https" android:host="baahy.com" android:pathPrefix="/r/"/>
             </intent-filter>
         </activity>
+        <!-- «بزنس مع باهي» direct sharing: pictures handed to Facebook / WhatsApp / Instagram (MainActivity.kt). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.directshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/direct_share_paths"/>
+        </provider>
         <!-- Meta (Facebook) app-events SDK config -->
         <meta-data
             android:name="com.facebook.sdk.ApplicationId"

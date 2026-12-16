@@ -1578,19 +1578,25 @@ class _CaptionSheetState extends State<_CaptionSheet> {
     setState(() => _busy = true);
     final text = _text;
     final files = [for (final f in widget.files) XFile(f, mimeType: 'image/png')];
+    final origin = _kitOrigin(context);
     try {
       await Clipboard.setData(ClipboardData(text: text));
       _count(target);
+      // Direct sharing (Emad 16 Dec): a story goes into the app's story editor; a post into its post screen.
+      // Whatever a phone cannot do directly falls back to the share window (or, for Instagram / TikTok, to
+      // «saved to Photos + open the app»).
+      final story = widget.format == 'story' && widget.files.isNotEmpty;
+      final share = ShareParams(files: files, text: text, sharePositionOrigin: origin);
       switch (target) {
         case 'instagram':
-          final saved = await _kitToPhotos(widget.files);
-          if (!mounted) return;
-          if (!saved) {
-            _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
-            await SharePlus.instance.share(ShareParams(files: files, text: text, sharePositionOrigin: _kitOrigin(context)));
+          if (story && await DirectShare.story('instagram', widget.files.first, text: text)) return;
+          if (!story && await DirectShare.send('instagram', widget.files, text)) {
+            if (mounted) _kitToast(context, 'تم نسخ النص، الصقه في الوصف');
             return;
           }
-          await showDialog(context: context, builder: (_) => _InstagramStep(count: widget.files.length));
+          await _saveAndOpen('instagram');
+        case 'tiktok':
+          await _saveAndOpen('tiktok');
         case 'save':
           final saved = await _kitToPhotos(widget.files);
           if (mounted) {
@@ -1601,16 +1607,33 @@ class _CaptionSheetState extends State<_CaptionSheet> {
                     : 'اسمح لباهي بحفظ الصور من إعدادات الهاتف');
           }
         case 'facebook':
+          if (story && await DirectShare.story('facebook', widget.files.first, text: text)) return;
           if (mounted) _kitToast(context, 'تم نسخ النص، الصقه في المنشور');
-          await SharePlus.instance.share(ShareParams(files: files, text: text, sharePositionOrigin: _kitOrigin(context)));
+          if (await DirectShare.facebookPost(widget.files) || await DirectShare.send('facebook', widget.files, text)) return;
+          await SharePlus.instance.share(share);
         default: // whatsapp, other
-          await SharePlus.instance.share(ShareParams(files: files, text: text, sharePositionOrigin: _kitOrigin(context)));
+          if (target == 'whatsapp' && await DirectShare.send('whatsapp', widget.files, text)) return;
+          await SharePlus.instance.share(share);
       }
     } catch (_) {
       if (mounted) _kitToast(context, 'تعذّرت المشاركة، حاول مرة أخرى');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Instagram (iPhone posts) and TikTok take no pictures from other apps: save them to Photos, the text is
+  /// already copied, then show the steps and open the app.
+  Future<void> _saveAndOpen(String app) async {
+    final saved = await _kitToPhotos(widget.files);
+    if (!mounted) return;
+    if (!saved) {
+      _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
+      await SharePlus.instance.share(ShareParams(
+          files: [for (final f in widget.files) XFile(f, mimeType: 'image/png')], text: _text, sharePositionOrigin: _kitOrigin(context)));
+      return;
+    }
+    await showDialog(context: context, builder: (_) => _AppStep(app: app, count: widget.files.length));
   }
 
   @override
@@ -1676,6 +1699,12 @@ class _CaptionSheetState extends State<_CaptionSheet> {
                   bg: const Color(0xFFFBE4F2),
                   onTap: () => _go('instagram')),
               _Target(
+                  label: 'تيك توك',
+                  icon: Icons.music_note_rounded,
+                  fg: const Color(0xFF111111),
+                  bg: const Color(0xFFEDEFF1),
+                  onTap: () => _go('tiktok')),
+              _Target(
                   label: 'واتساب',
                   icon: Icons.chat_bubble_outline_rounded,
                   fg: const Color(0xFF25A35A),
@@ -1720,12 +1749,16 @@ class _Target extends StatelessWidget {
       );
 }
 
-/// Instagram takes no text from other apps: the caption is copied, the pictures are in Photos (kit-2 #5).
-class _InstagramStep extends StatelessWidget {
+/// Instagram (iPhone posts) and TikTok take no text from other apps: the caption is copied, the pictures are in
+/// Photos (kit-2 #5; TikTok 16 Dec).
+class _AppStep extends StatelessWidget {
+  final String app; // instagram | tiktok
   final int count;
-  const _InstagramStep({required this.count});
+  const _AppStep({required this.app, required this.count});
   @override
   Widget build(BuildContext context) {
+    final tiktok = app == 'tiktok';
+    final name = tiktok ? 'تيك توك' : 'إنستغرام';
     Widget step(int n, String text) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1753,21 +1786,26 @@ class _InstagramStep extends StatelessWidget {
             child: const Icon(Icons.check_rounded, color: Colors.white, size: 32),
           ),
           const SizedBox(height: 14),
-          Text('تم نسخ النص، الصقه في إنستغرام', textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
+          Text('تم نسخ النص، الصقه في $name', textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
           const SizedBox(height: 6),
-          Text('إنستغرام لا يستقبل النص من التطبيقات الأخرى',
+          Text('$name لا يستقبل النص من التطبيقات الأخرى',
               textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2)),
           const SizedBox(height: 16),
-          step(1, count == 1 ? 'اختر الصورة في إنستغرام (حُفظت في صورك)' : 'اختر الصور في إنستغرام (حُفظت في صورك)'),
+          step(1, tiktok
+              ? (count == 1 ? 'اضغط «+» ثم «تحميل»، واختر الصورة (حُفظت في صورك)' : 'اضغط «+» ثم «تحميل»، واختر الصور (حُفظت في صورك)')
+              : (count == 1 ? 'اختر الصورة في إنستغرام (حُفظت في صورك)' : 'اختر الصور في إنستغرام (حُفظت في صورك)')),
           step(2, 'اضغط مطولاً في خانة الوصف'),
           step(3, 'اختر «لصق»'),
           const SizedBox(height: 8),
           _PrimaryButton(
-            label: 'افتح إنستغرام',
+            label: 'افتح $name',
             onTap: () async {
               Navigator.pop(context);
-              if (!await launchUrl(Uri.parse('instagram://app'), mode: LaunchMode.externalApplication)) {
-                await launchUrl(Uri.parse('https://www.instagram.com/'), mode: LaunchMode.externalApplication);
+              final tries = tiktok ? ['tiktok://', 'snssdk1233://', 'https://www.tiktok.com/'] : ['instagram://app', 'https://www.instagram.com/'];
+              for (final u in tries) {
+                try {
+                  if (await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication)) return;
+                } catch (_) {}
               }
             },
           ),

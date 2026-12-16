@@ -30,6 +30,8 @@ target 'Runner' do
   use_frameworks! :linkage => :static
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  # Business programme direct sharing to Facebook's post screen (AppDelegate.swift). Same major as facebook_app_events' FBSDKCoreKit.
+  pod 'FBSDKShareKit', '~> 18.0'
   target 'RunnerTests' do
     inherit! :search_paths
   end
