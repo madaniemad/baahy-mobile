@@ -308,12 +308,19 @@ class _Adv {
         height: u(s),
         padding: EdgeInsets.all(u(s * 0.08)),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(u(s * 0.12))),
-        child: QrImageView(
-          data: d.link,
-          padding: EdgeInsets.zero,
-          backgroundColor: Colors.white,
-          eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: _aQr),
-          dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: _aQr),
+        // qr_flutter rounds each module to half a point, which at this small on-screen size shrank the code about 15% and
+        // widened the white margin (studio, 17 Dec). Drawn large, then scaled down, the code fills the 8% quiet zone exactly.
+        child: FittedBox(
+          child: SizedBox.square(
+            dimension: 1000,
+            child: QrImageView(
+              data: d.link,
+              padding: EdgeInsets.zero,
+              backgroundColor: Colors.white,
+              eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: _aQr),
+              dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: _aQr),
+            ),
+          ),
         ),
       );
 
@@ -450,7 +457,12 @@ class _Adv {
           child: Transform.rotate(
               angle: rots[i] * pi / 180, child: dealCard(slots[i]!, fw, fh, fh - 66, post ? 30 : 32, center: true, shadow: shadow)),
         );
-    final cats = d.cats.take(6).toList();
+    // The board's fixed mix (studio, 17 Dec): نساء، رجال، أطفال، عطور، إلكترونيات، البيت والأجهزة; others only fill a gap.
+    const fixed = [1, 25, 46, 61, 90, 119];
+    final cats = [
+      for (final id in fixed) ...d.cats.where((c) => c.id == id),
+      ...d.cats.where((c) => !fixed.contains(c.id)),
+    ].take(6).toList();
     final h = 1080.0 * (story ? 1920 / 1080 : 1350 / 1080);
     return [
       Positioned.fill(
