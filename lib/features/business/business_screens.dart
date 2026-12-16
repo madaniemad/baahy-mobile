@@ -765,20 +765,6 @@ class _Step extends StatelessWidget {
       );
 }
 
-/// Emad's neon stars (approved 17 Dec, studio board v3): one star مسوّق, two مؤثر, three شريك. Wide slot PNGs:
-/// 72×40 pt in level rows, 58×32 pt on the hub level card. [level] is 1-based; anything above 3 shows three stars.
-class _LevelStars extends StatelessWidget {
-  final int level;
-  final double width, height;
-  const _LevelStars({required this.level, this.width = 72, this.height = 40});
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: width,
-        height: height,
-        child: Image.asset('assets/images/biz_levels/level${level.clamp(1, 3)}.png', fit: BoxFit.contain),
-      );
-}
-
 class _LevelsCard extends StatelessWidget {
   final BizProgramme p;
   const _LevelsCard({required this.p});
@@ -800,8 +786,6 @@ class _LevelsCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             child: Row(children: [
-              _LevelStars(level: p.levels[i].level),
-              const SizedBox(width: 8),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(p.levels[i].name, style: _t(16, FontWeight.w800, context.col.ink0)),
@@ -1078,10 +1062,8 @@ class _LevelCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
-            height: 32,
+            height: 24,
             child: Row(children: [
-              _LevelStars(level: month.level, width: 58, height: 32),
-              const SizedBox(width: 6),
               Text.rich(TextSpan(children: [
                 TextSpan(text: '${month.levelName} · حتى ', style: _t(16, FontWeight.w700, context.col.ink0)),
                 TextSpan(text: pctL(month.rate), style: _t(16, FontWeight.w700, context.col.ink0)),
@@ -1266,8 +1248,6 @@ class _SheetLevels extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               constraints: BoxConstraints(minHeight: last ? 64 : 60),
               child: Row(children: [
-                _LevelStars(level: l.level),
-                const SizedBox(width: 8),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),

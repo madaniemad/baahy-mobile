@@ -648,6 +648,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 ),
                                 child: Text(
                                   '-${((product.price - displayPrice) / product.price * 100).round()}%',
+                                  // LTR so it reads «-30%», not «30%-» (studio 17 Dec).
+                                  textDirection: TextDirection.ltr,
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontFamily: 'PlusJakartaSans',
@@ -893,7 +895,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       color: effectiveInStock
                                           ? (effectiveLowStock
                                               ? AppColors.warn
-                                              : AppColors.success)
+                                              : AppColors.primary)
                                           : AppColors.danger,
                                       shape: BoxShape.circle),
                                 ),
@@ -910,7 +912,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       color: effectiveInStock
                                           ? (effectiveLowStock
                                               ? AppColors.warn
-                                              : AppColors.success)
+                                              // «متوفّر»: tiffany-dark, no green (studio 17 Dec).
+                                              : AppColors.teal700)
                                           : AppColors.danger),
                                 ),
                               ]),

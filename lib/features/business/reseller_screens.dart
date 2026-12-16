@@ -898,7 +898,11 @@ class _PickCard extends StatelessWidget {
                   ]),
                   Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('ربحك', style: _t(11.5, FontWeight.w500, context.col.ink3)),
-                    _money(context, p.profit, 19, AppColors.success),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: _Ap(context).tint, borderRadius: BorderRadius.circular(6)),
+                      // «ربحك» = ink on a light-tiffany chip, as in the add-products rows; no green (studio 17 Dec).
+                      child: _money(context, p.profit, 19, context.col.ink0)),
                   ]),
                   if (!p.inStock) Text('غير متوفر', style: _t(11.5, FontWeight.w700, AppColors.danger)),
                 ]),
@@ -978,7 +982,11 @@ class _PickSheetState extends State<_PickSheet> {
             _money(context, base + profit, 18, context.col.ink0),
             const SizedBox(width: 18),
             Text('ربحك  ', style: _t(13, FontWeight.w500, context.col.ink3)),
-            _money(context, profit, 18, AppColors.success),
+            Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: _Ap(context).tint, borderRadius: BorderRadius.circular(6)),
+                      // «ربحك» = ink on a light-tiffany chip, as in the add-products rows; no green (studio 17 Dec).
+                      child: _money(context, profit, 18, context.col.ink0)),
           ]),
           if (p.hasSizes)
             Padding(
@@ -1284,7 +1292,11 @@ class _OrderCard extends StatelessWidget {
               !(o.profitStatus == 'expected' &&
                   const ['cancelled', 'refunded', 'failed', 'returned', 'returned_to_vendor'].contains(o.status))) ...[
             Text(o.profitStatus == 'expected' ? 'ربحك المتوقع  ' : 'ربحك  ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
-            _money(context, o.profit, 17, AppColors.success),
+            Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: _Ap(context).tint, borderRadius: BorderRadius.circular(6)),
+                      // «ربحك» = ink on a light-tiffany chip, as in the add-products rows; no green (studio 17 Dec).
+                      child: _money(context, o.profit, 17, context.col.ink0)),
           ],
         ]),
         if (expired) ...[
