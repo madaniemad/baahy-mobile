@@ -2049,39 +2049,6 @@ class KitSetScreen extends ConsumerWidget {
   }
 }
 
-class _KitHubTile extends StatelessWidget {
-  final IconData icon;
-  final String title, sub;
-  final VoidCallback onTap;
-  const _KitHubTile({required this.icon, required this.title, required this.sub, required this.onTap});
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-              color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
-          child: Row(children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration:
-                  BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
-              child: Icon(icon, size: 20, color: AppColors.teal700),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w800, context.col.ink0)),
-                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(11.5, FontWeight.w500, context.col.ink3)),
-              ]),
-            ),
-          ]),
-        ),
-      );
-}
-
 /// iPad shows the share sheet as a popover and needs where it comes from (share_plus refuses without it).
 Rect? _kitOrigin(BuildContext context) {
   final box = context.findRenderObject();

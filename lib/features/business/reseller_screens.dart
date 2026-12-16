@@ -137,6 +137,71 @@ class ResellerHubCard extends ConsumerWidget {
   }
 }
 
+/// Compact hub (board S9 v2): «متجري» and one 64-pt row. Hidden unless the store programme is on for her.
+class ResellerHubRow extends ConsumerWidget {
+  const ResellerHubRow({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(rsMeProvider).valueOrNull;
+    if (me == null || !me.enabled) return const SizedBox.shrink();
+    final s = me.store;
+    final sub = s == null
+        ? 'متجر باسمك، تحدد ربحك، وباهي يتولى التوصيل والتحصيل'
+        : s.applied
+            ? 'طلبك قيد المراجعة'
+            : s.refused
+                ? 'لم يُقبل طلبك'
+                : null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('متجري', style: _t(17, FontWeight.w700, context.col.ink0, h: 1.4)),
+        const SizedBox(height: 8),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => safePush(context, '/business/store'),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+                color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: s == null ? _navy : _hex(s.color), borderRadius: BorderRadius.circular(10)),
+                child: s == null
+                    ? const Icon(Icons.storefront_rounded, color: Colors.white, size: 22)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(_initial(s.name), style: _t(18, FontWeight.w700, Colors.white, h: 1)),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s == null ? 'ابدأ متجرك الإلكتروني' : s.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w700, context.col.ink0, h: 1.35)),
+                  const SizedBox(height: 2),
+                  sub != null
+                      ? Text(sub, style: _t(12.5, FontWeight.w500, context.col.ink3, h: 1.35))
+                      : Text.rich(TextSpan(style: _t(12.5, FontWeight.w500, context.col.ink3), children: [
+                          const TextSpan(text: 'أرباح هذا الشهر: '),
+                          TextSpan(text: '\u2066${me.monthProfit}\u2069', style: _t(12.5, FontWeight.w600, context.col.ink2)),
+                          const TextSpan(text: ' د.ل'),
+                        ])),
+                ]),
+              ),
+              Icon(Icons.chevron_left_rounded, size: 22, color: context.col.ink3, textDirection: TextDirection.ltr),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 /// The store name's first letter, skipping a leading «متجر».
 String _initial(String name) {
   final words = name.trim().split(RegExp(r'\s+'));

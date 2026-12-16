@@ -566,9 +566,9 @@ class _HubHeaderBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
         width: double.infinity,
-        height: 48,
+        height: 44,
         child: Stack(alignment: Alignment.center, children: [
-          Text('بزنس مع باهي', style: _t(18, FontWeight.w800, Colors.white)),
+          Text('بزنس مع باهي', style: _t(17, FontWeight.w700, Colors.white)),
           PositionedDirectional(
             start: 0,
             child: IconButton(
@@ -585,9 +585,15 @@ class _HubHeaderBar extends StatelessWidget {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ رمزك $code')));
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  height: 28,
+                  padding: const EdgeInsetsDirectional.fromSTEB(11, 0, 9, 0),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(9999)),
-                  child: Text(code!, textDirection: TextDirection.ltr, style: _t(13, FontWeight.w800, Colors.white)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(code!,
+                        textDirection: TextDirection.ltr, style: _t(13, FontWeight.w700, Colors.white).copyWith(letterSpacing: 0.4)),
+                    const SizedBox(width: 5),
+                    Icon(Icons.copy_rounded, size: 14, color: Colors.white.withValues(alpha: 0.7)),
+                  ]),
                 ),
               ),
             ),
@@ -837,85 +843,92 @@ class _LevelsCard extends StatelessWidget {
 
 // ── S9 ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// Compact hub, board S9 v2 approved by Emad 2026-12-16 (spec: baahy Marketing/business-with-baahy-2026-12/
+// hub-compact-2026-12-16/spec.md). Balance, one level card (details in a sheet), three actions, the latest three
+// customers, her store, one footer line.
 class _MemberView extends ConsumerWidget {
   final BizHub hub;
   const _MemberView({required this.hub});
+
+  static const _shown = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final m = hub.member!;
     final month = hub.month;
     final p = hub.programme!;
+    final top = MediaQuery.paddingOf(context).top;
     return ListView(padding: EdgeInsets.zero, children: [
       Stack(children: [
+        // Navy ends 32 under the level card's top edge (the card overlaps it).
         Container(
-          height: 300,
+          height: top + 189,
           decoration: const BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_navy, Color(0xFF14405C)]),
           ),
         ),
-        SafeArea(
-          bottom: false,
-          child: Column(children: [
+        Padding(
+          padding: EdgeInsets.only(top: top),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _HubHeaderBar(code: m.code),
+            const SizedBox(height: 12),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('رصيدك', style: _t(13, FontWeight.w500, Colors.white70)),
-                    _money(context, m.balance, 40, Colors.white),
-                  ]),
-                ),
-                Expanded(
-                  child: Column(children: [
-                    Text('قيد الانتظار', style: _t(13, FontWeight.w500, Colors.white70)),
-                    _money(context, m.pending, 30, const Color(0xFF6FE3EA), w: FontWeight.w800),
-                  ]),
-                ),
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 16, 0),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('رصيدك', style: _t(13, FontWeight.w500, Colors.white.withValues(alpha: 0.7), h: 1.15)),
                 SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: () => showBizWithdrawSheet(context, ref, hub),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: _navy2,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 26),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                    child: Text('سحب', style: _t(16, FontWeight.w800, _navy2)),
-                  ),
+                  height: 48,
+                  child: Row(children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(
+                              text: '${m.balance}', style: _t(40, FontWeight.w800, Colors.white, h: 1.1).copyWith(letterSpacing: -0.5)),
+                          TextSpan(
+                              text: context.isAr ? '  د.ل' : '  LYD', style: _t(17, FontWeight.w500, Colors.white.withValues(alpha: 0.85))),
+                        ]),
+                        maxLines: 1,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 84,
+                      height: 40,
+                      child: ElevatedButton(
+                        onPressed: () => showBizWithdrawSheet(context, ref, hub),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: _navy2,
+                            elevation: 0,
+                            padding: const EdgeInsets.only(top: 2),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                        child: Text('سحب', style: _t(15, FontWeight.w700, const Color(0xFF0E1414))),
+                      ),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 2),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: 'قيد الانتظار: ', style: _t(13, FontWeight.w500, Colors.white.withValues(alpha: 0.7))),
+                    TextSpan(text: '\u2066${m.pending}\u2069', style: _t(13, FontWeight.w700, AppColors.primary)),
+                    TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(13, FontWeight.w500, AppColors.primary)),
+                  ]),
+                  style: const TextStyle(height: 1.4),
                 ),
               ]),
             ),
+            const SizedBox(height: 18),
             if (month != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text.rich(
-                    TextSpan(children: [
-                      const TextSpan(text: 'هذا الشهر: '),
-                      TextSpan(text: '${month.count}', style: _t(14.5, FontWeight.w900, Colors.white)),
-                      TextSpan(
-                          text: month.count == 1
-                              ? ' عميل جديد استلم طلبه'
-                              : month.count == 2
-                                  ? ' عميلان جديدان استلما طلبيهما'
-                                  : '${_countedNewCustomers(month.count).substring('${month.count}'.length)} استلموا طلباتهم'),
-                    ]),
-                    style: _t(14.5, FontWeight.w500, Colors.white.withValues(alpha: 0.92)),
-                  ),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _LevelCard(month: month, onTap: () => _showLevelSheet(context, hub)),
               ),
-            const SizedBox(height: 16),
-            if (month != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _LevelProgress(month: month)),
           ]),
         ),
       ]),
       if (!m.active)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration:
@@ -923,262 +936,502 @@ class _MemberView extends ConsumerWidget {
             child: Text('رمزك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
           ),
         ),
-      // Share kit (boards kit-1, kit-2): her saved lists and the post maker.
-      if (m.active && hub.enabled)
+      // A paused code cannot be shared: no actions (audit 2026-12-16).
+      if (m.active)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Row(children: [
             Expanded(
-              child: _KitHubTile(
-                icon: Icons.collections_bookmark_outlined,
-                title: 'مختاراتي',
-                sub: 'القوائم والأقسام المحفوظة',
-                onTap: () => safePush(context, '/business/picks'),
-              ),
+              child: _ActionTile(icon: Icons.ios_share_rounded, label: 'شارك رمزك', primary: true, onTap: () => showBizShareSheet(context)),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
-              child: _KitHubTile(
-                icon: Icons.auto_awesome_mosaic_outlined,
-                title: 'منشورات للمشاركة',
-                sub: 'فيسبوك وإنستغرام وواتساب',
-                onTap: () => openKitShare(context, null),
-              ),
+              child: _ActionTile(icon: Icons.auto_awesome_mosaic_outlined, label: 'منشورات', onTap: () => openKitShare(context, null)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _ActionTile(
+                  icon: Icons.collections_bookmark_outlined, label: 'مختاراتي', onTap: () => safePush(context, '/business/picks')),
             ),
           ]),
         ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
         child: Row(children: [
-          Text('عملائي', style: _t(20, FontWeight.w800, context.col.ink0)),
+          Text('عملائي', style: _t(17, FontWeight.w700, context.col.ink0, h: 1.4)),
           const Spacer(),
-          if (m.active)
+          if (hub.customers.length > _shown)
             GestureDetector(
-              onTap: () => showBizShareSheet(context),
-              child: Text('شارك مجدداً', style: _t(15, FontWeight.w800, AppColors.primary)),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _AllCustomersScreen(customers: hub.customers))),
+              child: Text('عرض الكل', style: _t(13, FontWeight.w700, _tealDeep)),
             ),
         ]),
       ),
-      if (hub.customers.isEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border), color: context.col.surface),
-            child: Column(children: [
-              Text('لا يوجد عملاء بعد', style: _t(15, FontWeight.w800, context.col.ink0)),
-              const SizedBox(height: 4),
-              Text('شارك رمزك ${m.code} ليظهر هنا كل عميل جديد يطلب باستخدامه',
-                  textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.5)),
-              if (m.active) ...[
-                const SizedBox(height: 12),
-                _PrimaryButton(label: 'شاركه الآن', onTap: () => showBizShareSheet(context)),
-              ],
-            ]),
-          ),
-        )
-      else
-        for (final c in hub.customers) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: _CustomerRow(c: c)),
-      // Track B: her own store (hidden unless the programme is on for her).
-      const Padding(padding: EdgeInsets.only(top: 8), child: ResellerHubCard()),
       Padding(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-        child: Text(p.footnote, style: _t(11.5, FontWeight.w400, context.col.ink3)),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: hub.customers.isEmpty
+            ? _HubCard(
+                child: SizedBox(
+                  height: 56,
+                  child: Row(children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), shape: BoxShape.circle),
+                      child: const Icon(Icons.group_outlined, size: 18, color: _tealDeep),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text('لا يوجد عملاء بعد. كل من يطلب برمزك يظهر هنا.',
+                          maxLines: 2, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.35)),
+                    ),
+                  ]),
+                ),
+              )
+            : _CustomerList(customers: hub.customers.take(_shown).toList()),
       ),
+      // Track B: her own store (hidden unless the programme is on for her).
+      const ResellerHubRow(),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Row(children: [
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           TextButton(
             onPressed: () => launchUrl(Uri.parse(p.termsUrl), mode: LaunchMode.inAppBrowserView),
-            child: Text('الشروط والأحكام', style: _t(12.5, FontWeight.w700, AppColors.teal700)),
+            child: Text('الشروط والأحكام', style: _t(13, FontWeight.w700, _tealDeep)),
           ),
-          const Spacer(),
+          Container(width: 1, height: 12, color: context.col.borderStrong),
           TextButton(
             onPressed: () => _showSettings(context, ref, m),
-            child: Text('الإعدادات', style: _t(12.5, FontWeight.w700, context.col.ink2)),
+            child: Text('الإعدادات', style: _t(13, FontWeight.w700, context.col.ink2)),
           ),
         ]),
       ),
-      const SizedBox(height: 30),
+      SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
     ]);
   }
 }
 
-class _LevelProgress extends StatelessWidget {
+/// White, 1 pt border, radius 12, no shadow: every card on the compact hub.
+class _HubCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  const _HubCard({required this.child, this.padding = const EdgeInsets.symmetric(horizontal: 14)});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: padding,
+        decoration: BoxDecoration(
+            color: context.col.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+}
+
+class _ActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool primary;
+  final VoidCallback onTap;
+  const _ActionTile({required this.icon, required this.label, required this.onTap, this.primary = false});
+  @override
+  Widget build(BuildContext context) => Material(
+        color: primary ? AppColors.primary : context.col.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12), side: primary ? BorderSide.none : BorderSide(color: context.col.border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 72,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 22, color: primary ? Colors.white : _tealDeep),
+              const SizedBox(height: 7),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(label, maxLines: 1, style: _t(13.5, FontWeight.w700, primary ? Colors.white : context.col.ink0, h: 1.2)),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// The level card on the navy edge: level and rate, the next level, progress, «التفاصيل». The whole card opens the sheet.
+class _LevelCard extends StatelessWidget {
   final BizMonth month;
-  const _LevelProgress({required this.month});
+  final VoidCallback onTap;
+  const _LevelCard({required this.month, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final next = month.nextAt;
     final frac = next == null || next == 0 ? 1.0 : (month.count / next).clamp(0.0, 1.0);
-    final now = DateTime.now();
-    final reset = DateTime(now.year, now.month + 1, 1);
-    const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-    final near = next != null && month.left > 0 && month.left <= 5;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.col.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.col.border),
-        boxShadow: AppShadows.shadowCard,
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), shape: BoxShape.circle),
-            child: const Icon(Icons.ios_share_rounded, color: _tealDeep, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('مستواك هذا الشهر', style: _t(12.5, FontWeight.w500, context.col.ink3)),
-              Text('${month.levelName} · حتى ${pctL(month.rate)}', style: _t(18, FontWeight.w900, context.col.ink0)),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: _HubCard(
+        padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            height: 24,
+            child: Row(children: [
+              Text.rich(TextSpan(children: [
+                TextSpan(text: '${month.levelName} · حتى ', style: _t(16, FontWeight.w700, context.col.ink0)),
+                TextSpan(text: pctL(month.rate), style: _t(16, FontWeight.w700, context.col.ink0)),
+              ])),
+              const SizedBox(width: 8),
+              if (month.nextName != null)
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: 'التالي: ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                      TextSpan(text: '${month.nextName} · حتى ${pctL(month.nextRate ?? 0)}', style: _t(12.5, FontWeight.w700, _tealDeep)),
+                    ])),
+                  ),
+                ),
             ]),
           ),
-          if (month.nextName != null)
-            // Shrinks on a narrow phone instead of squeezing the level name to nothing.
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerEnd,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('التالي', style: _t(12.5, FontWeight.w500, context.col.ink3)),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                        color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(9999)),
-                    child: Text('${month.nextName} · حتى ${pctL(month.nextRate ?? 0)}', style: _t(12, FontWeight.w800, _tealDeep)),
-                  ),
-                ]),
+          const SizedBox(height: 12),
+          // Fills from the start side (right in Arabic); empty at 0, no stub.
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9999),
+            child: SizedBox(
+              height: 6,
+              child: Stack(children: [
+                Container(color: context.isDark ? context.col.border : const Color(0xFFEDF0F0)),
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: frac,
+                  child: Container(color: AppColors.primary),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 18,
+            child: Row(children: [
+              Expanded(
+                child: Text.rich(
+                  next == null
+                      ? TextSpan(children: [
+                          TextSpan(text: '${month.count}', style: _t(13, FontWeight.w700, context.col.ink0)),
+                          TextSpan(text: ' ${_countedNewCustomers(month.count).substring('${month.count}'.length).trim()} هذا الشهر'),
+                        ])
+                      : TextSpan(children: [
+                          TextSpan(text: '${month.count}', style: _t(13, FontWeight.w700, context.col.ink0)),
+                          const TextSpan(text: ' من '),
+                          TextSpan(text: '$next', style: _t(13, FontWeight.w600, context.col.ink2)),
+                          const TextSpan(text: ' عميلاً جديداً هذا الشهر'),
+                        ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _t(13, FontWeight.w500, context.col.ink2),
+                ),
+              ),
+              Text('التفاصيل', style: _t(13, FontWeight.w700, _tealDeep)),
+              const Icon(Icons.chevron_left_rounded, size: 18, color: _tealDeep),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Frame 3: the level, what is left, the reset date, all levels, the reward note, «شارك رمزك».
+Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
+  final month = hub.month!;
+  final p = hub.programme!;
+  final active = hub.member?.active ?? false;
+  final now = DateTime.now();
+  final reset = DateTime(now.year, now.month + 1, 1);
+  const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  final next = month.nextAt;
+  final near = next != null && month.left > 0 && month.left <= 5;
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    barrierColor: const Color(0xFF08122B).withValues(alpha: 0.45),
+    backgroundColor: context.col.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(
+            child: Container(
+                width: 36, height: 4, decoration: BoxDecoration(color: ctx.col.borderStrong, borderRadius: BorderRadius.circular(9999))),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 30,
+            child: Row(children: [
+              Expanded(child: Text('مستواك هذا الشهر', style: _t(17, FontWeight.w700, ctx.col.ink0))),
+              GestureDetector(
+                onTap: () => Navigator.pop(ctx),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(color: ctx.isDark ? ctx.col.border : const Color(0xFFF2F4F4), shape: BoxShape.circle),
+                  child: Icon(Icons.close_rounded, size: 18, color: ctx.col.ink2),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            next == null || month.nextName == null
+                ? 'وصلت إلى أعلى مستوى هذا الشهر'
+                : near
+                    ? 'تبقّى لك ${_newCustomersNom(month.left)} وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
+                    : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}',
+            style: _t(15, FontWeight.w500, ctx.col.ink0, h: 1.45),
+          ),
+          const SizedBox(height: 6),
+          Row(children: [
+            Icon(Icons.calendar_today_outlined, size: 16, color: ctx.col.ink3),
+            const SizedBox(width: 6),
+            Text('يبدأ العدّ من جديد في ${reset.day} ${months[reset.month - 1]}', style: _t(12.5, FontWeight.w500, ctx.col.ink3)),
+          ]),
+          const SizedBox(height: 22),
+          Text('المستويات', style: _t(13, FontWeight.w700, ctx.col.ink2)),
+          const SizedBox(height: 8),
+          _SheetLevels(p: p, current: month.level),
+          const SizedBox(height: 10),
+          Row(children: [
+            Icon(Icons.info_outline_rounded, size: 15, color: ctx.col.ink3),
+            const SizedBox(width: 6),
+            Expanded(child: Text('تختلف المكافأة حسب المنتج، وفق شروط البرنامج.', style: _t(11.5, FontWeight.w500, ctx.col.ink3))),
+          ]),
+          if (active) ...[
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  showBizShareSheet(context);
+                },
+                icon: const Icon(Icons.ios_share_rounded, size: 20, color: Colors.white),
+                label: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text('شارك رمزك', style: _t(16, FontWeight.w700, Colors.white)),
+                ),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               ),
             ),
+          ],
         ]),
-        const SizedBox(height: 14),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(9999),
-          child: LinearProgressIndicator(
-            value: frac == 0 ? 0.03 : frac,
-            minHeight: 9,
-            backgroundColor: context.col.border,
-            valueColor: const AlwaysStoppedAnimation(AppColors.primary),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(children: [
-          if (next != null)
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(text: '${month.count}', style: _t(14, FontWeight.w900, context.col.ink0)),
-                TextSpan(text: ' من $next هذا الشهر'),
+      ),
+    ),
+  );
+}
+
+class _SheetLevels extends StatelessWidget {
+  final BizProgramme p;
+  final int current;
+  const _SheetLevels({required this.p, required this.current});
+
+  static const _icons = [Icons.ios_share_rounded, Icons.group_outlined, Icons.star_border_rounded];
+
+  String _range(BizLevel l) => l.to == null ? '${l.from} عميل جديد فأكثر' : '\u2066${l.from}–${l.to}\u2069 عميلاً جديداً';
+
+  @override
+  Widget build(BuildContext context) {
+    return _HubCard(
+      padding: EdgeInsets.zero,
+      child: Column(children: [
+        for (var i = 0; i < p.levels.length; i++) ...[
+          if (i > 0) Divider(height: 1, thickness: 1, color: context.isDark ? context.col.border : const Color(0xFFEEF0F0)),
+          Builder(builder: (context) {
+            final l = p.levels[i];
+            final mine = l.level == current;
+            final last = i == p.levels.length - 1;
+            final rateColor = mine ? context.col.ink0 : _tealDeep;
+            return Container(
+              color: mine ? (context.isDark ? _tealSoft.withValues(alpha: 0.06) : const Color(0xFFF2FCFD)) : null,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              constraints: BoxConstraints(minHeight: last ? 64 : 60),
+              child: Row(children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: last ? _navy2 : _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(_icons[i.clamp(0, 2)], size: 17, color: last ? const Color(0xFFF5C518) : _tealDeep),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Text(l.name, style: _t(15, FontWeight.w700, context.col.ink0)),
+                        if (mine) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            height: 18,
+                            padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                                color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
+                            child: Text('مستواك', style: _t(11, FontWeight.w700, _tealDeep, h: 1)),
+                          ),
+                        ],
+                      ]),
+                      const SizedBox(height: 2),
+                      Text(_range(l), style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                    ]),
+                  ),
+                ),
+                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text.rich(TextSpan(children: [
+                    TextSpan(text: 'حتى ', style: _t(13, FontWeight.w700, rateColor)),
+                    TextSpan(text: pctL(l.rate), style: _t(18, FontWeight.w800, rateColor)),
+                  ])),
+                  if (l.repeatRate != null && l.repeatRate! > 0)
+                    Text.rich(TextSpan(style: _t(11, FontWeight.w500, context.col.ink3), children: [
+                      const TextSpan(text: '+ حتى '),
+                      TextSpan(text: pctL(l.repeatRate!), style: _t(11, FontWeight.w700, context.col.ink0)),
+                      const TextSpan(text: ' من طلباته التالية'),
+                    ])),
+                ]),
               ]),
-              style: _t(13, FontWeight.w500, context.col.ink2),
-            ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text('يبدأ العدّ من جديد في ${reset.day} ${months[reset.month - 1]}',
-                textAlign: TextAlign.end, style: _t(12, FontWeight.w500, context.col.ink3)),
-          ),
-        ]),
-        if (next != null && month.nextName != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            near
-                ? 'تبقّى لك ${_newCustomersNom(month.left)} وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
-                : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}',
-            style: _t(15, FontWeight.w600, context.col.ink0),
-          ),
+            );
+          }),
         ],
       ]),
     );
   }
 }
 
+/// Her customers in ONE card, rows divided (board S9 v2).
+class _CustomerList extends StatelessWidget {
+  final List<BizCustomer> customers;
+  const _CustomerList({required this.customers});
+  @override
+  Widget build(BuildContext context) => _HubCard(
+        padding: EdgeInsets.zero,
+        child: Column(children: [
+          for (var i = 0; i < customers.length; i++) ...[
+            if (i > 0) Divider(height: 1, thickness: 1, color: context.isDark ? context.col.border : const Color(0xFFEEF0F0)),
+            _CustomerRow(c: customers[i]),
+          ],
+        ]),
+      );
+}
+
+class _AllCustomersScreen extends StatelessWidget {
+  final List<BizCustomer> customers;
+  const _AllCustomersScreen({required this.customers});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: context.col.bg,
+        appBar: AppBar(title: Text('عملائي', style: _t(17, FontWeight.w700, context.col.ink0)), centerTitle: true),
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [_CustomerList(customers: customers)]),
+      );
+}
+
 class _CustomerRow extends StatelessWidget {
   final BizCustomer c;
   const _CustomerRow({required this.c});
 
-  (Color, Color) _chip(BuildContext context) => switch (c.status) {
-        'registered' => context.isDark
-            ? (const Color(0xFFC77A0A).withValues(alpha: 0.18), const Color(0xFFF2B256))
-            : (const Color(0xFFFFF1DC), const Color(0xFFC77A0A)),
-        'void' || 'not_received' => (context.col.border, context.col.ink2),
-        _ => (_tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), _tealDeep),
+  Color _statusColor(BuildContext context) => switch (c.status) {
+        'registered' => context.isDark ? const Color(0xFFF2B256) : const Color(0xFFC77A0A),
+        'void' || 'not_received' => context.col.ink3,
+        _ => _tealDeep,
       };
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = _chip(context);
     final initial = c.name.isNotEmpty ? c.name.characters.first : '·';
     final steps = c.step;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration:
-          BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 36,
+            height: 36,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), shape: BoxShape.circle),
-            child: Text(initial, style: _t(19, FontWeight.w800, AppColors.primary)),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(initial, style: _t(16, FontWeight.w700, _tealDeep, h: 1)),
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(c.name, style: _t(16, FontWeight.w800, context.col.ink0)),
-              const SizedBox(height: 3),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(9999)),
-                child: Text(c.chip, style: _t(12, FontWeight.w800, fg)),
-              ),
-            ]),
-          ),
-          if (c.amount > 0)
-            _money(context, c.amount, 21, context.col.ink0)
-          else if (c.potential != null)
-            Text(_isoPct(c.potential!), style: _t(15, FontWeight.w700, context.col.ink3)),
-        ]),
-        if (steps > 0) ...[
-          const SizedBox(height: 10),
-          Directionality(
-            textDirection: Directionality.of(context),
-            child: Row(children: [
-              for (var i = 1; i <= 5; i++) ...[
-                if (i > 1) const SizedBox(width: 4),
-                Expanded(
-                  child: Container(
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: i <= steps ? AppColors.primary : context.col.border,
-                      borderRadius: BorderRadius.circular(9999),
-                    ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(
+                height: 21,
+                child: Row(children: [
+                  Flexible(
+                    child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w700, context.col.ink0)),
                   ),
+                  const SizedBox(width: 6),
+                  Container(width: 3, height: 3, decoration: BoxDecoration(color: context.col.border, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Text(c.chip, style: _t(12, FontWeight.w700, _statusColor(context))),
+                ]),
+              ),
+              if (steps > 0) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: 150,
+                  child: Row(children: [
+                    for (var i = 1; i <= 5; i++) ...[
+                      if (i > 1) const SizedBox(width: 3),
+                      Expanded(
+                        child: Container(
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: i <= steps ? AppColors.primary : context.col.border,
+                            borderRadius: BorderRadius.circular(9999),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ]),
                 ),
+              ],
+              if (c.repeatNote != null) ...[
+                const SizedBox(height: 4),
+                Text(c.repeatNote!, style: _t(11.5, FontWeight.w600, _tealDeep)),
               ],
             ]),
           ),
-        ],
-        if (c.note != null || c.repeatNote != null || c.canRemind) ...[
-          const SizedBox(height: 6),
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (c.note != null) Text(_isoPct(c.note!), style: _t(12.5, FontWeight.w500, context.col.ink2)),
-                if (c.repeatNote != null) Text(c.repeatNote!, style: _t(12, FontWeight.w600, _tealDeep)),
-              ]),
-            ),
-            if (c.canRemind && c.linkId != null) _RemindButton(linkId: c.linkId!),
-          ]),
-        ],
-      ]),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 74),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+              if (c.amount > 0) ...[
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: '\u2066${c.amount}\u2069', style: _t(16, FontWeight.w700, context.col.ink0)),
+                  TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w500, context.col.ink2)),
+                ])),
+                if (c.note != null) ...[
+                  const SizedBox(height: 3),
+                  Text(_isoPct(c.note!), style: _t(11.5, FontWeight.w500, context.col.ink3)),
+                ],
+              ] else if (c.canRemind && c.linkId != null)
+                _RemindButton(linkId: c.linkId!)
+              else if (c.potential != null)
+                Text(_isoPct(c.potential!), style: _t(13, FontWeight.w500, context.col.ink3)),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -1212,7 +1465,7 @@ class _RemindButtonState extends State<_RemindButton> {
   @override
   Widget build(BuildContext context) => _busy
       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
-      : GestureDetector(onTap: _go, child: Text('إرسال تذكير', style: _t(14, FontWeight.w800, AppColors.primary)));
+      : GestureDetector(onTap: _go, child: Text('إرسال تذكير', style: _t(13, FontWeight.w700, _tealDeep)));
 }
 
 Future<void> _showSettings(BuildContext context, WidgetRef ref, BizMember m) async {
@@ -1860,7 +2113,8 @@ class _ShareSheet extends ConsumerWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
-                      child: Text('مكافأتك: ${k.rewardVaries ? 'حتى ' : ''}${_lyd(context, k.reward)}', maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
+                      child: Text('مكافأتك: ${k.rewardVaries ? 'حتى ' : ''}${_lyd(context, k.reward)}',
+                          maxLines: 1, style: _t(12, FontWeight.w800, AppColors.success)),
                     ),
                     const SizedBox(height: 2),
                     GestureDetector(
