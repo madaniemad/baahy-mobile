@@ -274,8 +274,8 @@ Future<String?> _askName(BuildContext context, {required String title, String in
   );
 }
 
-/// «احفظ» on the product page as a bookmark in the top bar, beside share and favourite (Emad 17 Dec: subtle).
-/// Members only; nothing for other customers.
+/// «احفظ في مختاراتي» on the product page: a 44 pt round white button in the bottom-left corner of the photo
+/// (approved board A, studio 17 Dec). Members only; other customers see nothing.
 class BizSaveProductIcon extends ConsumerWidget {
   final Product product;
   const BizSaveProductIcon({super.key, required this.product});
@@ -283,21 +283,22 @@ class BizSaveProductIcon extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(kitOnProvider)) return const SizedBox.shrink();
     final saved = ref.watch(kitMineProvider).valueOrNull?.lists.any((l) => l.has(product.id)) ?? false;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => showKitSaveSheet(context, kitProductOf(product, ar: context.isAr)),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(end: 3).add(const EdgeInsets.all(1)),
+    return Semantics(
+      button: true,
+      label: saved ? 'محفوظ في مختاراتي' : 'احفظ في مختاراتي',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showKitSaveSheet(context, kitProductOf(product, ar: context.isAr)),
         child: Container(
-          padding: const EdgeInsets.all(8),
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: context.col.surface.withValues(alpha: 0.95),
+            color: context.col.surface.withValues(alpha: 0.92),
             shape: BoxShape.circle,
-            border: Border.all(color: saved ? AppColors.primary : context.col.border),
-            boxShadow: AppShadows.shadowLifted,
+            boxShadow: const [BoxShadow(color: Color(0x1408122B), blurRadius: 8, offset: Offset(0, 2))],
           ),
           child: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-              size: 20, color: saved ? AppColors.teal700 : context.col.ink0),
+              size: 21, color: saved ? AppColors.teal700 : context.col.ink0),
         ),
       ),
     );

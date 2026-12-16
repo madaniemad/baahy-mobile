@@ -338,46 +338,52 @@ class BizProductRewardLine extends ConsumerWidget {
     // amount and a small «شارك». The big «شارك واربح» button is gone (the top share icon opens the same sheet) and
     // «احفظ» is a bookmark icon in the top bar (BizSaveProductIcon). No green (brand rule).
     void share() => product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url);
+    // Approved board A (studio, 17 Dec): 42 pt strip, radius 12, #E9FBFC, gift icon, only the amount bold, a 32 pt
+    // solid-tiffany «شارك» pill at the end. Tapping anywhere opens sharing.
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 14),
       child: Material(
-        color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 0.7),
+        color: context.isDark ? _tealSoft.withValues(alpha: 0.12) : const Color(0xFFE9FBFC),
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: share,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
-            child: Row(children: [
-              const Icon(Icons.payments_outlined, size: 18, color: _tealDeep),
-              const SizedBox(width: 8),
-              // The exact amount at her level today; «حتى» only while sizes at different prices are unpicked.
-              Expanded(
-                child: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: r.varies ? 'مكافأتك: حتى ' : 'مكافأتك: '),
-                    TextSpan(text: '${r.reward.toInt()}', style: _t(15, FontWeight.w900, _tealDeep)),
-                    TextSpan(text: context.isAr ? ' د.ل' : ' LYD', style: _t(12, FontWeight.w700, _tealDeep)),
-                    // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
-                    TextSpan(text: '  على أول طلب لعميل جديد برمزك', style: _t(11.5, FontWeight.w500, context.col.ink3)),
-                  ]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _t(13.5, FontWeight.w800, context.col.ink0),
+          child: SizedBox(
+            height: 42,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 5, 0),
+              child: Row(children: [
+                const Icon(Icons.card_giftcard_rounded, size: 18, color: _tealDeep),
+                const SizedBox(width: 6),
+                // The exact amount at her level today; «حتى» only while sizes at different prices are unpicked. The
+                // whole sentence always shows: on narrow phones it shrinks a little rather than being cut.
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: r.varies ? 'مكافأتك: حتى ' : 'مكافأتك: '),
+                        TextSpan(text: '${r.reward.toInt()}', style: _t(12.5, FontWeight.w800, context.col.ink0)),
+                        TextSpan(text: context.isAr ? ' د.ل' : ' LYD'),
+                        // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
+                        const TextSpan(text: ' على أول طلب لعميل جديد برمزك'),
+                      ]),
+                      maxLines: 1,
+                      style: _t(12.5, FontWeight.w500, context.col.ink1),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(9999)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.ios_share_rounded, size: 14, color: Colors.white),
-                  const SizedBox(width: 5),
-                  Text('شارك', style: _t(13, FontWeight.w800, Colors.white)),
-                ]),
-              ),
-            ]),
+                const SizedBox(width: 6),
+                Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(16)),
+                  child: Text('شارك', style: _t(13, FontWeight.w700, Colors.white, h: 1)),
+                ),
+              ]),
+            ),
           ),
         ),
       ),
@@ -759,11 +765,24 @@ class _Step extends StatelessWidget {
       );
 }
 
+/// Emad's neon stars (approved 17 Dec, studio board v3): one star مسوّق, two مؤثر, three شريك. Wide slot PNGs:
+/// 72×40 pt in level rows, 58×32 pt on the hub level card. [level] is 1-based; anything above 3 shows three stars.
+class _LevelStars extends StatelessWidget {
+  final int level;
+  final double width, height;
+  const _LevelStars({required this.level, this.width = 72, this.height = 40});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        height: height,
+        child: Image.asset('assets/images/biz_levels/level${level.clamp(1, 3)}.png', fit: BoxFit.contain),
+      );
+}
+
 class _LevelsCard extends StatelessWidget {
   final BizProgramme p;
   const _LevelsCard({required this.p});
 
-  static const _icons = [Icons.ios_share_rounded, Icons.group_outlined, Icons.star_border_rounded];
 
   String _range(BizLevel l) => l.to == null ? '${l.from} عميل جديد فأكثر' : '\u2066${l.from}–${l.to}\u2069 عميلاً جديداً';
 
@@ -781,16 +800,8 @@ class _LevelsCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             child: Row(children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: i == p.levels.length - 1 ? _navy2 : _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(_icons[i.clamp(0, 2)], size: 17, color: i == p.levels.length - 1 ? const Color(0xFFF5C518) : _tealDeep),
-              ),
-              const SizedBox(width: 12),
+              _LevelStars(level: p.levels[i].level),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(p.levels[i].name, style: _t(16, FontWeight.w800, context.col.ink0)),
@@ -1067,8 +1078,10 @@ class _LevelCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
-            height: 24,
+            height: 32,
             child: Row(children: [
+              _LevelStars(level: month.level, width: 58, height: 32),
+              const SizedBox(width: 6),
               Text.rich(TextSpan(children: [
                 TextSpan(text: '${month.levelName} · حتى ', style: _t(16, FontWeight.w700, context.col.ink0)),
                 TextSpan(text: pctL(month.rate), style: _t(16, FontWeight.w700, context.col.ink0)),
@@ -1233,7 +1246,6 @@ class _SheetLevels extends StatelessWidget {
   final int current;
   const _SheetLevels({required this.p, required this.current});
 
-  static const _icons = [Icons.ios_share_rounded, Icons.group_outlined, Icons.star_border_rounded];
 
   String _range(BizLevel l) => l.to == null ? '${l.from} عميل جديد فأكثر' : '\u2066${l.from}–${l.to}\u2069 عميلاً جديداً';
 
@@ -1254,16 +1266,8 @@ class _SheetLevels extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               constraints: BoxConstraints(minHeight: last ? 64 : 60),
               child: Row(children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: last ? _navy2 : _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(_icons[i.clamp(0, 2)], size: 17, color: last ? const Color(0xFFF5C518) : _tealDeep),
-                ),
-                const SizedBox(width: 12),
+                _LevelStars(level: l.level),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),

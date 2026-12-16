@@ -433,6 +433,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               familyAsync.hasValue ? familyAsync.value : product.family;
           final name = isAr ? product.nameAr : product.name;
           final inWishlist = ref.watch(wishlistProvider.select((s) => s.contains(product.id)));
+          // «بزنس مع باهي» member: the «احفظ في مختاراتي» button sits on the photo.
+          final bizSaveOn = ref.watch(kitOnProvider);
           // Use selected variation price, or cheapest in-stock variation, or product price
           final _inStockVarsForPrice = product.variations
               .where((v) => v.inStock || v.stockQuantity > 0)
@@ -619,9 +621,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                             ),
                           // The campaign sticker on the photo, above the discount (Emad, 2026-11-16:
                           // it must be seen at a glance, not as a small tag under the seller).
+                          // «بزنس مع باهي» members: «احفظ في مختاراتي», bottom-left of the photo (approved board A,
+                          // 17 Dec). Nothing for other customers.
+                          if (bizSaveOn)
+                            Positioned(left: 16, bottom: 16, child: BizSaveProductIcon(product: product)),
                           if (product.campaign != null)
                             PositionedDirectional(
-                              bottom: displayPrice < product.price ? 52 : 14,
+                              bottom: (displayPrice < product.price ? 52 : 14) + (bizSaveOn ? 56 : 0),
                               end: 10,
                               child: CampaignTag(
                                   campaign: product.campaign!,
@@ -631,7 +637,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                             ),
                           if (displayPrice < product.price)
                             PositionedDirectional(
-                              bottom: 20,
+                              bottom: bizSaveOn ? 72 : 20,
                               end: 12,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
@@ -1187,8 +1193,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        // «بزنس مع باهي» members: save to «مختاراتي» (nothing for other customers).
-                        BizSaveProductIcon(product: product),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           // «شارك واربح» for a member with a reward on it; the plain share otherwise.

@@ -111,6 +111,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/payment/
+    - assets/images/biz_levels/
 
   fonts:
     # Bottom-nav icons — 5 glyphs subset from Material Symbols Outlined
