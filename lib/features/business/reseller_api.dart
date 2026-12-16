@@ -7,7 +7,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/models/product.dart' show Category;
 import '../../core/providers/auth_provider.dart';
+import '../../core/providers/home_provider.dart';
 import 'business_api.dart' show bizDemoOn, kBizDemo;
 
 Dio get _dio => ApiClient.instance.dio;
@@ -175,6 +177,103 @@ final _demoPicks = [
         ownMarkup: m != 10,
         featured: i == 67895),
 ];
+// Demo catalogue for the add screen: real products, each with its department path (root, sub, leaf) so the
+// department → sub-department → products cascade, filters and brand chips all have something to show.
+final _demoCatalogue = [
+  for (final (i, n, brand, base, was, image, cats) in [
+    // Women's shoes first, in the approved board's order (17 Dec), so the demo reads like the board.
+    (60074, 'حذاء رياضي أديداس للنساء', 'ADIDAS', 354, 506, 'https://api.baahy.com/storage/products/V344IH1684/1.webp', {1, 14, 15}),
+    (297, 'حذاء كعب نسائي مدبب بحزام خلفي باللون البيج', 'Gazal', 160, 240,
+        'https://images.baahy.com/wp-content/uploads/2025/07/16014534/WhatsApp-Image-2023-05-14-at-9.31.44-AM.jpeg', {1, 14, 18}),
+    (9357, 'حذاء رياضي كونفرس للنساء', 'CONVERSE', 610, 0, 'https://api.baahy.com/storage/products/V344168816C/1.webp', {1, 14, 15}),
+    (323, 'حذاء جري نسائي محبوك باللون الأزرق الفاتح', 'SHEIN', 144, 200,
+        'https://images.baahy.com/wp-content/uploads/2025/07/19001156/1639999467648ad60f7f0e7132a98d924450c1c308.webp', {1, 14, 15}),
+    (60280, 'حذاء رياضي أديداس للنساء', 'ADIDAS', 468, 671, 'https://api.baahy.com/storage/products/V344IH8210/1.webp', {1, 14, 15}),
+    (5110, 'شبشب كونفرس للنساء', 'CONVERSE', 490, 0, 'https://api.baahy.com/storage/products/V344A13895C/1.webp', {1, 14, 20}),
+    (322, 'حذاء رياضي نسائي محبوك بخطوط لامعة باللون الوردي', 'SHEIN', 128, 192,
+        'https://images.baahy.com/wp-content/uploads/2025/07/19212221/1639046163ac7825c8cdc447e7de649924f2b655aa.webp', {1, 14, 15}),
+    (686, 'عطر Balmain Extatic للنساء أو دو تواليت - 90 مل', 'Balmain', 280, 400,
+        'https://images.baahy.com/wp-content/uploads/2022/06/07141001/71wRAqlOUL._AC_UF10001000_QL80_.jpg', {61, 62}),
+    (491, 'معطف ترنش نسائي بحزام وأكمام مكشكشة باللون الكريمي', 'Jaga', 126, 264,
+        'https://images.baahy.com/wp-content/uploads/2023/10/03231840/IMG_7313-e1730497132799.jpg', {1, 2, 9}),
+    (640, 'سماعة رأس سلكية للألعاب مع ميكروفون باللونين الأسود والأحمر', 'Game Pro', 88, 150,
+        'https://api.baahy.com/storage/fbb-photos/640-1.webp', {90, 101, 102}),
+    (683, 'عطر Nina Ricci Luna Blossom للنساء أو دو تواليت - 80 مل', 'Nina Ricci', 304, 432,
+        'https://images.baahy.com/wp-content/uploads/2022/06/25125057/NinaRicciLunaBlossomEauDeToiletteForWomen-80ml1.webp', {61, 62}),
+    (776, 'سويت شيرت رجالي أسود برقبة مرتفعة', 'Mext', 112, 176,
+        'https://images.baahy.com/wp-content/uploads/2022/03/01010912/20.png', {25, 26, 29}),
+    (707, 'قميص نسائي طويل أبيض ووردي بحزام للربط', 'SHEIN', 128, 224,
+        'https://images.baahy.com/wp-content/uploads/2022/04/10222646/1fb3d96a-549b-43a1-b94b-69328bc4a4b5-e1722085648369.png', {1, 2, 5}),
+    (669, 'سماعة رأس لاسلكية بلوتوث قابلة للطي P47 - أزرق', 'ONIKUMA', 48, 88,
+        'https://images.baahy.com/wp-content/uploads/2022/10/31211531/P47-Wireless-Bluetooth-Earphones-1-1.jpg', {90, 101, 102}),
+    (691, 'عطر Porsche Design Palladium للرجال أو دو تواليت - 100 مل', 'Porsche Design', 288, 440,
+        'https://images.baahy.com/wp-content/uploads/2022/06/25111146/porsche-palladium_1024x1024.webp', {61, 63}),
+    (660, 'عطر Flower by Kenzo للنساء أو دو تواليت - 100 مل', 'Kenzo', 440, 592,
+        'https://images.baahy.com/wp-content/uploads/2022/11/08134139/0-kenzo-flower-by-kenzo-edt-100ml402665.jpg', {61, 62}),
+    (288, 'حذاء كعب نسائي مدبب بحزام خلفي وعقدة أمامية باللون الأخضر', 'Gazal', 144, 228,
+        'https://images.baahy.com/wp-content/uploads/2025/07/16014640/WhatsApp-Image-2023-05-07-at-11.51.35-AM-1.jpeg', {1, 14, 18}),
+    (671, 'هودي نسائي بطباعة عبارة FUN FACT باللون الأسود', 'SHEIN', 144, 224,
+        'https://images.baahy.com/wp-content/uploads/2025/10/20221316/122-1.png', {1, 2, 6}),
+    (593, "ماسكارا Glam's Brush to Build Ultra Curved للتكثيف والتقويس باللون الأسود", "Glam's", 32, 48,
+        'https://images.baahy.com/wp-content/uploads/2023/06/17225400/AGXF33ljOuYaGYdx52EsE6IPNjwlp0Qqo2OdJ3VX.jpg', {64, 65, 66}),
+    (62150, 'شاحن سيارة قوي ديو PD بمنفذي USB-C وUSB-A بقدرة 36 واط', 'Goui', 160, 0,
+        'https://api.baahy.com/storage/products/GOUI-L179/803f1ce7462adb57.webp', {90, 95, 97}),
+    (779, 'تي شيرت رجالي زيتوني واسع برقبة دائرية', 'OUTFIT', 76, 88,
+        'https://images.baahy.com/wp-content/uploads/2022/03/09163551/LS2MCE2053-4-1.jpg', {25, 26, 201}),
+    (602, "كونسيلر للعين والكونتور من Glam's Conceal It، درجة 274", "Glam's", 24, 40,
+        'https://images.baahy.com/wp-content/uploads/2023/06/17224921/Concealer-Tube-274-8058647022284-1-scaled-1.jpg', {64, 65, 66}),
+    for (final p in _demoPicks)
+      (p.id, p.name, const {67895: 'Emporio Armani', 67894: 'Tommy Hilfiger', 67892: 'KARL LAGERFELD'}[p.id] ?? 'Valentino', p.basePrice!, 0, p.image!, {1, 21}),
+  ])
+    (
+      cats: cats,
+      p: RsProduct(
+          id: i,
+          name: n,
+          image: image,
+          brand: brand,
+          basePrice: base,
+          markup: 10,
+          profit: (base / 10).round(),
+          price: base + (base / 10).round(),
+          compareAt: was > base ? was + (base / 10).round() : null,
+          picked: i == 67895 || i == 322), // 322: a shoe already in her store, for «في متجرك»
+    ),
+];
+
+({RsPage<RsProduct> page, List<String>? brands}) _demoCatalog(
+    {String? search,
+    required String collection,
+    int? categoryId,
+    int? minPrice,
+    int? maxPrice,
+    required bool onSale,
+    required List<String> brands,
+    required bool facets}) {
+  final q = (search ?? '').trim().toLowerCase();
+  final base = [
+    for (final e in _demoCatalogue)
+      if ((categoryId == null || e.cats.contains(categoryId)) &&
+          (q.isEmpty || e.p.name.toLowerCase().contains(q) || (e.p.brand ?? '').toLowerCase().contains(q)) &&
+          (minPrice == null || e.p.price >= minPrice) &&
+          (maxPrice == null || e.p.price <= maxPrice) &&
+          (!onSale || e.p.compareAt != null))
+        e.p
+  ];
+  final wanted = brands.map((b) => b.toLowerCase()).toSet();
+  final items = [for (final p in base) if (wanted.isEmpty || wanted.contains((p.brand ?? '').toLowerCase())) p];
+  switch (collection) {
+    case 'new':
+      items.sort((a, b) => b.id.compareTo(a.id));
+    case 'price_asc':
+      items.sort((a, b) => a.price.compareTo(b.price));
+    case 'price_desc':
+      items.sort((a, b) => b.price.compareTo(a.price));
+  }
+  items.sort((a, b) => (a.picked ? 1 : 0).compareTo(b.picked ? 1 : 0)); // stable: what she sells goes last
+  return (page: RsPage(items, 1, 1, items.length), brands: facets ? {for (final p in items) if (p.brand != null) p.brand!}.toList() : null);
+}
+
 RsMe _demoMe() => kBizDemo == 'storeapply'
     ? RsMe.fromJson({'store': null, 'suggested_slug': 'noor', 'colors': []})
     : RsMe.fromJson({
@@ -470,27 +569,46 @@ class RsApi {
     return (items: out, unavailable: p.unavailable);
   }
 
-  static Future<RsPage<RsProduct>> catalog({int page = 1, String? search, String collection = 'best'}) async => _demo
-      ? RsPage([
-          for (final p in _demoPicks)
-            RsProduct(
-                id: p.id,
-                name: p.name,
-                image: p.image,
-                basePrice: p.basePrice,
-                markup: 10,
-                profit: (p.basePrice! / 10).round(),
-                price: p.basePrice! + (p.basePrice! / 10).round(),
-                picked: p.id == 67895)
-        ], 1, 1, 4)
-      : _page(
-          await _dio.get('/reseller/catalog', queryParameters: {
-            'page': page,
-            'per_page': 24,
-            'collection': collection,
-            if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
-          }),
-          RsProduct.fromJson);
+  /// What she can add (GET /reseller/catalog, server 839d92c5). [categoryId] includes its sub-departments;
+  /// [collection] best | new | price_asc | price_desc; [minPrice] / [maxPrice] are HER selling price (as the list
+  /// shows it); [facets] asks for the brands of the current filters (≤ 40), returned in [brands].
+  static Future<({RsPage<RsProduct> page, List<String>? brands})> catalog({
+    int page = 1,
+    String? search,
+    String collection = 'best',
+    int? categoryId,
+    int? minPrice,
+    int? maxPrice,
+    bool onSale = false,
+    List<String> brands = const [],
+    bool facets = false,
+  }) async {
+    if (_demo) {
+      return _demoCatalog(
+          search: search,
+          collection: collection,
+          categoryId: categoryId,
+          minPrice: minPrice,
+          maxPrice: maxPrice,
+          onSale: onSale,
+          brands: brands,
+          facets: facets);
+    }
+    final r = await _dio.get('/reseller/catalog', queryParameters: {
+      'page': page,
+      'per_page': 24,
+      'collection': collection,
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (categoryId != null) 'category_id': categoryId,
+      if (minPrice != null) 'min_price': minPrice,
+      if (maxPrice != null) 'max_price': maxPrice,
+      if (onSale) 'on_sale': 1,
+      if (brands.isNotEmpty) 'brands': brands.join(','),
+      if (facets) 'facets': 1,
+    });
+    final b = (r.data as Map)['brands'];
+    return (page: _page(r, RsProduct.fromJson), brands: b is List ? b.map((e) => '$e').where((e) => e.isNotEmpty).toList() : null);
+  }
 
   static Future<int> addPicks(List<int> ids) async => _i(_data(await _dio.post('/reseller/picks', data: {'product_ids': ids}))['added']);
 
@@ -531,3 +649,19 @@ class RsApi {
   static Future<void> withdraw({required String method, String? iban, String? holder, String? bank}) => _dio.post('/reseller/withdraw',
       data: {'method': method, if (iban != null) 'iban': iban, if (holder != null) 'holder': holder, if (bank != null) 'bank': bank});
 }
+
+/// The app's department tree: the same GET /categories the browse screen reads; the home screen's copy if it fails.
+final rsCategoriesProvider = FutureProvider<List<Category>>((ref) async {
+  try {
+    final res = await _dio.get('/categories');
+    final list = (((res.data as Map?)?['data'] as List?) ?? const [])
+        .map((c) => Category.fromJson(Map<String, dynamic>.from(c as Map)))
+        .toList();
+    if (list.isNotEmpty) return list;
+  } catch (_) {
+    final cached = ref.read(homeProvider).categories;
+    if (cached.isNotEmpty) return cached;
+    rethrow;
+  }
+  return ref.read(homeProvider).categories;
+});

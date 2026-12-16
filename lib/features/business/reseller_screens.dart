@@ -860,8 +860,7 @@ class _RsEmpty extends StatelessWidget {
 class _PickCard extends StatelessWidget {
   final RsProduct p;
   final VoidCallback? onTap;
-  final Widget? trailing;
-  const _PickCard({required this.p, this.onTap, this.trailing});
+  const _PickCard({required this.p, this.onTap});
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
@@ -905,12 +904,11 @@ class _PickCard extends StatelessWidget {
                 ]),
               ]),
             ),
-            trailing ??
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: _tealSoft, borderRadius: BorderRadius.circular(9999)),
-                  child: Text('+${p.markup}%', textDirection: TextDirection.ltr, style: _t(13, FontWeight.w800, _tealDeep)),
-                ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(color: _tealSoft, borderRadius: BorderRadius.circular(9999)),
+              child: Text('+${p.markup}%', textDirection: TextDirection.ltr, style: _t(13, FontWeight.w800, _tealDeep)),
+            ),
           ]),
         ),
       );
@@ -1826,8 +1824,103 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// /business/store/add · choose products
+// /business/store/add · choose products. Built from the APPROVED board (Emad 17 Dec 2026):
+//   baahy Marketing/business-with-baahy-2026-12/reseller-add-products-2026-12-17/ (sizes + colours: src/board.py).
+//   1 departments · 2 sub-departments («الكل» first) · 3 products (3rd-level chips, count · sort · filter, tick rows)
+//   4 sort sheet · 5 filter sheet · 6 empty. One selection across the whole flow; back goes up one level.
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+
+/// The board's colours. Dark mode (not on the board) falls back to the app's own tokens.
+class _Ap {
+  final BuildContext c;
+  const _Ap(this.c);
+  bool get _dark => Theme.of(c).brightness == Brightness.dark;
+  Color get page => _dark ? c.col.surface : Colors.white;
+  Color get ink => _dark ? c.col.ink0 : const Color(0xFF08122B);
+  Color get ink2 => _dark ? c.col.ink2 : const Color(0xFF5B6475);
+  Color get hint => _dark ? c.col.ink3 : const Color(0xFF9AA1AD);
+  Color get line => _dark ? c.col.border : const Color(0xFFE6E9EE); // the search box
+  Color get outline => _dark ? c.col.border : const Color(0xFFD5DAE1); // chips, buttons, fields, grab
+  Color get soft => _dark ? c.col.surfaceSoft : const Color(0xFFF6F7F9); // back circle, tiles, photos
+  Color get rule => _dark ? c.col.border : const Color(0xFFF0F2F5); // row and option dividers
+  Color get ring => _dark ? c.col.ink4 : const Color(0xFFC9CED6); // empty tick circle and radio
+  Color get tint => _dark ? _tealDeep.withValues(alpha: 0.22) : const Color(0xFFE9FBFC); // ربحك, «الكل», empty icon
+  Color get off => _dark ? c.col.surfaceSoft : const Color(0xFFEEF0F3); // the disabled button
+}
+
+/// The board's line icons, drawn from its SVG paths (24-unit box).
+class _Ico extends StatelessWidget {
+  final List<List<Offset>> lines;
+  final List<(Offset, double)> circles;
+  final double size, stroke;
+  final Color color;
+  final bool round;
+  const _Ico(this.lines, {this.circles = const [], required this.size, required this.stroke, required this.color, this.round = true});
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _IcoPainter(lines, circles, stroke, color, round));
+}
+
+class _IcoPainter extends CustomPainter {
+  final List<List<Offset>> lines;
+  final List<(Offset, double)> circles;
+  final double stroke;
+  final Color color;
+  final bool round;
+  _IcoPainter(this.lines, this.circles, this.stroke, this.color, this.round);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 24;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke * k
+      ..strokeCap = round ? StrokeCap.round : StrokeCap.butt
+      ..strokeJoin = round ? StrokeJoin.round : StrokeJoin.miter;
+    for (final l in lines) {
+      final path = Path()..moveTo(l.first.dx * k, l.first.dy * k);
+      for (final o in l.skip(1)) {
+        path.lineTo(o.dx * k, o.dy * k);
+      }
+      canvas.drawPath(path, paint);
+    }
+    for (final (o, r) in circles) {
+      canvas.drawCircle(Offset(o.dx * k, o.dy * k), r * k, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_IcoPainter old) => old.color != color || old.stroke != stroke;
+}
+
+Widget _icoBack(Color c) => _Ico(const [
+      [Offset(9, 6), Offset(15, 12), Offset(9, 18)]
+    ], size: 18, stroke: 2.2, color: c);
+Widget _icoSearch(Color c) => _Ico(const [
+      [Offset(20, 20), Offset(16, 16)]
+    ], circles: const [(Offset(11, 11), 7)], size: 18, stroke: 2, color: c, round: false);
+Widget _icoTick() => const _Ico([
+      [Offset(5, 12), Offset(10, 17), Offset(19, 7)]
+    ], size: 14, stroke: 3.4, color: Colors.white);
+Widget _icoSort(Color c) => _Ico(const [
+      [Offset(7, 4), Offset(7, 20)],
+      [Offset(3, 16), Offset(7, 20), Offset(11, 16)],
+      [Offset(17, 20), Offset(17, 4)],
+      [Offset(13, 8), Offset(17, 4), Offset(21, 8)],
+    ], size: 16, stroke: 2, color: c);
+Widget _icoFilter(Color c) => _Ico(const [
+      [Offset(4, 6), Offset(20, 6)],
+      [Offset(7, 12), Offset(17, 12)],
+      [Offset(10, 18), Offset(14, 18)],
+    ], size: 16, stroke: 2, color: c);
+Widget _icoBox() => const _Ico([
+      [Offset(3, 7), Offset(12, 3), Offset(21, 7), Offset(21, 17), Offset(12, 21), Offset(3, 17), Offset(3, 7)],
+      [Offset(3, 7), Offset(12, 11), Offset(21, 7)],
+      [Offset(12, 11), Offset(12, 21)],
+    ], size: 38, stroke: 1.8, color: _tealDeep, round: false);
+
+/// Board breadcrumb separator: «الأقسام ‹ نساء ‹ أحذية نسائية».
+const _crumbSep = ' \u2039 ';
 
 class ResellerAddProductsScreen extends ConsumerStatefulWidget {
   const ResellerAddProductsScreen({super.key});
@@ -1835,20 +1928,53 @@ class ResellerAddProductsScreen extends ConsumerStatefulWidget {
   ConsumerState<ResellerAddProductsScreen> createState() => _ResellerAddProductsScreenState();
 }
 
+/// One step down the departments: a department's sub-departments ([list] false) or its products ([list] true).
+/// [all] = the «الكل» tile: every product of the department, no 3rd-level chips.
+class _AddLevel {
+  final Category cat;
+  final bool list, all;
+  const _AddLevel(this.cat, {this.list = false, this.all = false});
+}
+
+const _rsSorts = [
+  ('best', 'الأكثر مبيعاً'),
+  ('new', 'الأحدث'),
+  ('price_asc', 'السعر من الأقل'),
+  ('price_desc', 'السعر من الأعلى'),
+];
+
+/// The filter sheet's answer. Prices are HER selling price, as the rows show it.
+class _RsFilter {
+  final int? min, max;
+  final bool onSale;
+  final Set<String> brands;
+  const _RsFilter({this.min, this.max, this.onSale = false, this.brands = const {}});
+  int get count => (min != null || max != null ? 1 : 0) + (onSale ? 1 : 0) + (brands.isNotEmpty ? 1 : 0);
+}
+
 class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsScreen> {
   final _q = TextEditingController();
   final _items = <RsProduct>[];
-  final _chosen = <int>{};
-  String _collection = 'best';
-  int _page = 0, _last = 1, _gen = 0;
+
+  /// The selection, one set for the whole flow: product id → the departments open when she ticked it.
+  final _chosen = <int, List<int>>{};
+  final _levels = <_AddLevel>[];
+  Category? _leaf; // the 3rd-level chip on (null = «الكل»)
+  String _sort = 'best';
+  _RsFilter _filter = const _RsFilter();
+  List<String> _brands = const [];
+  int _page = 0, _last = 1, _total = 0, _gen = 0;
   bool _loading = false, _saving = false, _failed = false;
   Timer? _deb;
 
-  @override
-  void initState() {
-    super.initState();
-    _more();
-  }
+  _AddLevel? get _level => _levels.isEmpty ? null : _levels.last;
+  bool get _searching => _q.text.trim().isNotEmpty;
+
+  /// A product list: search results, or a department's products.
+  bool get _listing => _searching || (_level?.list ?? false);
+
+  /// The department the list is drawn from (search inside a department included).
+  int? get _catId => _leaf?.id ?? _level?.cat.id;
 
   @override
   void dispose() {
@@ -1863,23 +1989,42 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
       _items.clear();
       _page = 0;
       _last = 1;
+      _total = 0;
       _loading = false;
       _failed = false;
     });
-    _more();
+    if (_listing) _more();
   }
 
+  Future<({RsPage<RsProduct> page, List<String>? brands})> _fetch(_RsFilter f, {int page = 1, bool facets = false}) =>
+      RsApi.catalog(
+        page: page,
+        search: _q.text,
+        collection: _sort,
+        categoryId: _catId,
+        minPrice: f.min,
+        maxPrice: f.max,
+        onSale: f.onSale,
+        brands: f.brands.toList(),
+        facets: facets,
+      );
+
   Future<void> _more() async {
-    if (_loading || _page >= _last) return;
+    if (_loading || _page >= _last || !_listing) return;
     final gen = _gen;
+    final f = _filter;
     setState(() => _loading = true);
     try {
-      final r = await RsApi.catalog(page: _page + 1, search: _q.text, collection: _collection);
+      final r = await _fetch(f, page: _page + 1, facets: _page == 0);
       if (!mounted || gen != _gen) return;
       setState(() {
-        _items.addAll(r.items);
-        _page = r.page;
-        _last = r.lastPage;
+        _items.addAll(r.page.items);
+        _page = r.page.page;
+        _last = r.page.lastPage;
+        _total = r.page.total;
+        final b = r.brands;
+        // With brands chosen the server's list narrows to them: keep the wider list she chose from.
+        if (b != null) _brands = f.brands.isEmpty ? b : {..._brands, ...f.brands, ...b}.toList();
       });
     } catch (e) {
       // One message, then wait for her retry: no request (and snackbar) on every scroll event.
@@ -1892,11 +2037,90 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
     }
   }
 
+  /// Down one level. A department with sub-departments opens their grid; a sub-department (or one without
+  /// children) opens its products. Sort and filter belong to one department's list.
+  void _open(Category c, {bool all = false}) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final list = all || _levels.isNotEmpty || c.children.isEmpty;
+    _levels.add(_AddLevel(c, list: list, all: all));
+    _leaf = null;
+    _q.clear();
+    _sort = 'best';
+    _filter = const _RsFilter();
+    _brands = const [];
+    _restart();
+  }
+
+  void _chip(Category? c) {
+    if (c?.id == _leaf?.id) return;
+    _leaf = c;
+    _restart();
+  }
+
+  /// Back: out of the search first, then up one level, then off the screen.
+  void _back() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_searching) {
+      _q.clear();
+    } else if (_levels.isNotEmpty) {
+      _levels.removeLast();
+      _leaf = null;
+      _sort = 'best';
+      _filter = const _RsFilter();
+      _brands = const [];
+    } else {
+      context.canPop() ? context.pop() : context.go('/business');
+      return;
+    }
+    _restart();
+  }
+
+  void _toggle(RsProduct p) {
+    if (p.picked) return;
+    setState(() {
+      if (_chosen.remove(p.id) == null) {
+        _chosen[p.id] = [for (final l in _levels) l.cat.id, if (_leaf != null) _leaf!.id];
+      }
+    });
+  }
+
+  Future<void> _pickSort() async {
+    final s = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _Ap(context).page,
+      barrierColor: const Color(0x6108122B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _RsSortSheet(selected: _sort),
+    );
+    if (s == null || s == _sort) return;
+    _sort = s;
+    _restart();
+  }
+
+  Future<void> _pickFilter() async {
+    final f = await showModalBottomSheet<_RsFilter>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _Ap(context).page,
+      barrierColor: const Color(0x6108122B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _RsFilterSheet(
+        value: _filter,
+        brands: _brands,
+        total: _total,
+        count: (f) async => (await _fetch(f)).page.total,
+      ),
+    );
+    if (f == null) return;
+    _filter = f;
+    _restart();
+  }
+
   Future<void> _save() async {
     if (_chosen.isEmpty) return;
     setState(() => _saving = true);
     try {
-      final n = await RsApi.addPicks(_chosen.toList());
+      final n = await RsApi.addPicks(_chosen.keys.toList());
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(n == 1 ? 'أُضيف منتج واحد إلى متجرك' : 'أُضيف ${_products(n)} إلى متجرك')));
@@ -1910,107 +2134,753 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.col.bg,
-      appBar: AppBar(
-        backgroundColor: context.col.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text('إضافة منتجات', style: _t(18, FontWeight.w800, context.col.ink0)),
+    final ap = _Ap(context);
+    final level = _level;
+    final crumbs = [for (final l in _levels) l.cat.nameAr];
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Dark status bar on the white page (the board's 9:41).
+      value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: PopScope(
+        canPop: !_searching && _levels.isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: Scaffold(
+          backgroundColor: ap.page,
+          body: SafeArea(
+            bottom: false,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // Back · title
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                child: Row(children: [
+                  GestureDetector(
+                    onTap: _back,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: ap.soft, shape: BoxShape.circle),
+                      child: _icoBack(ap.ink),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(level?.cat.nameAr ?? 'إضافة منتجات',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(20, FontWeight.w700, ap.ink)),
+                  ),
+                ]),
+              ),
+              if (crumbs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'الأقسام'),
+                      for (var i = 0; i < crumbs.length; i++) ...[
+                        const TextSpan(text: _crumbSep),
+                        TextSpan(text: crumbs[i], style: i == crumbs.length - 1 ? _t(13, FontWeight.w500, ap.ink) : null),
+                      ],
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _t(13, FontWeight.w400, ap.ink2),
+                  ),
+                ),
+              // The search lives on the departments and sub-departments screens (board 1, 2), not on a product list.
+              if (!(level?.list ?? false)) _searchBox(ap),
+              if (_listing && !_searching && level != null && !level.all && level.cat.children.isNotEmpty) _chips(ap, level.cat),
+              if (_listing && !(_page > 0 && _items.isEmpty && !_loading)) _tools(ap),
+              Expanded(
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (!_failed && _listing && n.metrics.axis == Axis.vertical && n.metrics.pixels > n.metrics.maxScrollExtent - 400) {
+                      _more();
+                    }
+                    return false;
+                  },
+                  child: _listing ? _list(ap) : _grid(ap),
+                ),
+              ),
+              _bottomBar(ap),
+            ]),
+          ),
+        ),
       ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+    );
+  }
+
+  Widget _searchBox(_Ap ap) {
+    final level = _level;
+    return Container(
+      height: 44,
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: ap.line)),
+      child: Row(children: [
+        _icoSearch(ap.hint),
+        const SizedBox(width: 8),
+        Expanded(
           child: TextField(
             controller: _q,
             onChanged: (_) {
+              // The view switches at once (departments ↔ results); the request waits for her to pause.
+              _gen++;
+              setState(() {
+                _items.clear();
+                _page = 0;
+                _last = 1;
+                _loading = false;
+                _failed = false;
+              });
               _deb?.cancel();
               _deb = Timer(const Duration(milliseconds: 450), _restart);
             },
-            style: _t(15, FontWeight.w600, context.col.ink0),
+            textInputAction: TextInputAction.search,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            cursorColor: AppColors.primary,
+            style: _t(15, FontWeight.w500, ap.ink),
             decoration: InputDecoration(
-              hintText: 'ابحث عن منتج أو ماركة',
-              hintStyle: _t(14, FontWeight.w500, context.col.ink3),
-              prefixIcon: Icon(Icons.search_rounded, color: context.col.ink3),
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.col.border)),
-              focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+              isDense: true,
+              hintText: level == null ? 'ابحث في منتجات باهي' : 'ابحث في ${level.cat.nameAr}',
+              hintStyle: _t(15, FontWeight.w400, ap.hint),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
             ),
           ),
         ),
-        Padding(
+        if (_searching)
+          GestureDetector(
+            onTap: _back,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: Icon(Icons.close_rounded, size: 18, color: ap.hint)),
+          ),
+      ]),
+    );
+  }
+
+  /// 3rd-level chips, «الكل» first: grey outline off, solid tiffany with white text on.
+  Widget _chips(_Ap ap, Category cat) => SizedBox(
+        height: 44,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: Row(children: [
-            _chip(context, 'الأكثر مبيعاً', _collection == 'best', () {
-              _collection = 'best';
-              _restart();
-            }),
-            const SizedBox(width: 8),
-            _chip(context, 'الأحدث', _collection == 'new', () {
-              _collection = 'new';
-              _restart();
-            }),
-          ]),
+          children: [
+            _RsChip(label: 'الكل', on: _leaf == null, onTap: () => _chip(null)),
+            for (final c in cat.children) ...[
+              const SizedBox(width: 8),
+              _RsChip(label: c.nameAr, on: _leaf?.id == c.id, onTap: () => _chip(c)),
+            ],
+          ],
         ),
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (!_failed && n.metrics.pixels > n.metrics.maxScrollExtent - 400) _more();
-              return false;
-            },
-            child: _items.isEmpty && !_loading
-                ? _failed
-                    ? _RsEmpty(icon: Icons.wifi_off_rounded, text: 'تعذّر تحميل المنتجات', action: 'إعادة المحاولة', onTap: _restart)
-                    : const _RsEmpty(icon: Icons.search_off_rounded, text: 'لا توجد نتائج')
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    itemCount: _items.length + (_page < _last ? 1 : 0),
-                    itemBuilder: (_, i) {
-                      if (i >= _items.length) {
-                        if (_failed && !_loading) {
-                          return Center(
-                              child: TextButton(
-                                  onPressed: () {
-                                    setState(() => _failed = false);
-                                    _more();
-                                  },
-                                  child: const Text('إعادة المحاولة')));
-                        }
-                        return const Padding(
-                            padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
-                      }
-                      final p = _items[i];
-                      final on = _chosen.contains(p.id);
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _PickCard(
-                          p: p,
-                          onTap: p.picked ? null : () => setState(() => on ? _chosen.remove(p.id) : _chosen.add(p.id)),
-                          trailing: p.picked
-                              ? Text('في متجرك', style: _t(12, FontWeight.w700, context.col.ink3))
-                              : Icon(on ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
-                                  size: 28, color: on ? AppColors.primary : context.col.ink4),
-                        ),
-                      );
-                    },
-                  ),
+      );
+
+  /// «{n} منتج» · sort (current label, ⇅) · «تصفية» (with how many filters are on).
+  Widget _tools(_Ap ap) {
+    final sortLabel = _rsSorts.firstWhere((s) => s.$1 == _sort, orElse: () => _rsSorts.first).$2;
+    final n = _filter.count;
+    Widget button(Widget icon, String label, VoidCallback onTap, {int dot = 0}) => GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: ap.outline)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              icon,
+              const SizedBox(width: 6),
+              Text(label, style: _t(14, FontWeight.w500, ap.ink)),
+              if (dot > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  width: 18,
+                  height: 18,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                  child: Text('$dot', style: _t(11, FontWeight.w800, Colors.white)),
+                ),
+              ],
+            ]),
           ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Row(children: [
+        Expanded(
+          child: Text(_page > 0 ? '$_total منتج' : '', style: _t(13, FontWeight.w400, ap.ink2)),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-            child: _PrimaryButton(
-              label: _chosen.isEmpty
-                  ? 'اختر منتجات لإضافتها'
-                  : 'أضف ${_chosen.length == 1 ? 'منتجاً واحداً' : _chosen.length == 2 ? 'منتجين' : _products(_chosen.length)} إلى متجري',
-              busy: _saving,
-              onTap: _chosen.isEmpty ? null : _save,
+        button(_icoSort(ap.ink), sortLabel, _pickSort),
+        const SizedBox(width: 8),
+        button(_icoFilter(ap.ink), 'تصفية', _pickFilter, dot: n),
+      ]),
+    );
+  }
+
+  /// Board 1 (every department, «الأقسام» above) and board 2 (a department: «الكل» first, then its sub-departments).
+  Widget _grid(_Ap ap) {
+    final level = _level;
+    return LayoutBuilder(builder: (context, box) {
+      final tile = (box.maxWidth - 32 - 2 * 10) / 3;
+      final delegate = SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, mainAxisExtent: tile + 44);
+      if (level != null) {
+        return GridView(
+          // Kept by the route's PageStorage, so back from a product list lands where she was (board note).
+          key: PageStorageKey('rs-add-grid-${level.cat.id}'),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          gridDelegate: delegate,
+          children: [
+            _DeptTile(name: 'كل منتجات ${level.cat.nameAr}', all: true, onTap: () => _open(level.cat, all: true)),
+            for (final c in level.cat.children) _DeptTile(name: c.nameAr, image: c.image, onTap: () => _open(c)),
+          ],
+        );
+      }
+      final cats = ref.watch(rsCategoriesProvider);
+      return cats.when(
+        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+        error: (e, _) => _RsEmpty(
+            icon: Icons.wifi_off_rounded,
+            text: 'تعذّر تحميل الأقسام',
+            action: 'إعادة المحاولة',
+            onTap: () => ref.invalidate(rsCategoriesProvider)),
+        data: (list) => CustomScrollView(key: const PageStorageKey('rs-add-grid-top'), slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Text('الأقسام', style: _t(16, FontWeight.w700, ap.ink)),
             ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            sliver: SliverGrid(
+              gridDelegate: delegate,
+              delegate: SliverChildListDelegate(
+                  [for (final c in list) _DeptTile(name: c.nameAr, image: c.image, onTap: () => _open(c))]),
+            ),
+          ),
+        ]),
+      );
+    });
+  }
+
+  Widget _list(_Ap ap) {
+    if (_items.isEmpty && !_loading) {
+      if (_failed) return _RsEmpty(icon: Icons.wifi_off_rounded, text: 'تعذّر تحميل المنتجات', action: 'إعادة المحاولة', onTap: _restart);
+      if (_page == 0) return const SizedBox.shrink(); // a search is still waiting for her to pause
+      return _emptyState(ap);
+    }
+    return ListView.builder(
+      key: ValueKey('rs-add-list-$_gen'), // a new sort, filter or chip starts at the top
+      padding: const EdgeInsets.only(bottom: 12),
+      itemCount: _items.length + (_page < _last || _page == 0 ? 1 : 0),
+      itemBuilder: (_, i) {
+        if (i >= _items.length) {
+          if (_failed && !_loading) {
+            return Center(
+                child: TextButton(
+                    onPressed: () {
+                      setState(() => _failed = false);
+                      _more();
+                    },
+                    child: const Text('إعادة المحاولة')));
+          }
+          return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+        }
+        final p = _items[i];
+        return _AddRow(p: p, on: _chosen.containsKey(p.id), onTap: () => _toggle(p));
+      },
+    );
+  }
+
+  /// Board 6: one way out, up to the department grid.
+  Widget _emptyState(_Ap ap) => ListView(
+        padding: const EdgeInsets.fromLTRB(40, 120, 40, 24),
+        children: [
+          Center(
+            child: Container(
+              width: 84,
+              height: 84,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: ap.tint, shape: BoxShape.circle),
+              child: _icoBox(),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(_searching && _level == null ? 'لا توجد نتائج' : 'لا توجد منتجات متاحة في هذا القسم حالياً',
+              textAlign: TextAlign.center, style: _t(17, FontWeight.w500, ap.ink, h: 1.5)),
+          if (!_searching) ...[
+            const SizedBox(height: 22),
+            Center(
+              child: GestureDetector(
+                onTap: _back,
+                child: Container(
+                  width: 200,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: ap.outline)),
+                  child: Text('تصفّح قسماً آخر', style: _t(16, FontWeight.w500, ap.ink)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+
+  /// «اختر منتجات لإضافتها» (disabled) or «إضافة إلى متجري ({n})» with where the ticks came from above it.
+  Widget _bottomBar(_Ap ap) {
+    final n = _chosen.length;
+    final here = _level?.cat.id;
+    String? sub;
+    if (n > 0 && here != null) {
+      final mine = _chosen.values.where((path) => path.contains(here)).length;
+      final others = n - mine;
+      sub = mine > 0 && others > 0
+          ? 'محدد من هذا القسم: $mine · من أقسام أخرى: $others'
+          : mine > 0
+              ? 'محدد من هذا القسم: $mine'
+              : 'محدد من أقسام أخرى: $others';
+    }
+    final safe = MediaQuery.of(context).viewPadding.bottom;
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, max(12, safe - 4)),
+      decoration: BoxDecoration(color: ap.page, boxShadow: const [
+        BoxShadow(color: Color(0x0F08122B), offset: Offset(0, -6), blurRadius: 20),
+      ]),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (sub != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(sub, textAlign: TextAlign.center, style: _t(12, FontWeight.w400, ap.ink2)),
+          ),
+        GestureDetector(
+          onTap: n == 0 || _saving ? null : _save,
+          child: Container(
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: n == 0 ? ap.off : AppColors.primary, borderRadius: BorderRadius.circular(14)),
+            child: _saving
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Text(n == 0 ? 'اختر منتجات لإضافتها' : 'إضافة إلى متجري ($n)',
+                    style: _t(17, FontWeight.w700, n == 0 ? ap.hint : Colors.white)),
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// Board chip: 34 high, grey outline off, solid tiffany with white text on.
+class _RsChip extends StatelessWidget {
+  final String label;
+  final bool on, latin;
+  final VoidCallback onTap;
+  const _RsChip({required this.label, required this.on, required this.onTap, this.latin = false});
+  @override
+  Widget build(BuildContext context) {
+    final ap = _Ap(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: on ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: on ? AppColors.primary : ap.outline),
+        ),
+        // widthFactor 1: as wide as its label, also inside the brand Wrap.
+        child: Center(
+          widthFactor: 1,
+          child: Text(label,
+              textDirection: latin ? TextDirection.ltr : null,
+              style: latin
+                  ? _t(13, FontWeight.w700, on ? Colors.white : ap.ink)
+                  : _t(14, FontWeight.w500, on ? Colors.white : ap.ink)),
+        ),
+      ),
+    );
+  }
+}
+
+/// A department tile (board): the app's category photo, the name under it. [all] = the «الكل» tile.
+class _DeptTile extends StatelessWidget {
+  final String name;
+  final String? image;
+  final bool all;
+  final VoidCallback onTap;
+  const _DeptTile({required this.name, this.image, this.all = false, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final ap = _Ap(context);
+    final placeholder = Icon(Icons.category_outlined, size: 30, color: ap.hint);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: ColoredBox(
+          color: ap.soft,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: all
+                  ? ColoredBox(
+                      color: ap.tint,
+                      child: Center(child: Text('الكل', style: _t(20, FontWeight.w700, _tealDeep))),
+                    )
+                  : image == null
+                      ? Center(child: placeholder)
+                      : CachedNetworkImage(
+                          imageUrl: image!,
+                          fit: BoxFit.cover,
+                          memCacheWidth: 360,
+                          errorWidget: (_, __, ___) => Center(child: placeholder)),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 1),
+                child: Center(
+                  child: Text(name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: _t(13, FontWeight.w500, ap.ink, h: 1.25)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A product row (board 3): photo with the discount badge · brand · name · سعر البيع · ربحك chip · tick circle,
+/// or «في متجرك» when it is already in her store.
+class _AddRow extends StatelessWidget {
+  final RsProduct p;
+  final bool on;
+  final VoidCallback onTap;
+  const _AddRow({required this.p, required this.on, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final ap = _Ap(context);
+    final was = p.compareAt;
+    final off = was != null && was > p.price ? ((1 - p.price / was) * 100).round() : 0;
+    InlineSpan money(String label, int v) => TextSpan(children: [
+          TextSpan(text: label),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: Text('$v', style: _t(15, FontWeight.w800, ap.ink)),
+            ),
+          ),
+          const TextSpan(text: 'د.ل'),
+        ]);
+    final small = _t(12, FontWeight.w400, ap.ink2);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: ap.rule))),
+        child: Row(children: [
+          SizedBox(
+            width: 72,
+            height: 72,
+            child: Stack(children: [
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
+                    color: ap.soft,
+                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.cover, memCacheWidth: 220),
+                  ),
+                ),
+              ),
+              if (off > 0)
+                PositionedDirectional(
+                  top: 4,
+                  start: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFF08122B), borderRadius: BorderRadius.circular(6)),
+                    child: Text('-$off%', textDirection: TextDirection.ltr, style: _t(10, FontWeight.w800, AppColors.primary)),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if ((p.brand ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(p.brand!.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _t(11, FontWeight.w700, ap.hint).copyWith(letterSpacing: 0.6)),
+                ),
+              Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(14, FontWeight.w500, ap.ink, h: 1.3)),
+              const SizedBox(height: 5),
+              Wrap(spacing: 14, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text.rich(money(p.hasSizes ? 'سعر البيع يبدأ من' : 'سعر البيع', p.price), style: small),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(color: ap.tint, borderRadius: BorderRadius.circular(6)),
+                  child: Text.rich(money('ربحك', p.profit), style: small),
+                ),
+              ]),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          if (p.picked)
+            Text('في متجرك', style: _t(12, FontWeight.w500, ap.ink2))
+          else
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? AppColors.primary : Colors.transparent,
+                shape: BoxShape.circle,
+                border: Border.all(color: on ? AppColors.primary : ap.ring, width: 2),
+              ),
+              child: on ? _icoTick() : null,
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Grab handle (board sheets): 40 × 5, then 14 down to the title.
+Widget _grab(BuildContext context) => Center(
+      child: Container(
+        width: 40,
+        height: 5,
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(color: _Ap(context).outline, borderRadius: BorderRadius.circular(3)),
+      ),
+    );
+
+/// Board 4: four options, radio on the left; one tap chooses and closes.
+class _RsSortSheet extends StatelessWidget {
+  final String selected;
+  const _RsSortSheet({required this.selected});
+  @override
+  Widget build(BuildContext context) {
+    final ap = _Ap(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 10, 18, max(16, MediaQuery.of(context).viewPadding.bottom)),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _grab(context),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text('ترتيب حسب', style: _t(19, FontWeight.w700, ap.ink)),
+        ),
+        for (final (key, label) in _rsSorts)
+          GestureDetector(
+            onTap: () => Navigator.of(context).pop(key),
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              height: 52,
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: ap.rule))),
+              child: Row(children: [
+                Expanded(child: Text(label, style: _t(16, FontWeight.w500, ap.ink))),
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: key == selected
+                        ? Border.all(color: AppColors.primary, width: 7)
+                        : Border.all(color: ap.ring, width: 2),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Board 5: her selling price from / to (outline fields), «عروض فقط», brands as chips, and the live result count.
+class _RsFilterSheet extends StatefulWidget {
+  final _RsFilter value;
+  final List<String> brands;
+  final int total;
+  final Future<int> Function(_RsFilter) count;
+  const _RsFilterSheet({required this.value, required this.brands, required this.total, required this.count});
+  @override
+  State<_RsFilterSheet> createState() => _RsFilterSheetState();
+}
+
+class _RsFilterSheetState extends State<_RsFilterSheet> {
+  late final _min = TextEditingController(text: widget.value.min?.toString() ?? '');
+  late final _max = TextEditingController(text: widget.value.max?.toString() ?? '');
+  late bool _onSale = widget.value.onSale;
+  late final Set<String> _brands = {...widget.value.brands};
+  late int? _n = widget.total;
+  Timer? _deb;
+  int _gen = 0;
+
+  @override
+  void dispose() {
+    _deb?.cancel();
+    _min.dispose();
+    _max.dispose();
+    super.dispose();
+  }
+
+  _RsFilter get _value {
+    var lo = int.tryParse(_min.text.trim());
+    var hi = int.tryParse(_max.text.trim());
+    if (lo != null && hi != null && lo > hi) (lo, hi) = (hi, lo);
+    return _RsFilter(min: lo, max: hi, onSale: _onSale, brands: {..._brands});
+  }
+
+  /// The count on the button follows every change (asked once she pauses).
+  void _changed() {
+    setState(() {});
+    _deb?.cancel();
+    final gen = ++_gen;
+    _deb = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final n = await widget.count(_value);
+        if (mounted && gen == _gen) setState(() => _n = n);
+      } catch (_) {
+        if (mounted && gen == _gen) setState(() => _n = null);
+      }
+    });
+  }
+
+  Widget _price(_Ap ap, TextEditingController c, String label) => Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: ap.outline)),
+        child: Row(children: [
+          Text(label, style: _t(13, FontWeight.w400, ap.hint)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: c,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              textAlign: TextAlign.end,
+              onChanged: (_) => _changed(),
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              cursorColor: AppColors.primary,
+              style: _t(15, FontWeight.w700, ap.ink),
+              // Clear background, outline only (Emad, 2026-10-23): the outline is the box around it.
+              decoration: const InputDecoration(
+                isDense: true,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final ap = _Ap(context);
+    // Chosen brands first, so a chosen one is never lost among the others.
+    final brands = [
+      ...widget.brands.where(_brands.contains),
+      ..._brands.where((b) => !widget.brands.contains(b)),
+      ...widget.brands.where((b) => !_brands.contains(b)),
+    ];
+    final mq = MediaQuery.of(context);
+    Widget label(String t) => Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 8),
+          child: Text(t, style: _t(14, FontWeight.w700, ap.ink)),
+        );
+    return Padding(
+      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: mq.size.height * 0.85),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(18, 10, 18, max(16, mq.viewPadding.bottom)),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _grab(context),
+            Row(children: [
+              Expanded(child: Text('تصفية', style: _t(19, FontWeight.w700, ap.ink))),
+              GestureDetector(
+                onTap: () {
+                  _min.clear();
+                  _max.clear();
+                  _onSale = false;
+                  _brands.clear();
+                  _changed();
+                },
+                child: Text('مسح الكل', style: _t(15, FontWeight.w500, _tealDeep)),
+              ),
+            ]),
+            Flexible(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  label('سعر البيع (د.ل)'),
+                  Row(children: [
+                    Expanded(child: _price(ap, _min, 'من')),
+                    const SizedBox(width: 10),
+                    Expanded(child: _price(ap, _max, 'إلى')),
+                  ]),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    Expanded(child: Text('عروض فقط', style: _t(15, FontWeight.w500, ap.ink))),
+                    Switch.adaptive(
+                      value: _onSale,
+                      onChanged: (v) {
+                        _onSale = v;
+                        _changed();
+                      },
+                      activeTrackColor: AppColors.primary,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ]),
+                  if (brands.isNotEmpty) ...[
+                    label('الماركة'),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final b in brands)
+                        _RsChip(
+                          label: b.toUpperCase(),
+                          latin: true,
+                          on: _brands.contains(b),
+                          onTap: () {
+                            _brands.contains(b) ? _brands.remove(b) : _brands.add(b);
+                            _changed();
+                          },
+                        ),
+                    ]),
+                  ],
+                ]),
+              ),
+            ),
+            const SizedBox(height: 22),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(_value),
+              child: Container(
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(14)),
+                child: Text(_n == null ? 'عرض النتائج' : 'عرض النتائج ($_n)', style: _t(17, FontWeight.w700, Colors.white)),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
