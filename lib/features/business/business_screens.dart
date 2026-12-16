@@ -977,16 +977,24 @@ class _LevelProgress extends StatelessWidget {
               Text('${month.levelName} · حتى ${pctL(month.rate)}', style: _t(18, FontWeight.w900, context.col.ink0)),
             ]),
           ),
-          if (month.nextName != null) ...[
-            Text('التالي', style: _t(12.5, FontWeight.w500, context.col.ink3)),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration:
-                  BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(9999)),
-              child: Text('${month.nextName} · حتى ${pctL(month.nextRate ?? 0)}', style: _t(12, FontWeight.w800, _tealDeep)),
+          if (month.nextName != null)
+            // Shrinks on a narrow phone instead of squeezing the level name to nothing.
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('التالي', style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                        color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(9999)),
+                    child: Text('${month.nextName} · حتى ${pctL(month.nextRate ?? 0)}', style: _t(12, FontWeight.w800, _tealDeep)),
+                  ),
+                ]),
+              ),
             ),
-          ],
         ]),
         const SizedBox(height: 14),
         ClipRRect(
@@ -1008,8 +1016,11 @@ class _LevelProgress extends StatelessWidget {
               ]),
               style: _t(13, FontWeight.w500, context.col.ink2),
             ),
-          const Spacer(),
-          Text('يبدأ العدّ من جديد في ${reset.day} ${months[reset.month - 1]}', style: _t(12, FontWeight.w500, context.col.ink3)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text('يبدأ العدّ من جديد في ${reset.day} ${months[reset.month - 1]}',
+                textAlign: TextAlign.end, style: _t(12, FontWeight.w500, context.col.ink3)),
+          ),
         ]),
         if (next != null && month.nextName != null) ...[
           const SizedBox(height: 8),

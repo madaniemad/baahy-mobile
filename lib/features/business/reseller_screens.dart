@@ -272,7 +272,10 @@ class _RsApplyViewState extends ConsumerState<_RsApplyView> {
           _slugOk = r.ok;
           _slugMsg = r.ok ? 'الرابط متاح' : r.message;
         });
-    } catch (_) {}
+    } catch (_) {
+      // Was silent: she was left at «اختر رابطاً متاحاً» with no reason.
+      if (mounted && _slug.text.trim().toLowerCase() == s) setState(() => _slugMsg = 'تعذّر التحقق من الرابط، تحقق من الاتصال وأعد المحاولة');
+    }
   }
 
   Future<void> _submit() async {
@@ -805,20 +808,17 @@ class _PickCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w800, context.col.ink0, h: 1.35)),
                 const SizedBox(height: 6),
-                Row(children: [
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // Wraps on a narrow phone (iPhone SE) instead of overflowing past the % pill.
+                Wrap(spacing: 18, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.end, children: [
+                  Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('سعر البيع', style: _t(11.5, FontWeight.w500, context.col.ink3)),
                     _money(context, p.price, 19, context.col.ink0),
                   ]),
-                  const SizedBox(width: 18),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('ربحك', style: _t(11.5, FontWeight.w500, context.col.ink3)),
                     _money(context, p.profit, 19, AppColors.success),
                   ]),
-                  if (!p.inStock) ...[
-                    const SizedBox(width: 10),
-                    Text('غير متوفر', style: _t(11.5, FontWeight.w700, AppColors.danger)),
-                  ],
+                  if (!p.inStock) Text('غير متوفر', style: _t(11.5, FontWeight.w700, AppColors.danger)),
                 ]),
               ]),
             ),
@@ -1962,7 +1962,9 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
             _slugOk = r.ok;
             _slugMsg = r.ok ? 'الرابط متاح' : r.message;
           });
-      } catch (_) {}
+      } catch (_) {
+        if (mounted && _ctl('slug').text.trim().toLowerCase() == s) setState(() => _slugMsg = 'تعذّر التحقق من الرابط، تحقق من الاتصال وأعد المحاولة');
+      }
     });
   }
 
