@@ -19,11 +19,13 @@ const _kTiffanyGrad = LinearGradient(
     colors: [Color(0xFF5BE6EE), Color(0xFF1FD7E2), Color(0xFF12BFCB)],
     stops: [0, 0.45, 1]);
 
+/// `winter` is only the saved key: the style is «سماوي» (soft ice-blue ground), with no winter badge or snowflakes
+/// (Emad 16 Dec: no winter / cold angle).
 enum KitStyle { white, tiffany, dark, winter }
 
 extension KitStyleName on KitStyle {
   String get label =>
-      switch (this) { KitStyle.white => 'أبيض', KitStyle.tiffany => 'تيفاني', KitStyle.dark => 'داكن', KitStyle.winter => 'شتوي' };
+      switch (this) { KitStyle.white => 'أبيض', KitStyle.tiffany => 'تيفاني', KitStyle.dark => 'داكن', KitStyle.winter => 'سماوي' };
 }
 
 /// A style's colours (Kit.tsx SK).
@@ -231,23 +233,6 @@ Widget _kitCta(KitData d, _Sk sk, double Function(double) u, {double w = 960, do
       ]),
     );
 
-/// Snowflakes of the winter style.
-List<Widget> _kitFlakes(double Function(double) u, double hBoard) => [
-      for (final f in const [
-        [0.08, 0.05, 90.0],
-        [0.86, 0.09, 64.0],
-        [0.7, 0.02, 40.0],
-        [0.2, 0.15, 36.0],
-        [0.93, 0.33, 46.0],
-        [0.03, 0.42, 56.0]
-      ])
-        Positioned(
-          left: u(1080 * f[0]),
-          top: u(hBoard * f[1]),
-          child: Icon(Icons.ac_unit_rounded, size: u(f[2]), color: _kTealDark.withValues(alpha: 0.35)),
-        ),
-    ];
-
 Widget _kitBg(_Sk sk) => Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(color: sk.bg, gradient: sk.grad)));
 
 // ── 1. one product, 4:5 or 1:1 (kit-3, kit-4) ────────────────────────────────────────────────────────────────
@@ -276,22 +261,11 @@ class KitPostOne extends StatelessWidget {
         final tileTop = square ? 64.0 : 80.0, tileH = square ? 520.0 : 740.0;
         return Stack(children: [
           _kitBg(sk),
-          if (style == KitStyle.winter) ..._kitFlakes(u, hB),
           Positioned(
             left: u(60),
             top: u(tileTop),
             child: _KitTile(image: p.image, w: u(960), h: u(tileH), u: u, shadow: sk.tileShadow, border: sk.tileBorder),
           ),
-          if (style == KitStyle.winter)
-            Positioned(
-              left: u(78),
-              top: u(tileTop + 26),
-              child: Container(
-                padding: EdgeInsets.fromLTRB(u(22), u(8), u(22), u(6)),
-                decoration: BoxDecoration(color: _kTealDark, borderRadius: BorderRadius.circular(9999)),
-                child: Text('مختارات الشتاء', style: _t(u(26), FontWeight.w700, Colors.white)),
-              ),
-            ),
           if (showName && d.firstName.isNotEmpty)
             Positioned(right: u(78), top: u(tileTop + 26), child: _kitNameChip(d.firstName, u(32), sk, bg: Colors.white)),
           Positioned(
@@ -344,7 +318,6 @@ class KitPostGrid extends StatelessWidget {
           final ch = (areaH - (rows - 1) * gy) / rows - capH;
           return Stack(children: [
             _kitBg(sk),
-            if (style == KitStyle.winter) ..._kitFlakes(u, 1350),
             Positioned(
               right: u(60),
               top: u(66),

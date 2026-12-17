@@ -2,7 +2,7 @@ part of 'business_screens.dart';
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // Share kit STORIES 9:16 (board kit-stories-APPROVED-v2, Emad 17 Dec 2026). Source: baahy-ad src/earn/KitStory.tsx.
-// They replace the old beige BizShareCard. Same family as the kit posts: styles white / tiffany / dark / winter,
+// They replace the old beige BizShareCard. Same family as the kit posts: styles white / tiffany / dark / سماوي (key winter),
 // real product tiles (fitted, never cropped), and one code ticket on every story. Wording: «كود الخصم», «10%*» and
 // «للعملاء الجدد · *تطبق الشروط»; the cap is never shown (checkout shows it). Text stays out of the top 250 px and
 // the bottom 250 px (Instagram / WhatsApp draw their own controls there).
@@ -15,11 +15,10 @@ List<BoxShadow> _storyTileShadow(_Sk sk, double Function(double) u) => sk.dark
     ? [BoxShadow(color: const Color(0x66000000), blurRadius: u(60), offset: Offset(0, u(24)))]
     : [BoxShadow(color: const Color(0x1A08122B), blurRadius: u(44), offset: Offset(0, u(18)))];
 
-/// The style's ground; the winter style adds its snowflakes.
+/// The style's ground.
 List<Widget> _storyGround(KitStyle st, _Sk sk, double Function(double) u, {Gradient? whiteGrad}) => [
       Positioned.fill(
           child: DecoratedBox(decoration: BoxDecoration(color: sk.bg, gradient: st == KitStyle.white ? whiteGrad : sk.grad))),
-      if (st == KitStyle.winter) ..._kitFlakes(u, _kStoryH),
     ];
 
 /// The code ticket on every story: «حمّل تطبيق باهي واستخدم كود الخصم», her code, «خصم 10%* على طلبك الأول»,
