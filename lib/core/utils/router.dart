@@ -55,6 +55,7 @@ import '../shell/main_shell.dart';
 import '../../features/business/business_screens.dart';
 import '../../features/business/business_api.dart' show bizDemoOn;
 import '../../features/orders/demo/order_demo.dart' show orderDemoOn;
+import '../../features/cards/cards_screens.dart';
 
 final _rootNavKey     = GlobalKey<NavigatorState>(debugLabel: 'root');
 final _homeNavKey     = GlobalKey<NavigatorState>(debugLabel: 'home');
@@ -137,6 +138,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         return campaignRoute(offersSlug,
             vendorId: int.tryParse(uri.queryParameters['vendor'] ?? ''),
             categoryId: int.tryParse(uri.queryParameters['category'] ?? ''));
+      }
+      // Prepaid cards: baahy://cards(/ID), baahy://my-cards, baahy://cards-ready/ORDER.
+      if (uri.scheme == 'baahy' && const {'cards', 'my-cards', 'cards-ready'}.contains(uri.host)) {
+        if (uri.host == 'cards') return segs.isNotEmpty && int.tryParse(segs.first) != null ? '/cards/${segs.first}' : '/cards';
+        if (uri.host == 'cards-ready' && segs.isNotEmpty && int.tryParse(segs.first) != null) return '/orders/${segs.first}/cards-ready';
+        return '/my-cards';
+      }
+      // Her own cards need her account (the debug preview fakes the answers).
+      if ((path == '/my-cards' || (path.startsWith('/orders/') && path.endsWith('/cards-ready'))) &&
+          !ref.read(authProvider).isLoggedIn && !cardsDemoOn) {
+        return '/signin';
       }
       // '/chat' is here too: baahy AI is signed-in only, and gating it at the
       // router means a deep link can't bypass the hidden entry points.
@@ -229,7 +241,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/checkout',   builder: (_, __) => const CheckoutScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/order-confirmed', builder: (ctx, state) {
         final data = state.extra;
-        return data is Map<String, dynamic> ? OrderConfirmedScreen(data: data) : _badLink(ctx);
+        if (data is! Map<String, dynamic>) return _badLink(ctx);
+        // Prepaid cards in the order: «بطاقاتك جاهزة» (codes as they are issued, and the products part of a
+        // mixed order), board 2 of 17 Dec 2026.
+        final cardsOrder = int.tryParse('${data['cards_order_id'] ?? (data['is_voucher'] == true || data['is_voucher'] == 1 ? data['id'] : '')}');
+        if (cardsOrder != null) return CardsReadyScreen(key: ValueKey('cards-ready-$cardsOrder'), orderId: cardsOrder);
+        return OrderConfirmedScreen(data: data);
       }),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/orders',     builder: (_, __) => const OrdersScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/orders/:id', builder: (ctx, state) {
@@ -244,6 +261,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                 orderId: id,
                 returnDeadline: state.extra is DateTime ? state.extra as DateTime : null,
               );
+      }),
+      // Prepaid cards «الكروت» (boards approved 17 Dec 2026).
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/cards', builder: (_, __) => const CardsDepartmentScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/cards/:id', builder: (ctx, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        return id == null ? _badLink(ctx) : CardBrandScreen(key: ValueKey('card-brand-$id'), productId: id);
+      }),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/my-cards', builder: (_, __) => const MyCardsScreen()),
+      // «بطاقاتك جاهزة» after payment: issuing → codes (or the failure block).
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/orders/:id/cards-ready', builder: (ctx, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        return id == null ? _badLink(ctx) : CardsReadyScreen(key: ValueKey('cards-ready-$id'), orderId: id);
       }),
       // Pushable assistant — same screen as /assistant tab but with back button
       // Pass a String via extra to pre-fill and auto-send an initial message

@@ -18,6 +18,7 @@ import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../../business/business_screens.dart';
+import '../../cards/cards_screens.dart' show cardsEnabledProvider;
 
 const _kActiveStatuses = ['out_for_delivery'];
 
@@ -240,6 +241,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
               label: context.s.myOrders,
               onTap: () => safePush(context, '/orders'),
             ),
+            // «كروتي»: her prepaid cards (only while the cards department is on for her).
+            if (ref.watch(cardsEnabledProvider))
+              _MenuRow(
+                icon: Icons.credit_card_outlined,
+                label: context.tr('كروتي', 'My cards'),
+                onTap: () => safePush(context, '/my-cards'),
+              ),
             _MenuRow(
               icon: Icons.location_on_outlined,
               label: context.s.myAddresses,

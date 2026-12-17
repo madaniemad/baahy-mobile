@@ -39,6 +39,7 @@ import '../../../core/services/version_gate.dart';
 import '../../../core/services/analytics_service.dart';
 import '../../misc/force_update_screen.dart';
 import '../../../core/utils/responsive.dart';
+import '../../cards/cards_screens.dart' show CardsHomeStrip;
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 part '../widgets/home_screen_widgets.dart';
@@ -275,6 +276,9 @@ class HomeScreen extends ConsumerWidget {
                     child: _CategoriesGrid(categories: home.categories),
                   ),
                 ),
+
+              // «اشحن رصيدك»: prepaid cards strip under the category circles (hidden while the department is off).
+              const SliverToBoxAdapter(child: CardsHomeStrip()),
 
               // Promise strip
               SliverToBoxAdapter(

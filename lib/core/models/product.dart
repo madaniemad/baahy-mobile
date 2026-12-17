@@ -53,6 +53,9 @@ class Product {
   /// expired or wrong, never exchanged. Null = the normal rules (and always null while the server
   /// switch is off or on an older API).
   final ReturnRule? returnRule;
+  /// A prepaid card (17 Dec 2026): bought online only, its own order, no delivery, coupon or offer.
+  /// Set by the cards screens (CardsApi.cartProduct) or the server's `is_card`, and kept in the saved cart.
+  final bool isCard;
 
   const Product({
     required this.id,
@@ -88,6 +91,7 @@ class Product {
     this.family,
     this.tripoliOnly = false,
     this.returnRule,
+    this.isCard = false,
   });
 
   /// True for products created within the last 14 days.
@@ -118,6 +122,7 @@ class Product {
     'name': name,
     'name_ar': nameAr,
     if (tripoliOnly) 'tripoli_only': true,
+    if (isCard) 'is_card': true,
     // Kept so a saved cart still shows the personal-items note after a restart.
     if (returnRule != null) 'return_rule': returnRule!.toJson(),
     'sku': sku,
@@ -201,6 +206,7 @@ class Product {
     family: ProductFamily.tryParse(j['family']),
     tripoliOnly: j['tripoli_only'] == true || j['tripoli_only'] == 1,
     returnRule: ReturnRule.tryParse(j['return_rule']),
+    isCard: j['is_card'] == true || j['is_card'] == 1,
   );
 
   static DateTime? _parseDate(dynamic raw) {

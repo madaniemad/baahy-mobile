@@ -10,6 +10,7 @@ import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../vendor/widgets/stores_tab.dart';
 import '../../campaign/widgets/campaign_widgets.dart';
+import '../../cards/cards_screens.dart' show CardsCategoryTile, cardsEnabledProvider;
 
 const _kCols = 3;
 const _kGap = 10.0;
@@ -101,8 +102,10 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     final activeIdx = _activeCategoryId == null
         ? -1
         : categories.indexWhere((c) => c.id == _activeCategoryId);
-    final activeRow = activeIdx == -1 ? -1 : activeIdx ~/ _kCols;
-    final rowCount = (categories.length / _kCols).ceil();
+    // «الكروت» is the first cell while the cards department is on for her; the categories follow it.
+    final lead = ref.watch(cardsEnabledProvider) ? 1 : 0;
+    final activeRow = activeIdx == -1 ? -1 : (activeIdx + lead) ~/ _kCols;
+    final rowCount = ((categories.length + lead) / _kCols).ceil();
 
     final activeCategory = activeIdx == -1 ? null : categories[activeIdx];
 
@@ -276,10 +279,13 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                               delegate: SliverChildBuilderDelegate(
                                 (ctx, rowIdx) {
                                   final start = rowIdx * _kCols;
-                                  final end =
-                                      min(start + _kCols, categories.length);
-                                  final rowCats =
-                                      categories.sublist(start, end);
+                                  final end = min(start + _kCols,
+                                      categories.length + lead);
+                                  // null = the cards tile.
+                                  final rowCats = [
+                                    for (var k = start; k < end; k++)
+                                      k < lead ? null : categories[k - lead],
+                                  ];
                                   final isActiveRow = rowIdx == activeRow;
 
                                   return Column(
@@ -297,25 +303,29 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                                               const SizedBox(width: _kGap),
                                             Expanded(
                                               flex: (j < rowCats.length &&
-                                                      rowCats[j].id ==
+                                                      rowCats[j] != null &&
+                                                      rowCats[j]!.id ==
                                                           _activeCategoryId)
                                                   ? 4
                                                   : 3,
-                                              child: j < rowCats.length
-                                                  ? _CategoryCard(
-                                                      category: rowCats[j],
-                                                      label: isAr
-                                                          ? rowCats[j].nameAr
-                                                          : rowCats[j].name,
-                                                      isDark: isDark,
-                                                      onTap: () =>
-                                                          _selectCategory(
-                                                        rowCats[j].id,
-                                                        rowCats[j].id ==
-                                                            _activeCategoryId,
-                                                      ),
-                                                    )
-                                                  : const SizedBox(),
+                                              child: j >= rowCats.length
+                                                  ? const SizedBox()
+                                                  : rowCats[j] == null
+                                                      ? CardsCategoryTile(
+                                                          isDark: isDark)
+                                                      : _CategoryCard(
+                                                          category: rowCats[j]!,
+                                                          label: isAr
+                                                              ? rowCats[j]!.nameAr
+                                                              : rowCats[j]!.name,
+                                                          isDark: isDark,
+                                                          onTap: () =>
+                                                              _selectCategory(
+                                                            rowCats[j]!.id,
+                                                            rowCats[j]!.id ==
+                                                                _activeCategoryId,
+                                                          ),
+                                                        ),
                                             ),
                                           ],
                                         ],

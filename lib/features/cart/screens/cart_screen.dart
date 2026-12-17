@@ -83,8 +83,13 @@ final _cartRecommendedProvider = FutureProvider.autoDispose<List<Product>>((ref)
 
 List<Widget> _buildGroupedItems(BuildContext context, List<CartItem> items) {
   final isAr = context.isAr;
+  final result = <Widget>[];
+  // Prepaid cards first, under no seller (customers never see a provider), then the products by seller.
+  for (final item in items.where((i) => i.product.isCard)) {
+    result.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: _CartItemCard(item: item)));
+  }
   final Map<String, List<CartItem>> groups = {};
-  for (final item in items) {
+  for (final item in items.where((i) => !i.product.isCard)) {
     final vendorName = item.product.vendor != null
         ? (isAr && item.product.vendor!.storeNameAr.isNotEmpty
             ? item.product.vendor!.storeNameAr
@@ -93,7 +98,6 @@ List<Widget> _buildGroupedItems(BuildContext context, List<CartItem> items) {
     groups.putIfAbsent(vendorName, () => []).add(item);
   }
   final multiVendor = groups.length > 1;
-  final result = <Widget>[];
   for (final entry in groups.entries) {
     if (multiVendor) {
       result.add(Padding(
@@ -458,17 +462,19 @@ class _CartBodyState extends ConsumerState<_CartBody> {
             // ── Free shipping banner ──────────────────────────────────────
             // Don't nag "spend X more for free delivery" at someone whose coupon
             // already gives it.
-            if (cart.freeShippingThreshold != null && cart.freeShippingRemaining > 0
+            // Prepaid cards: why cash on delivery is off (board 2, 17 Dec 2026).
+            if (cart.hasCards) const _CardsCodNote(),
+            if (!cart.cardsOnly && cart.freeShippingThreshold != null && cart.freeShippingRemaining > 0
                 && !cart.couponFreeShipping)
               _FreeShippingProgressBanner(
                 remaining: cart.freeShippingRemaining,
-                subtotal: cart.subtotal,
+                subtotal: cart.productSubtotal,
                 threshold: cart.freeShippingThreshold!),
-            if (cart.freeShippingThreshold != null && cart.subtotal >= cart.freeShippingThreshold!)
+            if (!cart.cardsOnly && cart.freeShippingThreshold != null && cart.productSubtotal >= cart.freeShippingThreshold!)
               _FreeShippingAchievedBanner(saved: cart.deliveryFee),
 
             // ── Delivery header ───────────────────────────────────────────
-            Builder(builder: (_) {
+            if (!cart.cardsOnly) Builder(builder: (_) {
               final rate = ref.watch(cityShippingRateProvider);
               return _DeliveryCountdown(
                 deliveryDays: rate?.deliveryDays ?? rate?.etaMin ?? 1);
@@ -539,7 +545,7 @@ class _CartBodyState extends ConsumerState<_CartBody> {
             const SizedBox(height: 16),
 
             // ── Loyalty points banner ─────────────────────────────────────
-            _LoyaltyPointsBanner(subtotal: cart.subtotal),
+            if (!cart.cardsOnly) _LoyaltyPointsBanner(subtotal: cart.productSubtotal),
 
             const SizedBox(height: 16),
 
@@ -554,7 +560,7 @@ class _CartBodyState extends ConsumerState<_CartBody> {
             const SizedBox(height: 20),
 
             // ── First-order coupon banner ─────────────────────────────────
-            _AutoOfferBanner(),
+            if (!cart.cardsOnly) _AutoOfferBanner(),
 
             // ── Order summary ─────────────────────────────────────────────
             _OrderSummary(cart: cart),
@@ -597,7 +603,9 @@ class _CartBodyState extends ConsumerState<_CartBody> {
                   PositionedDirectional(
                     end: 16,
                     // Same rule as the summary: no total until delivery is known.
-                    child: Text(cart.deliveryFeeKnown
+                    child: Text(cart.hasCards && !cart.cardsOnly
+                        ? '${fmtPrice(cart.subtotal - cart.discountAmount)} ${context.s.lydUnit}'
+                        : cart.deliveryFeeKnown
                         ? '${fmtPrice(cart.total)} ${context.s.lydUnit}' : '—',
                       style: const TextStyle(fontFamily: 'PlusJakartaSans',
                         fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFFE8FFFE))),
@@ -964,6 +972,7 @@ class _CartItemCard extends ConsumerWidget {
                     ),
                   ]);
                 }),
+                if (item.product.isCard) const _CardLineTag(),
                 // Rating (only when the product has reviews)
                 Builder(builder: (_) {
                   final rating = item.product.averageRating ?? 0;
@@ -1523,8 +1532,14 @@ class _OrderSummary extends StatelessWidget {
         border: Border.all(color: context.col.border),
       ),
       child: Column(children: [
-        _Row(context.s.subtotal,
-          '${fmtPrice(cart.subtotal)} ${context.s.lyd}'),
+        if (cart.hasCards) ...[
+          // Prepaid cards (board 2): products and cards apart; delivery is priced at checkout.
+          if (!cart.cardsOnly)
+            _Row(context.tr('المنتجات', 'Products'), '${fmtPrice(cart.productSubtotal)} ${context.s.lyd}'),
+          _Row(context.tr('الكروت', 'Prepaid cards'), '${fmtPrice(cart.cardsSubtotal)} ${context.s.lyd}'),
+        ] else
+          _Row(context.s.subtotal,
+            '${fmtPrice(cart.subtotal)} ${context.s.lyd}'),
         if (cart.discountAmount > 0)
           _Row(context.s.discount,
             '− ${fmtPrice(cart.discountAmount)} ${context.s.lyd}',
@@ -1536,6 +1551,10 @@ class _OrderSummary extends StatelessWidget {
         // figure would invent a price for a city we have not looked up — and the total is
         // unknowable for the same reason, so it stays blank too rather than quietly
         // omitting delivery from a figure the customer reads as final.
+        if (cart.hasCards && !cart.cardsOnly)
+          _Row(context.s.shipping, context.tr('يُحسب في الخطوة التالية', 'Calculated at the next step'),
+            valueColor: context.col.ink3, valueFont: 'Manrope')
+        else if (!cart.cardsOnly)
         _Row(context.s.shipping,
           !cart.deliveryFeeKnown
             ? '—'
@@ -1547,7 +1566,9 @@ class _OrderSummary extends StatelessWidget {
             ? AppColors.success : null),
         Divider(height: 20, color: context.col.border),
         _Row(context.tr('الإجمالي', 'Total'),
-          cart.deliveryFeeKnown ? '${fmtPrice(cart.total)} ${context.s.lyd}' : '—',
+          cart.hasCards && !cart.cardsOnly
+            ? '${fmtPrice(cart.subtotal - cart.discountAmount)} ${context.s.lyd}'
+            : cart.deliveryFeeKnown ? '${fmtPrice(cart.total)} ${context.s.lyd}' : '—',
           bold: true, fontSize: 18),
         const SizedBox(height: 2),
         Row(children: [
@@ -1565,8 +1586,9 @@ class _Row extends StatelessWidget {
   final Color? valueColor;
   final bool bold;
   final double fontSize;
+  final String valueFont;
   const _Row(this.label, this.value,
-    {this.valueColor, this.bold = false, this.fontSize = 14});
+    {this.valueColor, this.bold = false, this.fontSize = 14, this.valueFont = 'PlusJakartaSans'});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1581,7 +1603,7 @@ class _Row extends StatelessWidget {
       const Spacer(),
       // Value (second = LEFT in RTL)
       Text(value, style: TextStyle(
-        fontFamily: 'PlusJakartaSans', fontSize: fontSize,
+        fontFamily: valueFont, fontFamilyFallback: const ['Tajawal'], fontSize: valueFont == 'PlusJakartaSans' ? fontSize : fontSize - 1.5,
         fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
         color: valueColor ?? context.col.ink0)),
     ]),
@@ -1592,3 +1614,49 @@ class _Row extends StatelessWidget {
 /// it must be reversed to read "- 1 +" as well.
 List<Widget> _stepperOrder(BuildContext context, List<Widget> rtlOrder) =>
     context.isAr ? rtlOrder : rtlOrder.reversed.toList();
+
+
+/// Prepaid cards in the cart (board 2, 17 Dec 2026): one note at the top on why cash on delivery is off.
+class _CardsCodNote extends StatelessWidget {
+  const _CardsCodNote();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+    decoration: BoxDecoration(
+      color: context.col.surfaceSoft,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(children: [
+      Icon(Icons.info_outline_rounded, size: 16, color: context.col.ink2),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(context.tr('الدفع عند الاستلام غير متاح لأن السلة فيها بطاقات شحن',
+            'Cash on delivery is off because the cart has prepaid cards'),
+          style: TextStyle(fontSize: 12, color: context.col.ink1, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
+      ),
+    ]),
+  );
+}
+
+/// «بطاقة رقمية · تصل فوراً» on a card line, in place of a delivery date.
+class _CardLineTag extends StatelessWidget {
+  const _CardLineTag();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: context.col.surfaceSoft, borderRadius: BorderRadius.circular(4)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.bolt_rounded, size: 12, color: AppColors.teal700),
+        const SizedBox(width: 2),
+        Text(context.tr('بطاقة رقمية · تصل فوراً', 'Digital card · instant'),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.col.ink1,
+            fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
+      ]),
+    ),
+  );
+}

@@ -354,7 +354,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// carried through the Mobicash / Masarat sheets' results.
   static Map<String, dynamic> _carrySplit(dynamic d) => d is Map
       ? {
-          for (final k in const ['orders', 'order_ids', 'order_numbers', 'amount_due'])
+          for (final k in const ['orders', 'order_ids', 'order_numbers', 'amount_due', 'cards_order_id'])
             if (d[k] != null) k: d[k],
         }
       : const {};
@@ -365,6 +365,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// Empty for a one-order checkout, so that screen stays exactly as before.
   Map<String, dynamic> _splitExtra(dynamic src) {
     if (src is! Map) return const {};
+    // Prepaid cards: the order «بطاقاتك جاهزة» opens on (the router shows it instead of this screen).
+    if (src['cards_order_id'] != null) return {..._splitExtraOrders(src), 'cards_order_id': src['cards_order_id']};
+    return _splitExtraOrders(src);
+  }
+
+  Map<String, dynamic> _splitExtraOrders(Map src) {
     final out = <String, dynamic>{};
     final orders = src['orders'];
     final nums = src['order_numbers'];
@@ -485,6 +491,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       }
     }
     if (items.isEmpty) return whole();
+    // Prepaid cards are in no delivery: they always go with what she orders.
+    items.addAll(real.items.where((c) => c.product.isCard));
     final lines = [for (final i in items) (productId: i.productId, variationId: i.variationId, quantity: i.quantity)];
     var sub = real.copyWith(items: items, clearCoupon: true);
     var pending = false;
@@ -723,7 +731,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   void _showPaymentSheet(List methods, double cartTotal) {
     // The cart this checkout orders (only the selected deliveries' lines when one is unselected).
     final cart = _selection().cart;
-    final blocks = _offerBlocksWallet(cart);
+    final cards = _orderHasCards;
+    final blocks = _offerBlocksWallet(cart) || cards;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -734,7 +743,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         // Only call the wallet blocked when NOTHING of it can be used. With topped-up
         // money present the sheet should offer that portion, not refuse the whole balance.
         walletBlockedNote: (blocks && _walletSpendable <= 0)
-            ? _walletBlockedNote(cart, context.isAr)
+            ? (cards && !_offerBlocksWallet(cart)
+                ? context.tr('رصيد المكافآت لا يُستخدم لشراء بطاقات الشحن', 'Reward credit cannot pay for prepaid cards')
+                : _walletBlockedNote(cart, context.isAr))
             : null,
         initialUseWallet: _useWallet,
         initialWalletAmount: _walletAmountCtrl.text,
@@ -745,9 +756,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         walletBalance: blocks ? _walletSpendable : _walletBalance,
         walletLoading: _walletLoading,
         cartTotal: cartTotal,
-        codAllowed: _codAllowedForAddress,
+        codAllowed: cards || _codAllowedForAddress,
         codNote: _userCodBlocked ? context.s.codBlockedForAccount : null,
         methods: methods,
+        disabledMethods: _cardsDisabledMethods(context, cards),
         onTopUp: () {
           Navigator.of(context).pop();
           safePush(context, '/wallet').then((_) => _loadWallet());
@@ -841,7 +853,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Future<void> _placeOrder() async {
     if (_loading) return; // re-entrancy guard: a second tap while the order request is in flight
     if (_orderingBlocked) return; // the button is disabled too; the card at the top says why
-    if (_selectedAddress == null || _selectedAddress!.isEmpty) {
+    // Prepaid cards only: nothing is delivered, so no address is asked for (board 2).
+    final cardsOnly = ref.read(reorderSessionProvider) == null && _selection().cart.cardsOnly;
+    if (!cardsOnly && (_selectedAddress == null || _selectedAddress!.isEmpty)) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(context.s.pleaseSelectAddr)));
       return;
@@ -849,7 +863,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     // A Tripoli address with no location on the map: ask for it now, and save it on the address
     // so it is asked once (Emad, 2026-10-18 — drivers need the exact point and the area).
-    if (deliveryPinRequired((_selectedAddress!['city'] ?? '').toString())
+    if (!cardsOnly && deliveryPinRequired((_selectedAddress!['city'] ?? '').toString())
         && (_selectedAddress!['latitude'] == null || _selectedAddress!['longitude'] == null)) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(context.tr('حدد موقع التوصيل على الخريطة', 'Set your delivery location on the map'))));
@@ -859,7 +873,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     // The area inside the city (Emad, 2026-11-21): an address pinned before areas were asked, or whose
     // area belongs to another city, is asked for it now — the map's confirm step requires one.
-    if (deliveryPinRequired(_addressCity)) {
+    if (!cardsOnly && deliveryPinRequired(_addressCity)) {
       final areas = await ref.read(areaExtraFeesProvider(_addressCity).future);
       if (!mounted) return;
       final areaId = _selectedAddress!['area_id'];
@@ -875,12 +889,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final isReorder = reorderSession != null;
 
     // The server refuses a city it does not deliver to; say so before anything is charged.
-    if (_addressIncomplete) {
+    if (!cardsOnly && _addressIncomplete) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.s.cityMissing)));
       await _completeSelectedAddress();
       return;
     }
-    if (_cityUnserviceable) {
+    if (!cardsOnly && _cityUnserviceable) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(context.s.cityNotServed),
           backgroundColor: AppColors.danger));
@@ -998,10 +1012,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       shownFee = orderDeliveryFee;
       shownTotal = orderTotal;
       final couponCode = isReorder ? null : cart.couponCode;
-      final addr = _selectedAddress!;
+      final addr = _selectedAddress ?? const <String, dynamic>{};
       // Same rule as the build method: the wallet cap follows the coupon actually applied, and
       // an unresolved offer caps it to the topped-up part.
-      final blocks = _offerBlocksWallet(cart);
+      final blocks = _offerBlocksWallet(cart) || (!isReorder && cart.hasCards);
       final cap = blocks ? _walletSpendable : _walletBalance;
       final walletActive = _useWallet && cap > 0;
       final maxUse = walletActive ? (cap < orderTotal ? cap : orderTotal) : 0.0;
@@ -1034,6 +1048,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           'use_wallet_partial': true,
           'wallet_amount': walletDeduct,
         },
+        // A cards-only order sends no address: nothing is delivered (the server asks for none).
+        if (!cardsOnly) ...{
         'shipping_name': addr['name'] ?? addr['label'] ?? '',
         'shipping_phone': addr['phone'] ?? '',
         'shipping_city': addr['city'] ?? '',
@@ -1043,9 +1059,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         if (addr['area_id'] != null) 'shipping_area_id': addr['area_id'],
         // This build asks for the area, so the server holds the order to one (2026-11-21).
         'area_picker': 1,
+        },
         // Charged by distance only when the fee shown was the distance fee (server CustomerDeliveryFee).
-        if (_distanceFee(isReorder ? _selectedRate : (_hasAddressCity ? _selectedRate : cart.cityRate),
-                orderItems.map((i) => i.productId), orderSubtotal) != null)
+        if (!cardsOnly && _distanceFee(isReorder ? _selectedRate : (_hasAddressCity ? _selectedRate : cart.cityRate),
+                orderItems.where((i) => !i.product.isCard).map((i) => i.productId),
+                isReorder ? orderSubtotal : cart.productSubtotal) != null)
           'distance_fee': 1,
         if (couponCode != null) 'coupon_code': couponCode,
         if (_notesCtrl.text.trim().isNotEmpty) 'notes': _notesCtrl.text.trim(),
@@ -2058,13 +2076,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// The cart's header-city rate is used only while no address is chosen yet.
   /// The collection fee applies to Tripoli-hub deliveries only, like the server.
   ({double fee, bool known}) _cartDelivery(CartState cart) {
-    if (cart.couponFreeShipping) return (fee: 0.0, known: true);
+    if (cart.couponFreeShipping || cart.cardsOnly) return (fee: 0.0, known: true);
     final rate = _hasAddressCity ? _selectedRate : cart.cityRate;
     if (rate == null) return (fee: 0.0, known: false);
-    final base = rate.effectiveRate(cart.subtotal);
+    // Prepaid cards are not delivered: the fee is on the products alone (server CheckoutQuote::withCards).
+    final base = rate.effectiveRate(cart.productSubtotal);
     if (base == 0) return (fee: 0.0, known: true); // free shipping — waive collection fee too
     // By distance inside Tripoli, at most 20: replaces the flat fee and everything folded into it.
-    final byDistance = _distanceFee(rate, cart.items.map((i) => i.productId), cart.subtotal);
+    final byDistance = _distanceFee(rate, cart.items.where((i) => !i.product.isCard).map((i) => i.productId), cart.productSubtotal);
     if (byDistance != null) return (fee: byDistance, known: true);
     return (fee: base + cart.collectionFeeFor(rate) + _farAreaFee(rate), known: true);
   }
@@ -2162,6 +2181,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   bool get _userCodBlocked => ref.read(currentUserProvider)?.codBlocked == true;
 
+  /// Prepaid cards (board 2): the methods a card order cannot use, with the reason shown on them.
+  Map<String, String> _cardsDisabledMethods(BuildContext context, bool hasCards) => hasCards
+      ? {
+          'cash_on_delivery': context.tr('غير متاح للبطاقات الرقمية', 'Not available for digital cards'),
+          'lypay': context.tr('غير متاح للبطاقات الرقمية لأن تأكيده يستغرق وقتاً',
+              'Not available for digital cards: confirming it takes time'),
+        }
+      : const {};
+
+  /// The cart this checkout orders holds prepaid cards (never a reorder).
+  bool get _orderHasCards => ref.read(reorderSessionProvider) == null && _selection().cart.hasCards;
+
   /// The server-written wallet note in the app language; falls back to the other language only
   /// when this one is empty. Always non-null so the wallet row still reads as blocked.
   String _walletBlockedNoteText(WelcomeCoupon c, bool isAr) {
@@ -2230,6 +2261,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final cart = sel.cart;
     final reorderSession = ref.watch(reorderSessionProvider);
     final isReorder = reorderSession != null;
+    // Prepaid cards (board 2, 17 Dec 2026): instant payment only; a cards-only order has no address or delivery.
+    final hasCardsOrder = !isReorder && cart.hasCards;
+    final cardsOnlyOrder = !isReorder && cart.cardsOnly;
     final config = ref.watch(appConfigProvider);
     // Cashback shown at checkout uses the shopper's own tier rate, not the base rate.
     final _cbTierRate = ref.watch(tierProvider).valueOrNull?.cashbackRate ?? 0;
@@ -2272,7 +2306,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     // …and when the distance quote arrives (Tripoli by distance).
     final distanceQuery = isReorder
         ? _distanceQuery(selectedRate, effectiveItems.map((i) => i.productId), effectiveSubtotal)
-        : _distanceQuery(_hasAddressCity ? _selectedRate : cart.cityRate, cart.items.map((i) => i.productId), cart.subtotal);
+        : _distanceQuery(_hasAddressCity ? _selectedRate : cart.cityRate,
+            cart.items.where((i) => !i.product.isCard).map((i) => i.productId), cart.productSubtotal);
     if (distanceQuery != null) ref.watch(distanceFeeProvider(distanceQuery));
     final cartDelivery = _cartDelivery(cart);
     // Cart split (phase 2): the stores are far apart, so 2+ deliveries, each with its own fee.
@@ -2315,16 +2350,22 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         codValueExceeded ||
         codItemsExceeded ||
         campaignNoCod != null;
-    final methods = codBlocked
+    // Prepaid cards: cash on delivery and bank transfer stay in the list, disabled, with the reason.
+    final cardsDisabled = _cardsDisabledMethods(context, hasCardsOrder);
+    final methods = hasCardsOrder
+        ? allMethods
+        : codBlocked
         ? allMethods.where((m) => m.id != 'cash_on_delivery').toList()
         : allMethods;
     // A remembered COD that is no longer allowed (customer blocked, over the cash cap, over 20 items,
-    // prepaid-only city) is cleared rather than left selected under a red note.
-    if (codBlocked && _paymentMethod == 'cash_on_delivery' && !_codClearScheduled) {
+    // prepaid-only city), or a method a card cannot use, is cleared rather than left selected.
+    if (((codBlocked && _paymentMethod == 'cash_on_delivery') || cardsDisabled.containsKey(_paymentMethod)) &&
+        !_codClearScheduled) {
       _codClearScheduled = true;
+      final stale = _paymentMethod;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _codClearScheduled = false;
-        if (mounted && _paymentMethod == 'cash_on_delivery') {
+        if (mounted && _paymentMethod == stale) {
           setState(() => _paymentMethod = '');
         }
       });
@@ -2345,8 +2386,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final autoOfferBlocks = autoOffer?.blocksWallet == true &&
         (!hasTypedCoupon ||
             cart.couponCode!.toUpperCase() == autoOffer!.code.toUpperCase());
-    final walletCap = offerBlocks ? _walletSpendable : _walletBalance;
-    final walletBlocked = offerBlocks && _walletSpendable <= 0;
+    // Reward credit never pays for a card: with cards the wallet offers only her own money.
+    final walletCap = (offerBlocks || hasCardsOrder) ? _walletSpendable : _walletBalance;
+    final walletBlocked = (offerBlocks || hasCardsOrder) && _walletSpendable <= 0;
     final walletActive = _useWallet && walletCap > 0 && !walletBlocked;
     final maxWalletUse = walletActive
         ? (walletCap < effectiveTotal ? walletCap : effectiveTotal)
@@ -2426,6 +2468,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const SizedBox(height: 20),
                   ],
                   // ── Delivery address ──────────────────────────────────
+                  // Prepaid cards only (board 2): no address, no delivery; one line says why.
+                  if (cardsOnlyOrder) ...[
+                    const _CardsNoAddressNote(),
+                    const SizedBox(height: 24),
+                  ] else ...[
                   _SectionLabel(context.s.shippingAddr),
                   const SizedBox(height: 8),
                   _selectedAddress == null || _selectedAddress!.isEmpty
@@ -2548,6 +2595,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           ),
                         ),
                   const SizedBox(height: 24),
+                  ],
 
                   // ── Payment method ────────────────────────────────────
                   _SectionLabel(context.s.paymentMethod),
@@ -2898,6 +2946,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             color: AppColors.success, ctx: context),
                       // Blank, not zero, until the city's rate is loaded — zero reads as
                       // free delivery. The total is unknowable for the same reason.
+                      if (!cardsOnlyOrder)
                       _SummaryRow(
                           splitPlan != null
                               ? _splitFeesLabel(context, splitPlan.deliveries.length)
@@ -2949,7 +2998,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ]),
                   ),
                   // Cashback earned on this order
-                  if (effectiveSubtotal >= config.cashbackMinOrder &&
+                  if ((isReorder ? effectiveSubtotal : cart.productSubtotal) >= config.cashbackMinOrder &&
                       cbRate > 0)
                     Container(
                       margin: const EdgeInsets.only(top: 10),
@@ -2971,8 +3020,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         Expanded(
                             child: Text(
                                 context.s.orderCashbackEarn(
-                                    fmtPrice(effectiveSubtotal * cbRate / 100),
-                                    (effectiveSubtotal * cbRate / 10)
+                                    fmtPrice((isReorder ? effectiveSubtotal : cart.productSubtotal) * cbRate / 100),
+                                    ((isReorder ? effectiveSubtotal : cart.productSubtotal) * cbRate / 10)
                                         .round()
                                         .clamp(1, 9999)
                                         .toString()),
@@ -3132,7 +3181,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                   strokeWidth: 2.5, color: Colors.white))
                         else
                           Row(mainAxisSize: MainAxisSize.min, children: [
-                            Text(context.s.placeOrder,
+                            // Prepaid cards only (board 2): «ادفع 30 د.ل» with a lock.
+                            if (cardsOnlyOrder) ...[
+                              const Icon(Icons.lock_outline_rounded, size: 16, color: Colors.white),
+                              const SizedBox(width: 6),
+                            ],
+                            Text(cardsOnlyOrder
+                                    ? context.tr('ادفع ${fmtPrice(amountDue)} د.ل', 'Pay ${fmtPrice(amountDue)} LD')
+                                    : context.s.placeOrder,
                                 style: const TextStyle(
                                     fontFamily: 'Manrope',
                                     fontFamilyFallback: ['Tajawal'],
@@ -3140,7 +3196,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                     fontWeight: FontWeight.w700,
                                     color: Colors.white)),
                           ]),
-                        if (!_loading)
+                        if (!_loading && !cardsOnlyOrder)
                           PositionedDirectional(
                             end: 16,
                             // What is still to pay after the wallet (as baahy.com shows), and no
@@ -3180,6 +3236,8 @@ class _PaymentSheet extends StatefulWidget {
   /// Why COD is missing, when it is the customer's account rather than the city.
   final String? codNote;
   final List methods;
+  /// Methods shown but not selectable, with the reason in place of their description (prepaid cards).
+  final Map<String, String> disabledMethods;
   final VoidCallback onTopUp;
   final void Function(bool useWallet, String walletAmount, String paymentMethod)
       onConfirm;
@@ -3199,6 +3257,7 @@ class _PaymentSheet extends StatefulWidget {
     required this.codAllowed,
     this.codNote,
     required this.methods,
+    this.disabledMethods = const {},
     required this.onTopUp,
     required this.onConfirm,
   });
@@ -3489,8 +3548,12 @@ class _PaymentSheetState extends State<_PaymentSheet> {
 
           if (!walletCoversAll) ...[
             ...widget.methods.map((m) => GestureDetector(
-                  onTap: () => setState(() => _paymentMethod = m.id),
-                  child: Container(
+                  onTap: widget.disabledMethods.containsKey(m.id)
+                      ? null
+                      : () => setState(() => _paymentMethod = m.id),
+                  child: Opacity(
+                    opacity: widget.disabledMethods.containsKey(m.id) ? 0.45 : 1,
+                    child: Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -3514,7 +3577,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700, fontSize: 14)),
                             Text(
-                                context.isAr
+                                widget.disabledMethods[m.id] ?? (context.isAr
                                     ? (m.descriptionAr.isNotEmpty
                                         ? m.descriptionAr
                                         : (m.fee > 0
@@ -3526,7 +3589,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                                         : (m.fee > 0
                                             ? context.s
                                                 .serviceFeeN(fmtPrice(m.fee))
-                                            : context.s.noFees)),
+                                            : context.s.noFees))),
                                 style: TextStyle(
                                     fontSize: 11.5, color: context.col.ink2)),
                           ])),
@@ -3556,6 +3619,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                         );
                       }),
                     ]),
+                  ),
                   ),
                 )),
             // Unpaid transfers are cancelled after 60 minutes (backend orders:cancel-unpaid-transfers,
@@ -3916,4 +3980,29 @@ String? _bizDiscountLabel(WidgetRef ref, String? applied) {
   if (o == null || applied == null || !o.isBusiness) return null;
   if (o.code.toUpperCase() != applied.toUpperCase()) return null;
   return o.appliedAr.isNotEmpty ? o.appliedAr : null;
+}
+
+
+/// Prepaid cards only (board 2, 17 Dec 2026): in place of the address, why none is asked for.
+class _CardsNoAddressNote extends StatelessWidget {
+  const _CardsNoAddressNote();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    decoration: BoxDecoration(
+      color: context.col.surface,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: context.col.border),
+    ),
+    child: Row(children: [
+      const Icon(Icons.bolt_rounded, size: 18, color: AppColors.teal700),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(context.tr('بطاقات رقمية: لا عنوان ولا رسوم توصيل', 'Digital cards: no address and no delivery fee'),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.col.ink1,
+            fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
+      ),
+    ]),
+  );
 }

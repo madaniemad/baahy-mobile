@@ -27,6 +27,7 @@ import '../widgets/return_request_card.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../../business/business_screens.dart';
+import '../../cards/cards_screens.dart' show OrderCardsSection;
 
 Future<void> _shareOrderPdf(BuildContext context, Order order) async {
   try {
@@ -548,6 +549,9 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
           onToggleHistory: () => setState(() => _historyOpen = !_historyOpen),
         ),
         const SizedBox(height: 14),
+
+        // Prepaid cards «البطاقات» (board 9): codes hidden behind «إظهار الرمز». Nothing when the order has none.
+        OrderCardsSection(orderId: order.id),
 
         // One of 2+ orders of one checkout (cart split): which delivery this is, and the other(s).
         if (order.isSplitPart) ...[

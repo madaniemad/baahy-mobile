@@ -47,6 +47,16 @@ class CartState {
 
   double get subtotal => items.fold(0, (s, i) => s + i.total);
 
+  /// Prepaid cards (17 Dec 2026): their own order at checkout, online payment only, no delivery,
+  /// coupon or offer. The delivery maths below runs on the products alone.
+  bool get hasCards => items.any((i) => i.product.isCard);
+  bool get cardsOnly => items.isNotEmpty && items.every((i) => i.product.isCard);
+  double get cardsSubtotal => items.where((i) => i.product.isCard).fold(0, (s, i) => s + i.total);
+  double get productSubtotal => subtotal - cardsSubtotal;
+  int get cardCount => items.where((i) => i.product.isCard).fold(0, (s, i) => s + i.quantity);
+  /// The most cards one order may hold (the server refuses more).
+  static const maxCards = 5;
+
   bool get hasVendorFulfilledItems => items.any((i) => !i.product.fulfilledByBaahy);
 
   /// Collection fee across distinct non-FBB vendors, with the FIRST (largest) one waived.
@@ -67,7 +77,7 @@ class CartState {
     if (rate?.zoneType != 'hub_city') return 0;
     final perVendor = <int, double>{};
     for (final item in items) {
-      if (item.product.fulfilledByBaahy) continue;
+      if (item.product.fulfilledByBaahy || item.product.isCard) continue;
       final vendor = item.product.vendor;
       if (vendor == null) continue;
       perVendor[vendor.id] = (vendor.collectionFee ?? 0).toDouble();
@@ -81,9 +91,9 @@ class CartState {
   double get deliveryFee {
     // A free-delivery coupon zeroes the whole line, collection fee included — the backend
     // applies it after folding the fee in, so anything less would quote more than we charge.
-    if (couponFreeShipping) return 0;
+    if (couponFreeShipping || cardsOnly) return 0;
     final base = cityRate != null
-        ? cityRate!.effectiveRate(subtotal)
+        ? cityRate!.effectiveRate(productSubtotal)
         : 0;
     if (base == 0) return 0; // free shipping — waive collection fee too
     return base + totalCollectionFee;
@@ -96,14 +106,14 @@ class CartState {
   /// (2026-09-01) — a 150+ cart showed 0 and checkout then charged the real rate.
   ///
   /// A free-delivery coupon settles the line on its own, so that counts as known.
-  bool get deliveryFeeKnown => couponFreeShipping || cityRate != null;
+  bool get deliveryFeeKnown => couponFreeShipping || cardsOnly || cityRate != null;
 
   double? get freeShippingThreshold => cityRate?.freeShippingThreshold;
 
   // For UI: how much more until free shipping kicks in (0 if city has no threshold)
   double get freeShippingRemaining {
     if (freeShippingThreshold == null) return 0;
-    return subtotal >= freeShippingThreshold! ? 0 : freeShippingThreshold! - subtotal;
+    return productSubtotal >= freeShippingThreshold! ? 0 : freeShippingThreshold! - productSubtotal;
   }
 
   double get total => subtotal - discountAmount + deliveryFee;
@@ -180,7 +190,9 @@ class CartNotifier extends StateNotifier<CartState> {
   Future<void> _refreshVendorFees(List<CartItem> items) async {
     if (items.isEmpty) return;
     state = state.copyWith(feesRefreshing: true);
-    final uniqueProductIds = items.map((i) => i.productId).toSet();
+    // Prepaid cards are not re-read as products (their product stays hidden until the department opens):
+    // /cart/validate checks them against the provider instead.
+    final uniqueProductIds = items.where((i) => !i.product.isCard).map((i) => i.productId).toSet();
     // Fetch every product concurrently (a 6-product cart on a slow link used to take 6 serial round
     // trips, with checkout waiting on feesRefreshing), then apply all results in ONE state update.
     final fetched = await Future.wait(uniqueProductIds.map((pid) async {
@@ -243,6 +255,11 @@ class CartNotifier extends StateNotifier<CartState> {
             (product.variations.isNotEmpty && !product.variations.any((v) => v.id == variation!.id)))) {
       variation = null;
     }
+    // At most [CartState.maxCards] prepaid cards in the cart (one order); the rest is not added.
+    if (product.isCard) {
+      qty = qty.clamp(0, CartState.maxCards - state.cardCount);
+      if (qty <= 0) return;
+    }
     final key =
         variation != null ? '${product.id}_${variation.id}' : '${product.id}';
     final items = List<CartItem>.from(state.items);
@@ -267,6 +284,12 @@ class CartNotifier extends StateNotifier<CartState> {
     if (qty < 1) {
       await remove(key);
       return;
+    }
+    final line = state.items.where((i) => i.key == key).firstOrNull;
+    if (line != null && line.product.isCard) {
+      final others = state.cardCount - line.quantity;
+      if (others + qty > CartState.maxCards) qty = CartState.maxCards - others;
+      if (qty == line.quantity) return;
     }
     final items = state.items
         .map((i) => i.key == key ? i.copyWith(quantity: qty) : i)
