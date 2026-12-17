@@ -164,7 +164,7 @@ class _CardsDepartmentScreenState extends ConsumerState<CardsDepartmentScreen> {
                   context,
                   searching
                       ? context.tr('لا توجد نتائج', 'No results')
-                      : context.tr('لا توجد بطاقات هنا حالياً', 'No cards here yet'))
+                      : context.tr('لا توجد كروت هنا حالياً', 'No cards here yet'))
               : LayoutBuilder(builder: (context, box) {
                   final w = (box.maxWidth - 32 - 20) / 3;
                   return GridView.builder(
@@ -209,7 +209,7 @@ class _CardsDepartmentScreenState extends ConsumerState<CardsDepartmentScreen> {
                 style: _t(14.5, FontWeight.w500, p.i0),
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: context.tr('ابحث عن بطاقة، مثلاً ليبيانا', 'Search for a card, e.g. Libyana'),
+                  hintText: context.tr('ابحث عن كرت، مثلاً ليبيانا', 'Search for a card, e.g. Libyana'),
                   hintStyle: _t(14.5, FontWeight.w400, p.i3),
                   filled: false,
                   border: InputBorder.none,
@@ -297,7 +297,7 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
     });
   }
 
-  String _hint(CardDetail d) => context.tr('يمكنك اختيار أكثر من قيمة، حتى ${d.maxCards} بطاقات في الطلب',
+  String _hint(CardDetail d) => context.tr('يمكنك اختيار أكثر من قيمة، حتى ${d.maxCards} كروت في الطلب',
       'You can pick more than one value, up to ${d.maxCards} cards per order');
 
   /// Both buttons add each picked value as its own cart line; «اشترِ الآن» then opens the cart, like the
@@ -334,15 +334,6 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
     }
   }
 
-  String _sub(CardDetail d) {
-    final g = switch (d.brand.group) {
-      'telecom' => context.tr('رصيد هاتف', 'Phone credit'),
-      _ => d.subtitle ?? '',
-    };
-    final fast = context.tr('تصل فوراً', 'Instant');
-    return g.isEmpty ? fast : '$g · $fast';
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = _Cp(context);
@@ -369,7 +360,8 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
     return _frame(
       context,
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _Top(d.brand.label(context.isAr), sub: _sub(d)),
+        // No «رصيد هاتف · يصل فوراً» line: a Libyana card needs no explaining (Emad 17 Dec).
+        _Top(d.brand.label(context.isAr)),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -454,7 +446,7 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
                     const TextSpan(text: ' · '),
                     if (_count >= 3 || !context.isAr) ...[
                       TextSpan(text: '$_count', style: _t(14, FontWeight.w700, p.i0)),
-                      TextSpan(text: context.isAr ? ' بطاقات' : (_count == 1 ? ' card' : ' cards')),
+                      TextSpan(text: context.isAr ? ' كروت' : (_count == 1 ? ' card' : ' cards')),
                     ] else
                       TextSpan(text: _cardsCount(context, _count)),
                   ],
@@ -688,7 +680,7 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
           ),
         ),
         const SizedBox(height: 22),
-        Text(context.tr('جارٍ إصدار بطاقاتك…', 'Issuing your cards…'),
+        Text(context.tr('جارٍ إصدار كروتك…', 'Issuing your cards…'),
             textAlign: TextAlign.center, style: _t(21, FontWeight.w700, p.i0)),
         const SizedBox(height: 8),
         Text(
@@ -748,7 +740,7 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
 
     final String sub;
     if (anyFailed) {
-      sub = context.tr('صدرت $issued من ${d.cards.length} بطاقات', '$issued of ${d.cards.length} cards issued');
+      sub = context.tr('صدر $issued من ${d.cards.length} كروت', '$issued of ${d.cards.length} cards issued');
     } else if (products.isNotEmpty) {
       sub = '${context.tr('طلب رقم', 'Order')} \u2066$_number\u2069';
     } else {
@@ -764,7 +756,7 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(context.tr('بطاقاتك جاهزة', 'Your cards are ready'), style: _t(20, FontWeight.w700, p.i0, h: 1.3)),
+              Text(context.tr('كروتك جاهزة', 'Your cards are ready'), style: _t(20, FontWeight.w700, p.i0, h: 1.3)),
               Text(sub, maxLines: 2, style: _t(12.5, FontWeight.w400, p.i2)),
             ]),
           ),
@@ -922,7 +914,7 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
     } else if (_rows.isEmpty && _failed) {
       list = _message(context, _cardsError(context), retry: _load);
     } else if (_rows.isEmpty) {
-      list = _message(context, context.tr('لا توجد بطاقات هنا', 'No cards here'));
+      list = _message(context, context.tr('لا توجد كروت هنا', 'No cards here'));
     } else {
       list = NotificationListener<ScrollNotification>(
         onNotification: (n) {

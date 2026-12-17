@@ -973,7 +973,6 @@ class _CartItemCard extends ConsumerWidget {
                     ),
                   ]);
                 }),
-                if (item.product.isCard) const _CardLineTag(),
                 // Rating (only when the product has reviews)
                 Builder(builder: (_) {
                   final rating = item.product.averageRating ?? 0;
@@ -1633,31 +1632,10 @@ class _CardsCodNote extends StatelessWidget {
       Icon(Icons.info_outline_rounded, size: 16, color: context.col.ink2),
       const SizedBox(width: 8),
       Expanded(
-        child: Text(context.tr('الدفع عند الاستلام غير متاح لأن السلة فيها بطاقات شحن',
+        child: Text(context.tr('الدفع عند الاستلام غير متاح لأن السلة فيها بطاقات دفع مسبق',
             'Cash on delivery is off because the cart has prepaid cards'),
           style: TextStyle(fontSize: 12, color: context.col.ink1, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
       ),
     ]),
-  );
-}
-
-/// «بطاقة رقمية · تصل فوراً» on a card line, in place of a delivery date.
-class _CardLineTag extends StatelessWidget {
-  const _CardLineTag();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 4),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(color: context.col.surfaceSoft, borderRadius: BorderRadius.circular(4)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.bolt_rounded, size: 12, color: AppColors.teal700),
-        const SizedBox(width: 2),
-        Text(context.tr('بطاقة رقمية · تصل فوراً', 'Digital card · instant'),
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.col.ink1,
-            fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
-      ]),
-    ),
   );
 }

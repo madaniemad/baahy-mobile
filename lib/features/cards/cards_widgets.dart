@@ -18,7 +18,7 @@ String _lyd(BuildContext c, double v) => '\u2066${cardAmount(v)}\u2069 ${c.s.lyd
 /// «بطاقة واحدة» / «بطاقتان» / «3 بطاقات» (the cap is 5, so no larger forms are needed).
 String _cardsCount(BuildContext c, int n) {
   if (!c.isAr) return n == 1 ? '1 card' : '$n cards';
-  return switch (n) { 1 => 'بطاقة واحدة', 2 => 'بطاقتان', _ => '$n بطاقات' };
+  return switch (n) { 1 => 'كرت واحد', 2 => 'كرتان', _ => '$n كروت' };
 }
 
 const _months = [
@@ -741,7 +741,7 @@ class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
       _BrandLine(
         card,
         sub: widget.sub,
-        trailing: used ? _Tag(context.tr('مستخدمة', 'Used'), bolt: false) : null,
+        trailing: used ? _Tag(context.tr('مستخدم', 'Used'), bolt: false) : null,
       ),
       const SizedBox(height: 12),
       if (s != null)
@@ -789,7 +789,7 @@ class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
                 TextSpan(children: [
                   TextSpan(text: '${context.tr('تم الاستخدام؟', 'Used it?')} '),
                   TextSpan(
-                      text: context.tr('ضعها في المستخدمة', 'Move it to used'), style: _t(12.5, FontWeight.w700, p.tt)),
+                      text: context.tr('ضعه في المستخدمة', 'Move it to used'), style: _t(12.5, FontWeight.w700, p.tt)),
                 ]),
                 textAlign: TextAlign.center,
                 style: _t(12.5, FontWeight.w400, p.i2),
@@ -804,9 +804,9 @@ class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
               behavior: HitTestBehavior.opaque,
               child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: '${context.tr('لم تُستخدم بعد؟', 'Not used yet?')} '),
+                  TextSpan(text: '${context.tr('لم يُستخدم بعد؟', 'Not used yet?')} '),
                   TextSpan(
-                      text: context.tr('أعِدها إلى غير المستخدمة', 'Move it back to unused'),
+                      text: context.tr('أعِده إلى غير المستخدمة', 'Move it back to unused'),
                       style: _t(12.5, FontWeight.w700, p.tt)),
                 ]),
                 textAlign: TextAlign.center,
@@ -842,7 +842,7 @@ class _FailedBlock extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
-                    context.tr('تعذّر إصدار البطاقة – أُعيد المبلغ إلى محفظتك',
+                    context.tr('تعذّر إصدار الكرت – أُعيد المبلغ إلى محفظتك',
                         'The card could not be issued – the amount is back in your wallet'),
                     style: _t(13.5, FontWeight.w700, p.i0, h: 1.4)),
                 const SizedBox(height: 3),
@@ -867,7 +867,7 @@ class _FailedBlock extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _Btn(context.tr('شراء بطاقة أخرى', 'Buy another card'),
+              child: _Btn(context.tr('شراء كرت آخر', 'Buy another card'),
                   small: true, onTap: () => safePush(context, '/cards')),
             ),
           ]),
