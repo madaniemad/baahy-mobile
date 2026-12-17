@@ -1935,7 +1935,10 @@ Widget _icoBox() => const _Ico([
 const _crumbSep = ' \u2039 ';
 
 class ResellerAddProductsScreen extends ConsumerStatefulWidget {
-  const ResellerAddProductsScreen({super.key});
+  /// «مختاراتي» list mode (board picks-add A4–A5, approved by Emad 17 Dec): the same screen fills list [listId]
+  /// at Baahy's price (no selling price, no earnings), up to the list's 10, and «تم» saves exactly the ticks.
+  final int? listId;
+  const ResellerAddProductsScreen({super.key, this.listId});
   @override
   ConsumerState<ResellerAddProductsScreen> createState() => _ResellerAddProductsScreenState();
 }
@@ -1979,6 +1982,24 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
   bool _loading = false, _saving = false, _failed = false;
   Timer? _deb;
 
+  bool get _kit => widget.listId != null;
+
+  /// List mode: what she ticked (for the demo list), whether its products are ticked yet, and how many it had.
+  final _kitPicked = <int, KitProduct>{};
+  bool _seeded = false;
+  int _had = 0;
+
+  /// List mode: tick the list's own products (unticking removes them on «تم»).
+  void _seed(KitMine? m) {
+    if (!_kit || _seeded || m == null) return;
+    _seeded = true;
+    final l = m.list(widget.listId!);
+    for (final p in l?.items ?? const <KitProduct>[]) {
+      _chosen[p.id] = const [];
+    }
+    _had = _chosen.length;
+  }
+
   _AddLevel? get _level => _levels.isEmpty ? null : _levels.last;
   bool get _searching => _q.text.trim().isNotEmpty;
 
@@ -2009,7 +2030,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
   }
 
   Future<({RsPage<RsProduct> page, List<String>? brands})> _fetch(_RsFilter f, {int page = 1, bool facets = false}) =>
-      RsApi.catalog(
+      (_kit ? KitApi.catalog : RsApi.catalog)(
         page: page,
         search: _q.text,
         collection: _sort,
@@ -2089,6 +2110,10 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
 
   void _toggle(RsProduct p) {
     if (p.picked) return;
+    if (_kit && !_chosen.containsKey(p.id) && _chosen.length >= _kitMax) return; // full: the empty circles are grey
+    if (_kit) {
+      _kitPicked[p.id] = KitProduct(id: p.id, price: p.price, oldPrice: p.compareAt, name: p.name, image: p.image);
+    }
     setState(() {
       if (_chosen.remove(p.id) == null) {
         _chosen[p.id] = [for (final l in _levels) l.cat.id, if (_leaf != null) _leaf!.id];
@@ -2128,7 +2153,23 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
     _restart();
   }
 
+  int get _kitMax => ref.read(kitMineProvider).valueOrNull?.maxItems ?? 10;
+
+  String get _kitName => ref.read(kitMineProvider).valueOrNull?.list(widget.listId ?? 0)?.name ?? '';
+
   Future<void> _save() async {
+    if (_kit) {
+      setState(() => _saving = true);
+      try {
+        await ref.read(kitMineProvider.notifier).setItems(widget.listId!, _chosen.keys.toList(), products: _kitPicked.values.toList());
+        if (mounted) context.pop(true);
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+      return;
+    }
     if (_chosen.isEmpty) return;
     setState(() => _saving = true);
     try {
@@ -2149,6 +2190,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
     final ap = _Ap(context);
     final level = _level;
     final crumbs = [for (final l in _levels) l.cat.nameAr];
+    if (_kit) _seed(ref.watch(kitMineProvider).valueOrNull);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // Dark status bar on the white page (the board's 9:41).
       value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
@@ -2178,7 +2220,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(level?.cat.nameAr ?? 'إضافة منتجات',
+                    child: Text(level?.cat.nameAr ?? (_kit ? 'إضافة إلى «$_kitName»' : 'إضافة منتجات'),
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(20, FontWeight.w700, ap.ink)),
                   ),
                 ]),
@@ -2401,6 +2443,10 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
           return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
         }
         final p = _items[i];
+        if (_kit) {
+          final on = _chosen.containsKey(p.id);
+          return _KitPickRow(p: p, on: on, full: !on && _chosen.length >= _kitMax, onTap: () => _toggle(p));
+        }
         return _AddRow(p: p, on: _chosen.containsKey(p.id), onTap: () => _toggle(p));
       },
     );
@@ -2442,6 +2488,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
 
   /// «اختر منتجات لإضافتها» (disabled) or «إضافة إلى متجري ({n})» with where the ticks came from above it.
   Widget _bottomBar(_Ap ap) {
+    if (_kit) return _kitBottomBar(ap);
     final n = _chosen.length;
     final here = _level?.cat.id;
     String? sub;
@@ -2479,6 +2526,119 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// List mode bar (A4–A5): «القائمة: {اسم} · {n} من 10» (at 10: «وصلت القائمة إلى 10 منتجات») and «تم ({n})».
+extension on _ResellerAddProductsScreenState {
+  Widget _kitBottomBar(_Ap ap) {
+    final n = _chosen.length;
+    final cap = _kitMax;
+    final can = n > 0 || _had > 0;
+    final safe = MediaQuery.of(context).viewPadding.bottom;
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, max(12.0, safe - 4)),
+      decoration: BoxDecoration(color: ap.page, boxShadow: const [
+        BoxShadow(color: Color(0x0F08122B), offset: Offset(0, -6), blurRadius: 20),
+      ]),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(n >= cap ? 'وصلت القائمة إلى $cap منتجات' : 'القائمة: $_kitName · $n من $cap',
+              textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12, FontWeight.w400, ap.ink2)),
+        ),
+        GestureDetector(
+          onTap: !can || _saving ? null : _save,
+          child: Container(
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: can ? AppColors.primary : ap.off, borderRadius: BorderRadius.circular(14)),
+            child: _saving
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : Text(!can ? 'اختر منتجات لإضافتها' : (n == 0 ? 'تم' : 'تم ($n)'),
+                    style: _t(17, FontWeight.w700, can ? Colors.white : ap.hint)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// List mode row (A5): photo · name · Baahy's price · a circle (tiffany outline with + off, solid with a tick on,
+/// grey when the list is full).
+class _KitPickRow extends StatelessWidget {
+  final RsProduct p;
+  final bool on, full;
+  final VoidCallback onTap;
+  const _KitPickRow({required this.p, required this.on, required this.full, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final ap = _Ap(context);
+    final was = p.compareAt;
+    final off = was != null && was > p.price ? ((1 - p.price / was) * 100).round() : 0;
+    final ring = on ? AppColors.primary : (full ? ap.ring : AppColors.primary);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: ap.rule))),
+        child: Row(children: [
+          SizedBox(
+            width: 72,
+            height: 72,
+            child: Stack(children: [
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
+                    color: ap.soft,
+                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.cover, memCacheWidth: 220),
+                  ),
+                ),
+              ),
+              if (off > 0)
+                PositionedDirectional(
+                  top: 4,
+                  start: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFF08122B), borderRadius: BorderRadius.circular(6)),
+                    child: Text('-$off%', textDirection: TextDirection.ltr, style: _t(10, FontWeight.w800, AppColors.primary)),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(14, FontWeight.w500, ap.ink, h: 1.3)),
+              const SizedBox(height: 5),
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: _thousands(p.price), style: _t(15, FontWeight.w800, ap.ink)),
+                  TextSpan(text: ' د.ل', style: _t(12, FontWeight.w400, ap.ink2)),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? AppColors.primary : Colors.transparent,
+              shape: BoxShape.circle,
+              border: Border.all(color: ring, width: 1.8),
+            ),
+            child: on ? _icoTick() : Icon(Icons.add_rounded, size: 18, color: full ? ap.ring : AppColors.teal700),
+          ),
+        ]),
+      ),
     );
   }
 }

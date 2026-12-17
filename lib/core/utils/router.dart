@@ -289,9 +289,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           BusinessJoinScreen(change: state.uri.queryParameters['change'] == '1')),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/store', builder: (_, __) => const ResellerStoreScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/picks', builder: (_, __) => const KitMineScreen()),
+      // Add from «مختاراتي» itself (board picks-add, approved 17 Dec): categories / brands / stores to save.
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/picks-add', builder: (_, __) => const KitPagesPickerScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/picks/:id', builder: (ctx, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
-        return id == null ? _badLink(ctx) : KitListScreen(id: id);
+        return id == null ? _badLink(ctx) : KitListScreen(id: id, add: state.uri.queryParameters['add'] == '1');
+      }),
+      // The product picker for one list (the reseller add screen in list mode).
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/business/picks/:id/add', builder: (ctx, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        return id == null ? _badLink(ctx) : ResellerAddProductsScreen(listId: id);
       }),
       // A promoter's shared list, as her customer sees it (public).
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/set/:code/:id', builder: (ctx, state) {

@@ -363,7 +363,7 @@ class _BizSavePageChipState extends ConsumerState<BizSavePageChip> {
   }
 }
 
-// ── «مختاراتي» (kit-1 #3) ──────────────────────────────────────────────────────────────────────────────────────
+// ── «مختاراتي» (kit-1 #3; add from the page itself: board picks-add, approved by Emad 17 Dec) ───────────────────
 
 class KitMineScreen extends ConsumerStatefulWidget {
   const KitMineScreen({super.key});
@@ -374,230 +374,723 @@ class KitMineScreen extends ConsumerStatefulWidget {
 class _KitMineScreenState extends ConsumerState<KitMineScreen> {
   int _tab = 0;
 
-  Future<void> _newList() async {
-    final name = await _askName(context, title: 'قائمة جديدة');
-    if (name == null || !mounted) return;
-    try {
-      final id = await ref.read(kitMineProvider.notifier).create(name);
-      if (mounted) safePush(context, '/business/picks/$id');
-    } catch (e) {
-      if (mounted) _kitToast(context, bizError(e, true));
-    }
-  }
+  void _addPages() => safePush(context, '/business/picks-add');
 
   @override
   Widget build(BuildContext context) {
     final mine = ref.watch(kitMineProvider);
     final m = mine.valueOrNull;
+    final empty = m != null && (_tab == 0 ? m.lists.isEmpty : m.saved.isEmpty);
     return Scaffold(
       backgroundColor: context.col.bg,
-      appBar: AppBar(
-        title: Text('مختاراتي', style: _t(18, FontWeight.w800, context.col.ink0)),
-        centerTitle: true,
-        backgroundColor: context.col.bg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: m == null
-          ? Center(
-              child: mine.hasError
-                  ? Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(bizError(mine.error!, true), style: _t(14, FontWeight.w600, context.col.ink2)),
-                      TextButton(onPressed: () => ref.read(kitMineProvider.notifier).load(), child: const Text('إعادة المحاولة')),
-                    ])
-                  : const CircularProgressIndicator(color: AppColors.primary))
-          : RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: () => ref.read(kitMineProvider.notifier).load(),
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
-                Container(
-                  height: 44,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: context.col.surfaceSoft, borderRadius: BorderRadius.circular(12)),
-                  child: Row(children: [
-                    for (final (i, label) in const ['القوائم', 'الأقسام والعلامات'].indexed)
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _tab = i),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            alignment: Alignment.center,
-                            decoration:
-                                BoxDecoration(color: _tab == i ? _navy2 : Colors.transparent, borderRadius: BorderRadius.circular(9)),
-                            child: Text(label, style: _t(14, FontWeight.w800, _tab == i ? Colors.white : context.col.ink1)),
-                          ),
-                        ),
+      appBar: _kitBar(context, 'مختاراتي'),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _KitTabs(labels: const ['القوائم', 'الأقسام والعلامات'], index: _tab, onTap: (i) => setState(() => _tab = i)),
+        Expanded(
+          child: m == null
+              ? Center(
+                  child: mine.hasError
+                      ? Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(bizError(mine.error!, true), style: _t(14, FontWeight.w600, context.col.ink2)),
+                          TextButton(onPressed: () => ref.read(kitMineProvider.notifier).load(), child: const Text('إعادة المحاولة')),
+                        ])
+                      : const CircularProgressIndicator(color: AppColors.primary))
+              : empty
+                  ? (_tab == 0
+                      ? const _KitEmpty(
+                          icon: Icons.shopping_bag_outlined,
+                          title: 'ابدأ بإضافة منتجات تحب مشاركتها',
+                          line: 'أنشئ قائمة، وأضف إليها منتجات من تطبيق باهي، ثم شاركها مع كودك.')
+                      : const _KitEmpty(
+                          icon: Icons.bookmark_border_rounded,
+                          title: 'احفظ أقساماً وعلامات ومتاجر تحب مشاركتها',
+                          line: 'مثل عطور نسائية أو Caterpillar أو متجرك المفضل. شارك أياً منها بكودك في أي وقت.'))
+                  : RefreshIndicator(
+                      color: AppColors.primary,
+                      onRefresh: () => ref.read(kitMineProvider.notifier).load(),
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 30),
+                        children: _tab == 0 ? _lists(context, m) : _pages(context, m),
                       ),
-                  ]),
-                ),
-                const SizedBox(height: 14),
-                if (_tab == 0) ..._lists(context, m) else ..._pages(context, m),
-              ]),
-            ),
+                    ),
+        ),
+        if (empty)
+          _KitBottom(
+              child: _PrimaryButton(
+                  label: _tab == 0 ? '+ إضافة منتجات' : '+ إضافة قسم أو علامة أو متجر',
+                  onTap: _tab == 0 ? () => showKitNewListSheet(context) : _addPages)),
+      ]),
     );
   }
 
   List<Widget> _lists(BuildContext context, KitMine m) => [
-        if (m.lists.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Text('احفظ المنتجات التي تريد مشاركتها في قوائم، ثم شارك القائمة كاملة في منشور واحد.',
-                textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
-          ),
+        _KitOutlineButton(label: '+ قائمة جديدة', onTap: () => showKitNewListSheet(context)),
+        const SizedBox(height: 14),
         for (final l in m.lists) Padding(padding: const EdgeInsets.only(bottom: 12), child: _ListCard(l: l)),
-        InkWell(
-          onTap: _newList,
-          borderRadius: BorderRadius.circular(14),
-          child: CustomPaint(
-            painter: _DashedBorder(color: AppColors.primary.withValues(alpha: 0.7)),
-            child: SizedBox(height: 52, child: Center(child: Text('+ قائمة جديدة', style: _t(15, FontWeight.w800, AppColors.teal700)))),
-          ),
-        ),
-        if (m.saved.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          Text('محفوظة أيضاً', style: _t(16, FontWeight.w800, context.col.ink0)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final s in m.saved)
-              GestureDetector(
-                onTap: () => openKitShare(context, (kind: s.kind, ref: s.ref)),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                      color: context.col.surface, borderRadius: BorderRadius.circular(9999), border: Border.all(color: context.col.border)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.bookmark_rounded, size: 15, color: AppColors.primary),
-                    const SizedBox(width: 5),
-                    Text(s.chip, style: _t(13, FontWeight.w600, context.col.ink0)),
-                  ]),
-                ),
-              ),
-          ]),
-        ],
       ];
 
   List<Widget> _pages(BuildContext context, KitMine m) => [
-        if (m.saved.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            child: Text('افتح صفحة قسم أو علامة تجارية أو متجر، واضغط «احفظ» لتظهر هنا وتشاركها في أي وقت.',
-                textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
-          ),
-        for (final s in m.saved)
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-            decoration: BoxDecoration(
-                color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
-            child: Row(children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration:
-                    BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
-                child: Icon(
-                    switch (s.kind) {
-                      'category' => Icons.grid_view_rounded,
-                      'brand' => Icons.star_border_rounded,
-                      _ => Icons.storefront_outlined
-                    },
-                    color: AppColors.teal700,
-                    size: 21),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w800, context.col.ink0)),
-                  Text(switch (s.kind) { 'category' => 'قسم', 'brand' => 'علامة تجارية', _ => 'متجر' },
-                      style: _t(12.5, FontWeight.w500, context.col.ink3)),
+        _KitOutlineButton(label: '+ إضافة قسم أو علامة أو متجر', onTap: _addPages),
+        for (final (kind, head) in const [('category', 'الأقسام'), ('brand', 'العلامات التجارية'), ('store', 'المتاجر')])
+          if (m.saved.any((s) => s.kind == kind)) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 20, 2, 4),
+              child: Text(head, style: _t(13, FontWeight.w700, context.col.ink3)),
+            ),
+            for (final s in m.saved.where((s) => s.kind == kind)) _SavedRow(s: s),
+          ],
+      ];
+}
+
+/// Board tabs: two equal halves, the chosen one in deep tiffany over a 2.5 pt tiffany line.
+class _KitTabs extends StatelessWidget {
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onTap;
+  const _KitTabs({required this.labels, required this.index, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border))),
+        child: Row(children: [
+          for (final (i, label) in labels.indexed)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTap(i),
+                child: Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: Text(label,
+                        style: _t(14.5, i == index ? FontWeight.w800 : FontWeight.w600, i == index ? AppColors.teal700 : context.col.ink2)),
+                  ),
+                  Container(height: 2.5, color: i == index ? AppColors.primary : Colors.transparent),
                 ]),
               ),
-              TextButton.icon(
-                onPressed: () => openKitShare(context, (kind: s.kind, ref: s.ref)),
-                icon: const Icon(Icons.ios_share_rounded, size: 16, color: AppColors.teal700),
-                label: Text('شارك', style: _t(14, FontWeight.w800, AppColors.teal700)),
+            ),
+        ]),
+      );
+}
+
+AppBar _kitBar(BuildContext context, String title, {List<Widget>? actions}) => AppBar(
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(20, FontWeight.w800, context.col.ink0)),
+      centerTitle: false,
+      backgroundColor: context.col.bg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      actions: actions,
+    );
+
+/// «+ قائمة جديدة» / «+ إضافة منتجات» at the top of a filled page: tiffany outline, 48 high.
+class _KitOutlineButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _KitOutlineButton({required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.primary, width: 1.4)),
+          child: Text(label, style: _t(15, FontWeight.w800, AppColors.teal700)),
+        ),
+      );
+}
+
+class _KitBottom extends StatelessWidget {
+  final Widget child;
+  const _KitBottom({required this.child});
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(color: context.col.bg, boxShadow: const [
+          BoxShadow(color: Color(0x0F08122B), offset: Offset(0, -6), blurRadius: 20),
+        ]),
+        child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 10), child: child)),
+      );
+}
+
+/// An empty page (A2, A7, B3): a tinted circle with the icon, the title, one line, and an optional button.
+class _KitEmpty extends StatelessWidget {
+  final IconData icon;
+  final String title, line;
+  final Widget? action;
+  const _KitEmpty({required this.icon, required this.title, required this.line, this.action});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), shape: BoxShape.circle),
+              child: Icon(icon, size: 36, color: AppColors.teal700),
+            ),
+            const SizedBox(height: 20),
+            Text(title, textAlign: TextAlign.center, style: _t(18, FontWeight.w800, context.col.ink0, h: 1.45)),
+            const SizedBox(height: 8),
+            Text(line, textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
+            if (action != null) ...[const SizedBox(height: 22), action!],
+          ]),
+        ),
+      );
+}
+
+/// A3: name the list (or tap a suggestion), then «التالي» goes straight into the picker for that list.
+Future<void> showKitNewListSheet(BuildContext context) async {
+  final id = await showModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.col.surface,
+    barrierColor: const Color(0x6108122B),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (_) => const _NewListSheet(),
+  );
+  if (id != null && context.mounted) safePush(context, '/business/picks/$id?add=1');
+}
+
+class _NewListSheet extends ConsumerStatefulWidget {
+  const _NewListSheet();
+  @override
+  ConsumerState<_NewListSheet> createState() => _NewListSheetState();
+}
+
+class _NewListSheetState extends ConsumerState<_NewListSheet> {
+  final _c = TextEditingController();
+  bool _busy = false;
+  static const _ideas = ['هدايا', 'عطور', 'للأطفال', 'عروض', 'للمنزل'];
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _next() async {
+    setState(() => _busy = true);
+    try {
+      final id = await ref.read(kitMineProvider.notifier).create(_c.text.trim());
+      if (mounted) Navigator.pop(context, id);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        _kitToast(context, bizError(e, true));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _c.text.trim().length >= 2;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 5,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(3)),
               ),
-              IconButton(
-                tooltip: 'إزالة',
-                onPressed: () => ref.read(kitMineProvider.notifier).unsavePage(s.id).catchError((Object e) {
-                  if (context.mounted) _kitToast(context, bizError(e, true));
-                }),
-                icon: Icon(Icons.close_rounded, size: 20, color: context.col.ink3),
+            ),
+            Text('قائمة جديدة', style: _t(20, FontWeight.w800, context.col.ink0)),
+            const SizedBox(height: 16),
+            Text('اسم القائمة', style: _t(13, FontWeight.w600, context.col.ink2)),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _c,
+              autofocus: true,
+              maxLength: 40,
+              textInputAction: TextInputAction.next,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => ok && !_busy ? _next() : null,
+              style: _t(15, FontWeight.w600, context.col.ink0),
+              decoration: InputDecoration(
+                hintText: 'مثل: عطور للهدايا',
+                counterText: '',
+                suffixIcon: _c.text.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: () => setState(_c.clear),
+                        icon: Icon(Icons.close_rounded, size: 18, color: context.col.ink3),
+                      ),
               ),
+            ),
+            const SizedBox(height: 16),
+            Text('اقتراحات', style: _t(13, FontWeight.w600, context.col.ink3)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final w in _ideas)
+                GestureDetector(
+                  onTap: () => setState(() => _c
+                    ..text = w
+                    ..selection = TextSelection.collapsed(offset: w.length)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration:
+                        BoxDecoration(borderRadius: BorderRadius.circular(9999), border: Border.all(color: context.col.borderStrong)),
+                    child: Text(w, style: _t(13.5, FontWeight.w600, context.col.ink0)),
+                  ),
+                ),
             ]),
-          ),
-      ];
+            const SizedBox(height: 22),
+            _PrimaryButton(label: 'التالي: إضافة منتجات', busy: _busy, onTap: ok ? _next : null),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class _ListCard extends StatelessWidget {
   final KitList l;
   const _ListCard({required this.l});
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: () => safePush(context, '/business/picks/${l.id}'),
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-              color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
-          child: Row(children: [
-            _Thumbs(items: l.items, size: 92),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(17, FontWeight.w800, context.col.ink0)),
-                const SizedBox(height: 2),
-                Text(l.items.isEmpty ? 'فارغة' : kitCount(l.items.length), style: _t(13, FontWeight.w500, context.col.ink3)),
-                const SizedBox(height: 10),
-                if (l.available.isNotEmpty)
-                  GestureDetector(
-                    onTap: () => openKitShare(context, (kind: 'list', ref: '${l.id}')),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('شارك القائمة', style: _t(14, FontWeight.w800, AppColors.teal700)),
-                      const SizedBox(width: 5),
-                      const Icon(Icons.ios_share_rounded, size: 16, color: AppColors.teal700),
-                    ]),
-                  ),
+  Widget build(BuildContext context) {
+    Widget link(String label, IconData icon, VoidCallback onTap) => GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: AppColors.teal700),
+              const SizedBox(width: 4),
+              Text(label, style: _t(14, FontWeight.w800, AppColors.teal700)),
+            ]),
+          ),
+        );
+    return InkWell(
+      onTap: () => safePush(context, '/business/picks/${l.id}'),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration:
+            BoxDecoration(color: context.col.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: context.col.border)),
+        child: Row(children: [
+          _Thumbs(items: l.items, size: 80),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(16.5, FontWeight.w800, context.col.ink0)),
+              const SizedBox(height: 2),
+              Text(l.items.isEmpty ? 'لا توجد منتجات بعد' : kitCount(l.items.length), style: _t(13, FontWeight.w500, context.col.ink3)),
+              const SizedBox(height: 8),
+              Row(children: [
+                link('إضافة', Icons.add_rounded, () => safePush(context, '/business/picks/${l.id}/add')),
+                const SizedBox(width: 18),
+                link('مشاركة', Icons.ios_share_rounded, () {
+                  if (l.available.isEmpty) {
+                    _kitToast(context, 'أضف منتجات إلى القائمة أولاً');
+                  } else {
+                    openKitShare(context, (kind: 'list', ref: '${l.id}'));
+                  }
+                }),
               ]),
-            ),
-            Icon(Icons.chevron_left_rounded, color: context.col.ink3),
-          ]),
-        ),
-      );
+            ]),
+          ),
+          Icon(Icons.chevron_left_rounded, color: context.col.ink3),
+        ]),
+      ),
+    );
+  }
 }
 
-class _DashedBorder extends CustomPainter {
-  final Color color;
-  _DashedBorder({required this.color});
+/// A saved category / brand / store's picture: the category photo, the store logo, or its name (brands have no
+/// logos yet) / initial in a tile.
+class _PageThumb extends StatelessWidget {
+  final String kind, label;
+  final String? image;
+  static const double size = 48;
+  const _PageThumb({required this.kind, required this.label, this.image});
   @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(14)));
-    for (final m in path.computeMetrics()) {
-      for (double d = 0; d < m.length; d += 10) {
-        canvas.drawPath(m.extractPath(d, min(d + 5, m.length)), p);
-      }
+  Widget build(BuildContext context) {
+    final url = Product.resolveImageUrl(image);
+    final logo = kind != 'category';
+    Widget text() => kind == 'store'
+        ? Text(label.characters.first, style: _t(size * 0.42, FontWeight.w800, AppColors.teal700))
+        : Padding(
+            padding: const EdgeInsets.all(5),
+            // Never broken inside a word («Caterpil lar»): at most two lines, split between words, then shrunk to fit.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(_twoLines(label),
+                  textAlign: TextAlign.center, maxLines: 2, style: _t(13, FontWeight.w800, context.col.ink0, h: 1.1)),
+            ),
+          );
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: url == null && kind == 'store' ? _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1) : context.col.surfaceSoft,
+        borderRadius: BorderRadius.circular(logo ? size / 2 : 10),
+        border: Border.all(color: context.col.border),
+      ),
+      child: url == null
+          ? text()
+          : CachedNetworkImage(
+              imageUrl: url,
+              width: size,
+              height: size,
+              fit: logo ? BoxFit.contain : BoxFit.cover,
+              memCacheWidth: 160,
+              errorWidget: (_, __, ___) => text()),
+    );
+  }
+}
+
+/// «Bath & Body Works» → «Bath &\nBody Works»: two lines split between words, as even as they can be.
+String _twoLines(String s) {
+  final w = s.trim().split(RegExp(r'\s+'));
+  if (w.length < 2) return s.trim();
+  var best = 1, diff = 1 << 30;
+  for (var i = 1; i < w.length; i++) {
+    final d = (w.take(i).join(' ').length - w.skip(i).join(' ').length).abs();
+    if (d < diff) {
+      diff = d;
+      best = i;
+    }
+  }
+  return '${w.take(best).join(' ')}\n${w.skip(best).join(' ')}';
+}
+
+String _pageSub(KitSaved s) => switch (s.kind) { 'category' => s.sub ?? 'قسم', 'brand' => 'علامة تجارية', _ => 'متجر' };
+
+/// B1 row: picture · name · sub line · «مشاركة». Swipe it, or press and hold, to remove it.
+class _SavedRow extends ConsumerWidget {
+  final KitSaved s;
+  const _SavedRow({required this.s});
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    try {
+      await ref.read(kitMineProvider.notifier).unsavePage(s.id);
+      if (context.mounted) _kitToast(context, 'أُزيلت ${s.label} من مختاراتي');
+    } catch (e) {
+      if (context.mounted) _kitToast(context, bizError(e, true));
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DashedBorder old) => old.color != color;
+  Widget build(BuildContext context, WidgetRef ref) => Dismissible(
+        key: ValueKey('saved-${s.id}'),
+        background: Container(
+          alignment: AlignmentDirectional.centerEnd,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          color: AppColors.danger.withValues(alpha: 0.12),
+          child: Text('إزالة', style: _t(14, FontWeight.w800, AppColors.danger)),
+        ),
+        onDismissed: (_) => _remove(context, ref),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () async {
+            final go = await showModalBottomSheet<bool>(
+              context: context,
+              backgroundColor: context.col.surface,
+              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+              builder: (ctx) => SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(s.label, style: _t(16, FontWeight.w800, ctx.col.ink0)),
+                    const SizedBox(height: 10),
+                    ListTile(
+                      leading: const Icon(Icons.bookmark_remove_outlined, color: AppColors.danger),
+                      title: Text('إزالة من مختاراتي', style: _t(15, FontWeight.w700, AppColors.danger)),
+                      onTap: () => Navigator.pop(ctx, true),
+                    ),
+                  ]),
+                ),
+              ),
+            );
+            if (go == true && context.mounted) await _remove(context, ref);
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border.withValues(alpha: 0.6)))),
+            child: Row(children: [
+              _PageThumb(kind: s.kind, label: s.label, image: s.image),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w800, context.col.ink0)),
+                  Text(_pageSub(s), maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                ]),
+              ),
+              TextButton.icon(
+                onPressed: () => openKitShare(context, (kind: s.kind, ref: s.ref)),
+                icon: const Icon(Icons.ios_share_rounded, size: 16, color: AppColors.teal700),
+                label: Text('مشاركة', style: _t(14, FontWeight.w800, AppColors.teal700)),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
 
-// ── One list (kit-1 #4): drag to reorder, × to remove, rename, share ─────────────────────────────────────────
+// ── B2: «إضافة إلى مختاراتي» (categories / brands / stores, saved at once) ─────────────────────────────────────────
+
+class KitPagesPickerScreen extends ConsumerStatefulWidget {
+  const KitPagesPickerScreen({super.key});
+  @override
+  ConsumerState<KitPagesPickerScreen> createState() => _KitPagesPickerScreenState();
+}
+
+class _KitPagesPickerScreenState extends ConsumerState<KitPagesPickerScreen> {
+  static const _kinds = [
+    ('category', 'أقسام', 'ابحث عن قسم'),
+    ('brand', 'علامات تجارية', 'ابحث عن علامة تجارية'),
+    ('store', 'متاجر', 'ابحث عن متجر'),
+  ];
+  final _q = TextEditingController();
+  int _tab = 0, _gen = 0;
+  List<KitPage>? _rows;
+  bool _failed = false;
+  Timer? _deb;
+  final _busy = <String>{};
+  final _savedHere = <String>{};
+
+  String get _kind => _kinds[_tab].$1;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _deb?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final g = ++_gen;
+    setState(() {
+      _rows = null;
+      _failed = false;
+    });
+    try {
+      final r = await KitApi.pages(_kind, q: _q.text);
+      if (mounted && g == _gen) setState(() => _rows = r);
+    } catch (_) {
+      if (mounted && g == _gen) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _toggle(KitPage p, KitSaved? s) async {
+    final key = '$_kind:${p.ref}';
+    if (_busy.contains(key)) return;
+    setState(() => _busy.add(key));
+    final n = ref.read(kitMineProvider.notifier);
+    try {
+      if (s != null) {
+        await n.unsavePage(s.id);
+        _savedHere.remove(key);
+      } else {
+        await n.savePage(_kind, p.ref, page: p);
+        _savedHere.add(key);
+      }
+    } catch (e) {
+      if (mounted) _kitToast(context, bizError(e, true));
+    } finally {
+      if (mounted) setState(() => _busy.remove(key));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = ref.watch(kitMineProvider).valueOrNull;
+    final rows = _rows;
+    final count = _savedHere.length;
+    return Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: _kitBar(context, 'إضافة إلى مختاراتي'),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 42,
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(color: context.col.surfaceSoft, borderRadius: BorderRadius.circular(11)),
+          child: Row(children: [
+            for (final (i, k) in _kinds.indexed)
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    if (i == _tab) return;
+                    setState(() => _tab = i);
+                    _q.clear();
+                    _load();
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: i == _tab ? context.col.surface : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: i == _tab ? const [BoxShadow(color: Color(0x1408122B), blurRadius: 6, offset: Offset(0, 1))] : null,
+                    ),
+                    child: Text(k.$2, style: _t(13.5, i == _tab ? FontWeight.w800 : FontWeight.w600, i == _tab ? context.col.ink0 : context.col.ink2)),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+        Container(
+          height: 44,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: context.col.border)),
+          child: Row(children: [
+            Icon(Icons.search_rounded, size: 20, color: context.col.ink3),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _q,
+                onChanged: (_) {
+                  _deb?.cancel();
+                  _deb = Timer(const Duration(milliseconds: 350), _load);
+                  setState(() {});
+                },
+                textInputAction: TextInputAction.search,
+                onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+                cursorColor: AppColors.primary,
+                style: _t(15, FontWeight.w500, context.col.ink0),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: _kinds[_tab].$3,
+                  hintStyle: _t(15, FontWeight.w400, context.col.ink3),
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+            if (_q.text.isNotEmpty)
+              GestureDetector(
+                onTap: () {
+                  _q.clear();
+                  _load();
+                },
+                child: Icon(Icons.close_rounded, size: 18, color: context.col.ink3),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: rows == null
+              ? Center(
+                  child: _failed
+                      ? TextButton(onPressed: _load, child: const Text('إعادة المحاولة'))
+                      : const CircularProgressIndicator(color: AppColors.primary))
+              : rows.isEmpty
+                  ? Center(child: Text('لا توجد نتائج', style: _t(15, FontWeight.w600, context.col.ink2)))
+                  : ListView.builder(
+                      key: PageStorageKey('kit-pages-$_kind'),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      itemCount: rows.length,
+                      itemBuilder: (_, i) {
+                        final p = rows[i];
+                        final s = m?.savedPage(_kind, p.ref);
+                        return _PickPageRow(
+                            kind: _kind, p: p, saved: s != null, busy: _busy.contains('$_kind:${p.ref}'), onTap: () => _toggle(p, s));
+                      },
+                    ),
+        ),
+        _KitBottom(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (count > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('حُفظت $count في «الأقسام والعلامات»',
+                    textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink2)),
+              ),
+            _PrimaryButton(label: 'تم', onTap: () => context.canPop() ? context.pop() : context.go('/business/picks')),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PickPageRow extends StatelessWidget {
+  final String kind;
+  final KitPage p;
+  final bool saved, busy;
+  final VoidCallback onTap;
+  const _PickPageRow({required this.kind, required this.p, required this.saved, required this.busy, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final fg = saved ? Colors.white : AppColors.teal700;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border.withValues(alpha: 0.6)))),
+      child: Row(children: [
+        _PageThumb(kind: kind, label: p.label, image: p.image),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w800, context.col.ink0)),
+            if ((p.parent ?? '').isNotEmpty)
+              Text(p.parent!, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12.5, FontWeight.w500, context.col.ink3)),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: 92,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: saved ? AppColors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(9999),
+              border: Border.all(color: AppColors.primary, width: 1.3),
+            ),
+            child: busy
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: fg))
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, size: 15, color: fg),
+                    const SizedBox(width: 4),
+                    Text(saved ? 'محفوظة' : 'حفظ', style: _t(13, FontWeight.w800, fg)),
+                  ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ── One list (kit-1 #4; A6–A7): add from here, drag to reorder, × to remove, rename, share ──────────────────────
 
 class KitListScreen extends ConsumerStatefulWidget {
   final int id;
-  const KitListScreen({super.key, required this.id});
+
+  /// Straight into the picker (a list just made in A3).
+  final bool add;
+  const KitListScreen({super.key, required this.id, this.add = false});
   @override
   ConsumerState<KitListScreen> createState() => _KitListScreenState();
 }
 
 class _KitListScreenState extends ConsumerState<KitListScreen> {
   List<KitProduct>? _items;
+
+  @override
+  void initState() {
+    super.initState();
+    // Not safePush: its double-tap guard would drop this push right after the one that opened the list.
+    if (widget.add) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? context.push('/business/picks/${widget.id}/add') : null);
+  }
 
   Future<void> _do(Future<void> Function() f) async {
     try {
@@ -610,6 +1103,8 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
     if (mounted) setState(() {});
   }
 
+  void _add() => safePush(context, '/business/picks/${widget.id}/add');
+
   @override
   Widget build(BuildContext context) {
     final m = ref.watch(kitMineProvider).valueOrNull;
@@ -620,81 +1115,65 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
     }
     if (l == null) return const Scaffold(body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
     final items = _items ?? l.items;
+    final max = m!.maxItems;
     final n = ref.read(kitMineProvider.notifier);
     return Scaffold(
       backgroundColor: context.col.bg,
-      appBar: AppBar(
-        backgroundColor: context.col.bg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_horiz_rounded, color: context.col.ink0),
-            onSelected: (v) async {
-              if (v == 'rename') {
-                final name = await _askName(context, title: 'اسم القائمة', initial: l.name);
-                if (name != null) await _do(() => n.updateList(l.id, name: name));
-              } else if (v == 'delete') {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text('حذف القائمة؟', style: _t(18, FontWeight.w800, ctx.col.ink0)),
-                    content: Text('ستُحذف «${l.name}» من مختاراتي. المنتجات نفسها لا تتأثر.',
-                        style: _t(14, FontWeight.w500, ctx.col.ink2, h: 1.5)),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx, true), child: Text('حذف', style: _t(14, FontWeight.w800, AppColors.danger))),
-                    ],
-                  ),
-                );
-                if (ok == true) {
-                  await _do(() => n.deleteList(l.id));
-                  if (context.mounted) Navigator.of(context).maybePop();
-                }
+      appBar: _kitBar(context, l.name, actions: [
+        PopupMenuButton<String>(
+          icon: Icon(Icons.more_horiz_rounded, color: context.col.ink0),
+          onSelected: (v) async {
+            if (v == 'rename') {
+              final name = await _askName(context, title: 'اسم القائمة', initial: l.name);
+              if (name != null) await _do(() => n.updateList(l.id, name: name));
+            } else if (v == 'delete') {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text('حذف القائمة؟', style: _t(18, FontWeight.w800, ctx.col.ink0)),
+                  content: Text('ستُحذف «${l.name}» من مختاراتي. المنتجات نفسها لا تتأثر.',
+                      style: _t(14, FontWeight.w500, ctx.col.ink2, h: 1.5)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, true), child: Text('حذف', style: _t(14, FontWeight.w800, AppColors.danger))),
+                  ],
+                ),
+              );
+              if (ok == true) {
+                await _do(() => n.deleteList(l.id));
+                if (context.mounted) Navigator.of(context).maybePop();
               }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'rename', child: Text('تغيير الاسم', style: _t(14, FontWeight.w600, context.col.ink0))),
-              PopupMenuItem(value: 'delete', child: Text('حذف القائمة', style: _t(14, FontWeight.w600, AppColors.danger))),
-            ],
-          ),
-        ],
-      ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            GestureDetector(
-              onTap: () async {
-                final name = await _askName(context, title: 'اسم القائمة', initial: l.name);
-                if (name != null) await _do(() => n.updateList(l.id, name: name));
-              },
-              child: Row(children: [
-                Flexible(
-                    child: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(26, FontWeight.w900, context.col.ink0))),
-                const SizedBox(width: 6),
-                Icon(Icons.edit_outlined, size: 18, color: context.col.ink3),
-              ]),
-            ),
-            const SizedBox(height: 2),
-            Text(items.isEmpty ? 'فارغة' : '${kitCount(items.length)} · اسحب لتغيير الترتيب',
-                style: _t(13, FontWeight.w500, context.col.ink3)),
-          ]),
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'rename', child: Text('تغيير الاسم', style: _t(14, FontWeight.w600, context.col.ink0))),
+            PopupMenuItem(value: 'delete', child: Text('حذف القائمة', style: _t(14, FontWeight.w600, AppColors.danger))),
+          ],
         ),
+      ]),
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+          child: Text(items.isEmpty ? '0 من $max منتجات' : '${items.length} من $max منتجات · اسحب لتغيير الترتيب',
+              style: _t(13, FontWeight.w500, context.col.ink3)),
+        ),
+        if (items.isNotEmpty)
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 6), child: _KitOutlineButton(label: '+ إضافة منتجات', onTap: _add)),
         Expanded(
           child: items.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(30),
-                  child: Text('افتح أي منتج واضغط «احفظ» لإضافته إلى هذه القائمة.',
-                      textAlign: TextAlign.center, style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
+              ? _KitEmpty(
+                  icon: Icons.add_box_outlined,
+                  title: 'القائمة فارغة',
+                  line: 'ابدأ بإضافة منتجات تحب مشاركتها. يمكنك إضافة حتى $max منتجات.',
+                  action: SizedBox(width: 230, child: _PrimaryButton(label: '+ إضافة منتجات', onTap: _add)),
                 )
               : ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   itemCount: items.length,
                   buildDefaultDragHandles: false,
                   proxyDecorator: (child, _, __) =>
-                      Material(color: Colors.transparent, elevation: 6, borderRadius: BorderRadius.circular(14), child: child),
+                      Material(color: context.col.surface, elevation: 6, borderRadius: BorderRadius.circular(12), child: child),
                   onReorder: (a, b) {
                     final list = [...items];
                     final x = list.removeAt(a);
@@ -704,60 +1183,46 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                   },
                   itemBuilder: (_, i) {
                     final p = items[i];
-                    return Padding(
+                    return Container(
                       key: ValueKey(p.id),
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
-                        decoration: BoxDecoration(
-                            color: context.col.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: context.col.border)),
-                        child: Row(children: [
-                          ReorderableDragStartListener(
-                            index: i,
-                            child: Padding(
-                                padding: const EdgeInsets.all(8), child: Icon(Icons.drag_indicator_rounded, color: context.col.ink3)),
-                          ),
-                          GestureDetector(
-                            onTap: () => safePush(context, '/product/${p.id}'),
-                            child: Opacity(opacity: p.available ? 1 : 0.45, child: _Thumbs(items: [p], size: 58)),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(p.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: _t(13.5, FontWeight.w700, context.col.ink0, h: 1.35)),
-                              const SizedBox(height: 3),
-                              p.available
-                                  ? Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0))
-                                  : Text('غير متوفر حالياً، لن يظهر في المنشور', style: _t(12, FontWeight.w600, AppColors.danger)),
-                            ]),
-                          ),
-                          IconButton(
-                            tooltip: 'إزالة',
-                            onPressed: () {
-                              setState(() => _items = [...items]..removeAt(i));
-                              _do(() => n.updateList(l.id, remove: [p.id]));
-                            },
-                            icon: Icon(Icons.close_rounded, color: context.col.ink3, size: 20),
-                          ),
-                        ]),
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border.withValues(alpha: 0.6)))),
+                      child: Row(children: [
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8, top: 8, bottom: 8),
+                              child: Icon(Icons.drag_indicator_rounded, color: context.col.ink3)),
+                        ),
+                        GestureDetector(
+                          onTap: () => safePush(context, '/product/${p.id}'),
+                          child: Opacity(opacity: p.available ? 1 : 0.45, child: _Thumbs(items: [p], size: 58)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w600, context.col.ink0, h: 1.35)),
+                            const SizedBox(height: 3),
+                            p.available
+                                ? Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0))
+                                : Text('غير متوفر حالياً، لن يظهر في المنشور', style: _t(12, FontWeight.w600, AppColors.danger)),
+                          ]),
+                        ),
+                        IconButton(
+                          tooltip: 'إزالة',
+                          onPressed: () {
+                            setState(() => _items = [...items]..removeAt(i));
+                            _do(() => n.updateList(l.id, remove: [p.id]));
+                          },
+                          icon: Icon(Icons.close_rounded, color: context.col.ink3, size: 20),
+                        ),
+                      ]),
                     );
                   },
                 ),
         ),
         if (l.available.isNotEmpty)
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-              child: _PrimaryButton(label: 'شارك القائمة', onTap: () => openKitShare(context, (kind: 'list', ref: '${l.id}'))),
-            ),
-          ),
+          _KitBottom(child: _PrimaryButton(label: 'شارك القائمة', onTap: () => openKitShare(context, (kind: 'list', ref: '${l.id}')))),
       ]),
     );
   }

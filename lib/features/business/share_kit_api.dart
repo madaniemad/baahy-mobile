@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
 import 'business_api.dart';
+import 'reseller_api.dart' show RsPage, RsProduct;
+import '../../core/models/product.dart' show Product;
 
 Dio get _dio => ApiClient.instance.dio;
 
@@ -61,9 +63,17 @@ class KitList {
 class KitSaved {
   final int id;
   final String kind, ref, label;
-  const KitSaved({required this.id, required this.kind, required this.ref, required this.label});
-  factory KitSaved.fromJson(Map j) =>
-      KitSaved(id: _i(j['id']), kind: '${j['kind'] ?? ''}', ref: '${j['ref'] ?? ''}', label: '${j['label'] ?? ''}');
+
+  /// Its picture (category photo, store logo; brands have none yet) and a category's parent (board picks-add B1).
+  final String? image, sub;
+  const KitSaved({required this.id, required this.kind, required this.ref, required this.label, this.image, this.sub});
+  factory KitSaved.fromJson(Map j) => KitSaved(
+      id: _i(j['id']),
+      kind: '${j['kind'] ?? ''}',
+      ref: '${j['ref'] ?? ''}',
+      label: '${j['label'] ?? ''}',
+      image: _s(j['image']),
+      sub: _s(j['sub']));
 
   /// «قسم: عطور نسائية» (board kit-1 chips).
   String get chip => '${kitKindWord(kind)}: $label';
@@ -189,9 +199,11 @@ Future<List<KitProduct>> _demoLoad() async {
     _demoProducts = list
         .map((e) {
           final m = e as Map;
-          final imgs = (m['images'] is List ? m['images'] as List : const []).map((x) => '$x').toList();
-          final price = (m['price'] as num?)?.round() ?? 0;
-          final sale = (m['sale_price'] as num?)?.round();
+          final imgs = (m['images'] is List ? m['images'] as List : const [])
+              .map((x) => Product.resolveImageUrl('$x') ?? '$x')
+              .toList();
+          final price = _n(m['price']).round();
+          final sale = m['sale_price'] == null ? null : _n(m['sale_price']).round();
           final onSale = sale != null && sale > 0 && sale < price;
           return KitProduct(
               id: _i(m['id']),
@@ -400,6 +412,27 @@ class KitMineNotifier extends StateNotifier<AsyncValue<KitMine>> {
     }));
   }
 
+  /// The add-from-page picker's «تم» (board picks-add): list [id] holds exactly [ids] afterwards.
+  Future<void> setItems(int id, List<int> ids, {List<KitProduct> products = const []}) async {
+    if (bizDemoOn) {
+      final m = await _demo();
+      _demoMine = KitMine(saved: m.saved, lists: [
+        for (final l in m.lists)
+          if (l.id != id)
+            l
+          else
+            KitList(id: l.id, name: l.name, items: [
+              ...l.items.where((x) => ids.contains(x.id)),
+              for (final pid in ids)
+                if (!l.has(pid)) ...products.where((x) => x.id == pid).take(1),
+            ]),
+      ]);
+      state = AsyncValue.data(_demoMine!);
+      return;
+    }
+    _take(await _dio.post('/business/lists/$id/items', data: {'product_ids': ids}));
+  }
+
   Future<void> deleteList(int id) async {
     if (bizDemoOn) {
       final m = await _demo();
@@ -411,10 +444,16 @@ class KitMineNotifier extends StateNotifier<AsyncValue<KitMine>> {
   }
 
   /// Save a category / brand / store page. Returns the saved row (its label is the server's).
-  Future<KitSaved> savePage(String kind, String ref) async {
+  Future<KitSaved> savePage(String kind, String ref, {KitPage? page}) async {
     if (bizDemoOn) {
       final m = await _demo();
-      final row = KitSaved(id: DateTime.now().millisecondsSinceEpoch % 100000, kind: kind, ref: ref, label: ref);
+      final row = KitSaved(
+          id: DateTime.now().millisecondsSinceEpoch % 100000,
+          kind: kind,
+          ref: ref,
+          label: page?.label ?? ref,
+          image: page?.image,
+          sub: page?.parent);
       _demoMine = KitMine(lists: m.lists, saved: [row, ...m.saved]);
       state = AsyncValue.data(_demoMine!);
       return row;
@@ -498,3 +537,148 @@ final kitPublicSetProvider = FutureProvider.autoDispose.family<KitPublicSet?, ({
     rethrow;
   }
 });
+
+
+// ── Add from «مختاراتي» itself (board picks-add, approved by Emad 17 Dec 2026) ─────────────────────────────────────
+
+/// A category, brand or store she can save (picker B2). [parent] = a category's parent, or the category most of a
+/// brand's / store's products sit in.
+class KitPage {
+  final String ref, label;
+  final String? parent, image;
+  const KitPage({required this.ref, required this.label, this.parent, this.image});
+  factory KitPage.fromJson(Map j) =>
+      KitPage(ref: '${j['ref'] ?? ''}', label: '${j['label'] ?? ''}', parent: _s(j['parent']), image: _s(j['image']));
+}
+
+class KitApi {
+  /// The product picker (A4–A5): what a customer can buy, at Baahy's price. Rows read like the reseller add screen's.
+  static Future<({RsPage<RsProduct> page, List<String>? brands})> catalog({
+    int page = 1,
+    String? search,
+    String collection = 'best',
+    int? categoryId,
+    int? minPrice,
+    int? maxPrice,
+    bool onSale = false,
+    List<String> brands = const [],
+    bool facets = false,
+  }) async {
+    if (bizDemoOn) return _demoCatalog(page: page, search: search, collection: collection, categoryId: categoryId);
+    final r = await _dio.get('/business/kit-catalog', queryParameters: {
+      'page': page,
+      'per_page': 24,
+      'collection': collection,
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (categoryId != null) 'category_id': categoryId,
+      if (minPrice != null) 'min_price': minPrice,
+      if (maxPrice != null) 'max_price': maxPrice,
+      if (onSale) 'on_sale': 1,
+      if (brands.isNotEmpty) 'brands': brands.join(','),
+      if (facets) 'facets': 1,
+    });
+    final d = r.data as Map;
+    final meta = (d['meta'] as Map?) ?? const {};
+    final items = ((d['data'] as List?) ?? const []).map((e) => RsProduct.fromJson(e as Map)).toList();
+    final b = d['brands'];
+    return (
+      page: RsPage(items, _i(meta['page'] ?? 1), _i(meta['last_page'] ?? 1), _i(meta['total'] ?? items.length)),
+      brands: b is List ? b.map((e) => '$e').where((e) => e.isNotEmpty).toList() : null,
+    );
+  }
+
+  /// «إضافة إلى مختاراتي» (B2): categories / brands / stores with something for sale, [q] narrowing by name.
+  static Future<List<KitPage>> pages(String kind, {String q = ''}) async {
+    if (bizDemoOn) {
+      final all = await _demoPages(kind);
+      final t = q.trim().toLowerCase();
+      return t.isEmpty ? all : all.where((p) => p.label.toLowerCase().contains(t) || (p.parent ?? '').contains(t)).toList();
+    }
+    final r = await _dio.get('/business/kit-pages', queryParameters: {'kind': kind, if (q.trim().isNotEmpty) 'q': q.trim()});
+    return (((r.data as Map)['data'] as List?) ?? const []).map((e) => KitPage.fromJson(e as Map)).toList();
+  }
+}
+
+
+// Preview mode (BIZ_DEMO, debug builds only): the public catalogue stands in for the member endpoints.
+num _n(dynamic v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
+
+Future<({RsPage<RsProduct> page, List<String>? brands})> _demoCatalog(
+    {required int page, String? search, required String collection, int? categoryId}) async {
+  final r = await _dio.get('/products', queryParameters: {
+    'page': page,
+    'per_page': 24,
+    'sort': collection == 'new' ? 'latest' : 'popular',
+    if (categoryId != null) 'category_id': categoryId,
+    if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+  });
+  final raw = (r.data as Map)['data'];
+  final meta = raw is Map ? raw : r.data as Map;
+  final list = raw is Map ? raw['data'] as List : raw as List;
+  final items = <RsProduct>[];
+  for (final e in list) {
+    final m = e as Map;
+    final imgs = (m['images'] is List ? m['images'] as List : const []).map((x) => Product.resolveImageUrl('$x') ?? '$x').toList();
+    final price = _n(m['price']).round();
+    final sale = m['sale_price'] == null ? 0 : _n(m['sale_price']).round();
+    final on = sale > 0 && sale < price;
+    items.add(RsProduct(
+      id: _i(m['id']),
+      price: on ? sale : price,
+      profit: 0,
+      markup: 0,
+      compareAt: on ? price : null,
+      name: '${m['name_ar'] ?? m['name'] ?? ''}',
+      image: imgs.isEmpty ? null : imgs.first,
+      brand: _s(m['brand']),
+    ));
+  }
+  return (
+    page: RsPage(items, _i(meta['current_page'] ?? page), _i(meta['last_page'] ?? page), _i(meta['total'] ?? items.length)),
+    brands: null,
+  );
+}
+
+final _demoPagesCache = <String, List<KitPage>>{};
+
+Future<List<KitPage>> _demoPages(String kind) async {
+  if (_demoPagesCache[kind] != null) return _demoPagesCache[kind]!;
+  final out = <KitPage>[];
+  try {
+    if (kind == 'category') {
+      final r = await _dio.get('/categories');
+      void walk(List l, String? parent) {
+        for (final c in l) {
+          final m = c as Map;
+          final name = '${m['name_ar'] ?? m['name'] ?? ''}';
+          out.add(KitPage(ref: '${m['id']}', label: name, parent: parent, image: _s(m['image'])));
+          walk((m['children'] as List?) ?? const [], name);
+        }
+      }
+
+      walk(((r.data as Map)['data'] as List?) ?? const [], null);
+    } else if (kind == 'store') {
+      final r = await _dio.get('/vendors', queryParameters: {'per_page': 30, 'has_products': 1});
+      final raw = (r.data as Map)['data'];
+      for (final v in (raw is Map ? raw['data'] as List : raw as List)) {
+        final m = v as Map;
+        out.add(KitPage(ref: '${m['id']}', label: '${m['store_name_ar'] ?? m['store_name'] ?? ''}', image: _s(m['logo'])));
+      }
+    } else {
+      const brands = [
+        ('adidas', 'ملابس وأحذية رياضية'),
+        ('Caterpillar', 'أحذية وإكسسوارات'),
+        ('Mugler', 'عطور'),
+        ('Gucci', 'عطور'),
+        ('SHEGLAM', 'مكياج'),
+        ('Baldessarini', 'عطور رجالية'),
+        ('NYX', 'مكياج'),
+        ('Tefal', 'إكسسوارات المطبخ'),
+      ];
+      for (final b in brands) {
+        out.add(KitPage(ref: b.$1, label: b.$1, parent: b.$2));
+      }
+    }
+  } catch (_) {}
+  return _demoPagesCache[kind] = out;
+}
