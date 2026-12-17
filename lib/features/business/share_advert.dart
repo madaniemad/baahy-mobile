@@ -352,7 +352,7 @@ class _Adv {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text.rich(TextSpan(children: [
               TextSpan(text: 'خصم ', style: _ar(h * 0.165, FontWeight.w700, ink)),
-              TextSpan(text: '${pctL(d.discount)}*', style: _lat(h * 0.17, navy ? _aT : _aNavy)),
+              TextSpan(text: pctS(d.discount), style: _lat(h * 0.17, navy ? _aT : _aNavy)),
               TextSpan(text: ' على طلبك الأول', style: _ar(h * 0.165, FontWeight.w700, ink)),
             ])),
             capLine(h * 0.1, sub),
@@ -505,7 +505,7 @@ class _Adv {
                   ShaderMask(
                     blendMode: BlendMode.srcIn,
                     shaderCallback: (b) => _css(170, const [_aT, _aTeal], const [0, 1], b.width, b.height).createShader(b),
-                    child: Text('${pct(d.discount)}%*',
+                    child: Text(pctS(d.discount),
                         textDirection: TextDirection.ltr, style: _lat(post ? 180 : 210, Colors.white, h: 1, ls: -7)),
                   ),
                 ]),

@@ -860,9 +860,15 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
 
   List<int> _gridOptions(int n) => [2, 4, 6].where((x) => x <= n).toList();
 
-  bool _styleable(KitData d) => !_reseller && (_fmt == 'grid' || ((_fmt == 'post45' || _fmt == 'post11') && !d.isCollection));
+  bool _styleable(KitData d) =>
+      !_reseller &&
+      (_fmt == 'grid' || (_fmt == 'story' && d.kind != 'app') || ((_fmt == 'post45' || _fmt == 'post11') && !d.isCollection));
 
-  bool _nameable(KitData d) => !_reseller && _fmt != 'story' && d.firstName.isNotEmpty && !(d.isCollection && _fmt == 'post45');
+  bool _nameable(KitData d) =>
+      !_reseller &&
+      !(_fmt == 'story' && (d.kind == 'offer' || d.kind == 'app')) &&
+      d.firstName.isNotEmpty &&
+      !(d.isCollection && _fmt == 'post45');
 
   /// The slides of the chosen format, in order.
   List<Widget> _slides(KitData d) {
@@ -893,29 +899,10 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
           KitCarClose(d: d),
         ];
       case 'story':
-        if (d.isCollection) {
-          return [
-            AspectRatio(
-                aspectRatio: 9 / 16,
-                child: BizShareCard(
-                    code: d.code, link: d.link, discount: d.discount, discountCap: d.discountCap, title: d.title, subtitle: d.subtitle))
-          ];
-        }
-        return [
-          for (final p in ps)
-            AspectRatio(
-              aspectRatio: 9 / 16,
-              child: BizShareCard(
-                  code: d.code,
-                  link: d.link,
-                  discount: d.discount,
-                  discountCap: d.discountCap,
-                  productName: p.name,
-                  image: p.image,
-                  price: _showPrice ? p.price : null,
-                  oldPrice: _showPrice ? p.oldPrice : null),
-            )
-        ];
+        // Kit stories (board kit-stories-APPROVED-v2, Emad 17 Dec): replace the old beige card.
+        if (d.kind == 'offer') return [KitStoryOffer(d: d, style: _style)];
+        if (d.isCollection) return [KitStoryCollection(d: d, style: _style, showPrice: _showPrice, showName: name)];
+        return [for (final p in ps) KitStoryProduct(d: d, p: p, style: _style, showPrice: _showPrice, showName: name)];
     }
     return const [];
   }

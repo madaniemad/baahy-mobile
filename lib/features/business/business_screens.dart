@@ -44,6 +44,7 @@ part 'reseller_screens.dart';
 part 'share_advert.dart';
 part 'share_kit_posts.dart';
 part 'share_kit_screens.dart';
+part 'share_kit_stories.dart';
 
 const _fb = ['Tajawal'];
 TextStyle _t(double size, FontWeight w, Color c, {double? h}) =>
@@ -57,6 +58,9 @@ const _tealSoft = Color(0xFFE3F9FA);
 /// «112 د.ل» with the number isolated so it never mirrors in Arabic.
 /// «10%» kept in that order inside Arabic text (bare, the bidi algorithm shows «%10»).
 String pctL(num v) => '\u2066${pct(v)}%\u2069';
+
+/// «10%*» as one left-to-right run, so the star stays after the % in Arabic text (Emad 17 Dec: no cap outward).
+String pctS(num v) => '\u2066${pct(v)}%*\u2069';
 
 /// Server text like «حتى 10%»: isolate each percentage so the sign is not mirrored in Arabic.
 String _isoPct(String s) => s.replaceAllMapped(RegExp(r'\d+(?:\.\d+)?%'), (m) => '\u2066${m[0]}\u2069');
@@ -2062,7 +2066,7 @@ class _ShareSheet extends ConsumerWidget {
               const SizedBox(height: 4),
               // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
               Text(
-                  'خصم ${pctL(p?.discount ?? 10)} لعميلك، وعمولة ${pctL(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))}* لك',
+                  'خصم ${pctL(p?.discount ?? 10)} لعميلك، وعمولة ${pctS(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))} لك',
                   style: _t(14.5, FontWeight.w500, context.col.ink2)),
             ]),
           ),
@@ -2240,7 +2244,7 @@ class _QrDialog extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             QrImageView(data: link, size: 230, backgroundColor: Colors.white),
             const SizedBox(height: 14),
-            Text('خصم ${pctL(bizDiscountPct)}* على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
+            Text('خصم ${pctS(bizDiscountPct)} على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
             Text('*تطبق الشروط', style: _t(12.5, FontWeight.w500, const Color(0xFF5B6270))),
             const SizedBox(height: 4),
             Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2)),
@@ -2316,6 +2320,24 @@ class _BizCardScreenState extends State<BizCardScreen> {
     }
   }
 
+  /// The kit story (board kit-stories-APPROVED-v2, 17 Dec): one product, or the general «شارك كودك» story.
+  Widget _story() {
+    final w = widget;
+    final product = w.productName != null || w.image != null;
+    final d = KitData(
+        kind: product ? 'product' : 'app',
+        title: w.productName ?? w.title ?? '',
+        link: w.link,
+        code: w.code,
+        discount: w.discount,
+        products: product
+            ? [KitProduct(id: 0, price: w.price ?? 0, oldPrice: w.oldPrice, name: w.productName ?? '', image: w.image)]
+            : const []);
+    return product
+        ? KitStoryProduct(d: d, p: d.products.first, showPrice: w.price != null)
+        : KitStoryCode(d: d);
+  }
+
   @override
   Widget build(BuildContext context) => widget.general
       ? _BizAdvertCardScreen(w: widget)
@@ -2328,21 +2350,7 @@ class _BizCardScreenState extends State<BizCardScreen> {
               child: Center(
                 child: AspectRatio(
                   aspectRatio: 9 / 16,
-                  child: RepaintBoundary(
-                    key: _key,
-                    child: BizShareCard(
-                      code: widget.code,
-                      link: widget.link,
-                      discount: widget.discount,
-                      discountCap: widget.discountCap,
-                      productName: widget.productName,
-                      image: widget.image,
-                      price: widget.price,
-                      oldPrice: widget.oldPrice,
-                      title: widget.title,
-                      subtitle: widget.subtitle,
-                    ),
-                  ),
+                  child: RepaintBoundary(key: _key, child: _story()),
                 ),
               ),
             ),
@@ -2462,7 +2470,7 @@ class BizShareCard extends StatelessWidget {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('خصم ${pctL(discount)}* على طلبك الأول', style: _t(u(38), FontWeight.w800, Colors.white)),
+                      Text('خصم ${pctS(discount)} على طلبك الأول', style: _t(u(38), FontWeight.w800, Colors.white)),
                       Text('*تطبق الشروط', style: _t(u(28), FontWeight.w500, Colors.white70)),
                       SizedBox(height: u(14)),
                       Row(children: [
