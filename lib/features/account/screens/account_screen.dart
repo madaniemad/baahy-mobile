@@ -591,43 +591,66 @@ class _TierLine extends StatelessWidget {
     final done = t == null ? 0 : t.ordersNeeded - t.ordersRemaining;
     final pct = (t == null || t.ordersNeeded <= 0) ? 0.0 : (done / t.ordersNeeded).clamp(0.0, 1.0);
     final small = TextStyle(fontSize: 12, color: context.col.ink2, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal']);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final nameStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: context.col.ink0,
+      fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal']);
+    // Silver (key «bronze») is a white «b»: on the light page the board shows the metal badge in grey.
+    Widget badge = Image.asset(
+      tierKey == 'bronze' && !dark ? 'assets/images/tier_silver.png' : 'assets/images/tier_$tierKey.png',
+      width: 17, height: 17, errorBuilder: (_, __, ___) => const SizedBox(width: 17));
+    if (tierKey == 'bronze' && !dark) {
+      badge = ColorFiltered(colorFilter: const ColorFilter.matrix(<double>[
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0, 0, 0, 1, 0,
+      ]), child: badge);
+    }
     return GestureDetector(
       onTap: () => safePush(context, '/rewards-hub'),
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
         height: 20,
-        child: Row(children: [
-          Image.asset('assets/images/tier_$tierKey.png', width: 17, height: 17,
-            errorBuilder: (_, __, ___) => const SizedBox(width: 17)),
-          const SizedBox(width: 4),
-          Text('⁦$name⁩',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: context.col.ink0,
-              fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
-          const SizedBox(width: 8),
-          if (t != null && next != null) ...[
-            SizedBox(
-              width: 30,
-              child: Container(
-                height: 5,
-                decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(99)),
-                child: FractionallySizedBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: pct,
-                  heightFactor: 1,
-                  child: Container(decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(99))),
+        child: LayoutBuilder(builder: (context, box) {
+          final left = (t != null && next != null) ? _left(context, t, next) : null;
+          // The bar stretches between the name and the text; the text gives way (ellipsis) so the bar keeps ≥ 40 pt.
+          double textMax = double.infinity;
+          if (left != null) {
+            final namePainter = TextPainter(text: TextSpan(text: '⁦$name⁩', style: nameStyle),
+              textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))..layout();
+            textMax = (box.maxWidth - 17 - 4 - namePainter.width - 8 - 40 - 8 - 4 - 10).clamp(0.0, double.infinity);
+          }
+          return Row(children: [
+            badge,
+            const SizedBox(width: 4),
+            Text('⁦$name⁩', style: nameStyle),
+            const SizedBox(width: 8),
+            if (left != null) ...[
+              Expanded(
+                child: Container(
+                  height: 5,
+                  decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(99)),
+                  child: FractionallySizedBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: pct,
+                    heightFactor: 1,
+                    child: Container(decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(99))),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(_left(context, t, next), maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
-            ),
-          ] else ...[
-            if (t != null) Text(context.tr('أعلى مستوى', 'Top level'), style: small),
-          ],
-          const SizedBox(width: 4),
-          Icon(Icons.arrow_forward_ios_rounded, size: 10, color: context.col.ink3),
-        ]),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: textMax),
+                child: Text(left, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+              ),
+            ] else ...[
+              if (t != null) Text(context.tr('أعلى مستوى', 'Top level'), style: small),
+              const Spacer(),
+            ],
+            const SizedBox(width: 4),
+            Icon(Icons.arrow_forward_ios_rounded, size: 10, color: context.col.ink3),
+          ]);
+        }),
       ),
     );
   }
