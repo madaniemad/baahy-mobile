@@ -29,9 +29,9 @@ bool _bizDemoJoined = false;
 BizHub _demoHub() => BizHub.fromJson({
       'enabled': true,
       'card_images': const [
+        'https://api.baahy.com/storage/categories/36649a35eb9bdcf9.webp',
         'https://api.baahy.com/storage/products/V344IH1684/1.webp',
-        'https://api.baahy.com/storage/fbb-photos/559-1.jpg',
-        'https://api.baahy.com/storage/fbb-photos/640-1.webp',
+        'https://api.baahy.com/storage/categories/6f674401e5504ec2.webp',
       ],
       'programme': {
         'levels': [

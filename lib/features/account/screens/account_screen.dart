@@ -1,3 +1,4 @@
+import '../../../core/models/tier_status.dart';
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -368,20 +369,6 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
     }
   }
 
-  Color _tierColor(String? tier) {
-    switch (tier) {
-      case 'silver':   return const Color(0xFFE0B44A); // Gold
-      case 'gold':     return const Color(0xFF5AA8CC); // Platinum (teal-blue)
-      case 'platinum': return const Color(0xFFA99FD6); // Black (jewel purple)
-      default:         return const Color(0xFF8AA0B4); // Silver (steel)
-    }
-  }
-
-  IconData _tierIcon(String? tier) {
-    if (tier == 'platinum') return Icons.diamond_outlined;
-    return Icons.workspace_premium_rounded;
-  }
-
   Future<void> _pickAndUpload() async {
     final picker = ImagePicker();
     final choice = await showModalBottomSheet<ImageSource>(
@@ -456,7 +443,6 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
     final tierAsync = ref.watch(tierProvider);
     final tier = tierAsync.valueOrNull;
 
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final tierKey = tier?.tier ?? 'bronze';
     // Board A: no box. Avatar (photo) · name, number, «موثّق» + the tier pill (→ rewards) · the bell.
     // Tapping the rest of the header opens the profile, as the old card's chevron did.
@@ -522,75 +508,127 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(user.name as String,
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800,
-                  color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], height: 1.25)),
-              const SizedBox(height: 2),
-              Text(user.phone as String,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(fontFamily: 'PlusJakartaSans',
-                  fontSize: 13, color: context.col.ink2)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.check_circle_outline_rounded, size: 14, color: AppColors.teal700),
-                  const SizedBox(width: 4),
-                  Text(context.s.verified,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-                      color: AppColors.teal700, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-                ]),
-                // The tier pill: opens the rewards page (cashback, progress, levels).
-                GestureDetector(
-                  onTap: () => safePush(context, '/rewards-hub'),
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    height: 26,
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                    decoration: BoxDecoration(
-                      color: dark ? context.col.surfaceSoft : const Color(0xFFF8F9F9),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: context.col.border),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Image.asset('assets/images/tier_$tierKey.png', width: 16, height: 16,
-                        errorBuilder: (_, __, ___) => Icon(_tierIcon(tierKey), size: 14, color: _tierColor(tierKey))),
-                      const SizedBox(width: 5),
-                      Text('\u2066${_tierName(context, tierKey)}\u2069',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
-                          color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-                      const SizedBox(width: 4),
-                      Icon(Icons.arrow_forward_ios_rounded, size: 10, color: context.col.ink3),
+              // The name, with the bell at the far end of the same line (the tier line below runs under it).
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Text(user.name as String,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800,
+                      color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], height: 1.25)),
+                ),
+              // The bell, level with the top of the header.
+              GestureDetector(
+                onTap: () => safePush(context, '/notifications'),
+                behavior: HitTestBehavior.opaque,
+                child: SizedBox(
+                  width: 44, height: 30,
+                  child: Center(
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      Icon(Icons.notifications_outlined, size: 24, color: context.col.ink0),
+                      if (widget.unread > 0)
+                        Positioned(
+                          top: -2, right: -2,
+                          child: Container(
+                            width: 8, height: 8,
+                            decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                          ),
+                        ),
                     ]),
                   ),
                 ),
+              ),
               ]),
+              const SizedBox(height: 2),
+              // The number with «موثّق» beside it (board v5, approved 17 Dec).
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(user.phone as String,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(fontFamily: 'PlusJakartaSans',
+                    fontSize: 13, color: context.col.ink2)),
+                const SizedBox(width: 8),
+                const Icon(Icons.check_circle_outline_rounded, size: 13, color: AppColors.teal700),
+                const SizedBox(width: 3),
+                Text(context.s.verified,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700,
+                    color: AppColors.teal700, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
+              ]),
+              const SizedBox(height: 6),
+              _TierLine(tier: tier, name: _tierName(context, tierKey), tierKey: tierKey),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        // The bell, level with the top of the header.
-        GestureDetector(
-          onTap: () => safePush(context, '/notifications'),
-          behavior: HitTestBehavior.opaque,
-          child: SizedBox(
-            width: 44, height: 44,
-            child: Center(
-              child: Stack(clipBehavior: Clip.none, children: [
-                Icon(Icons.notifications_outlined, size: 24, color: context.col.ink0),
-                if (widget.unread > 0)
-                  Positioned(
-                    top: -2, right: -2,
-                    child: Container(
-                      width: 8, height: 8,
-                      decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
-        ),
       ]),
+    );
+  }
+}
+
+// ── Tier line (board v5): badge · name · thin bar · what is left · › — opens the rewards page ──────────
+
+class _TierLine extends StatelessWidget {
+  final TierStatus? tier;
+  final String name;
+  final String tierKey;
+  const _TierLine({required this.tier, required this.name, required this.tierKey});
+
+  // Next tier's display name from its key (keys stay bronze/silver/gold/platinum; labels Silver/Gold/Platinum/Black).
+  static const _display = {'bronze': 'Silver', 'silver': 'Gold', 'gold': 'Platinum', 'platinum': 'Black'};
+
+  String _left(BuildContext context, TierStatus t, String next) {
+    final n = t.ordersRemaining;
+    if (n <= 0 && t.spendRemaining > 0) {
+      final v = t.spendRemaining.ceil();
+      return context.isAr ? 'باقي ⁦$v⁩ د.ل لمستوى $next' : '$v LYD to $next';
+    }
+    if (!context.isAr) return n == 1 ? '1 order to $next' : '$n orders to $next';
+    final count = n == 1 ? 'طلب واحد' : n == 2 ? 'طلبان' : n <= 10 ? '⁦$n⁩ طلبات' : '⁦$n⁩ طلباً';
+    return 'باقي $count لمستوى $next';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tier;
+    final next = t?.nextTier == null ? null : (_display[t!.nextTier!.toLowerCase()] ?? t.nextTier!);
+    final done = t == null ? 0 : t.ordersNeeded - t.ordersRemaining;
+    final pct = (t == null || t.ordersNeeded <= 0) ? 0.0 : (done / t.ordersNeeded).clamp(0.0, 1.0);
+    final small = TextStyle(fontSize: 12, color: context.col.ink2, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal']);
+    return GestureDetector(
+      onTap: () => safePush(context, '/rewards-hub'),
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        height: 20,
+        child: Row(children: [
+          Image.asset('assets/images/tier_$tierKey.png', width: 17, height: 17,
+            errorBuilder: (_, __, ___) => const SizedBox(width: 17)),
+          const SizedBox(width: 4),
+          Text('⁦$name⁩',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: context.col.ink0,
+              fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
+          const SizedBox(width: 8),
+          if (t != null && next != null) ...[
+            SizedBox(
+              width: 30,
+              child: Container(
+                height: 5,
+                decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(99)),
+                child: FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: pct,
+                  heightFactor: 1,
+                  child: Container(decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(99))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(_left(context, t, next), maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+            ),
+          ] else ...[
+            if (t != null) Text(context.tr('أعلى مستوى', 'Top level'), style: small),
+          ],
+          const SizedBox(width: 4),
+          Icon(Icons.arrow_forward_ios_rounded, size: 10, color: context.col.ink3),
+        ]),
+      ),
     );
   }
 }

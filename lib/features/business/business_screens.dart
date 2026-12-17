@@ -145,7 +145,7 @@ class _BizSweepCard extends StatelessWidget {
             child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               Expanded(child: body),
               const SizedBox(width: 6),
-              _Fan(images: hub.cardImages, height: m == null ? 150 : 112),
+              _Fan(images: hub.cardImages, scale: m == null ? 1 : 0.8),
             ]),
           ),
         ]),
@@ -231,33 +231,34 @@ class _BizSweepCard extends StatelessWidget {
   }
 }
 
-/// Three product photos fanned like a shared feed: rotated, white-bordered, overlapping.
+/// Three product photos fanned like a shared feed, the board A geometry (150×170 box): the first top, the second
+/// larger in the middle, the third below; rotated, white-bordered, overlapping. [scale] shrinks it for the joined card.
 class _Fan extends StatelessWidget {
   final List<String> images;
-  final double height;
-  const _Fan({required this.images, required this.height});
+  final double scale;
+  const _Fan({required this.images, this.scale = 1});
 
   @override
   Widget build(BuildContext context) {
     if (images.isEmpty) return const SizedBox.shrink();
-    final s = height * 0.5; // each photo
-    Widget photo(String url, double angle) => Transform.rotate(
-          angle: angle,
+    final k = scale;
+    Widget photo(String url, double size, double angle) => Transform.rotate(
+          angle: angle * pi / 180,
           child: Container(
-            width: s,
-            height: s,
-            padding: const EdgeInsets.all(3),
+            width: size * k,
+            height: size * k,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 10, offset: const Offset(0, 4))],
+              borderRadius: BorderRadius.circular(14 * k),
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: [BoxShadow(color: const Color(0xFF08122B).withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(11 * k),
               child: CachedNetworkImage(
                 imageUrl: url,
                 fit: BoxFit.cover,
-                memCacheWidth: 200,
+                memCacheWidth: 240,
                 placeholder: (_, __) => const ColoredBox(color: Color(0xFFF4F5F5)),
                 errorWidget: (_, __, ___) => const ColoredBox(color: Color(0xFFF4F5F5)),
               ),
@@ -266,12 +267,12 @@ class _Fan extends StatelessWidget {
         );
     final img = [for (var i = 0; i < 3; i++) images[i % images.length]];
     return SizedBox(
-      width: s * 1.75,
-      height: height,
+      width: 130 * k,
+      height: 170 * k,
       child: Stack(clipBehavior: Clip.none, children: [
-        Positioned(left: 0, top: height * 0.02, child: photo(img[0], -0.12)),
-        Positioned(left: 0, bottom: height * 0.02, child: photo(img[2], 0.08)),
-        Positioned(right: 0, top: height * 0.24, child: photo(img[1], 0.1)),
+        Positioned(left: 4 * k, top: 18 * k, child: photo(img[0], 64, -10)),
+        Positioned(left: 40 * k, top: 38 * k, child: photo(img[1], 76, 6)),
+        Positioned(left: 8 * k, top: 92 * k, child: photo(img[2], 58, -4)),
       ]),
     );
   }
