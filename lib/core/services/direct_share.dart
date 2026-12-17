@@ -26,6 +26,11 @@ class DirectShare {
   static Future<bool> story(String target, String file, {String? text}) =>
       _call('story', {'target': target, 'files': [file], 'text': text});
 
+  /// iPhone: Instagram's new-post screen with this one picture already chosen (saved to Photos first). True once
+  /// the picture is saved and Instagram was opened; false when nothing was saved.
+  static Future<bool> instagramPost(String file) =>
+      Platform.isIOS ? _call('instagramPost', {'files': [file]}) : Future.value(false);
+
   /// iPhone: Facebook's own post screen with the pictures (Meta share kit, at most 6). Android uses [send].
   static Future<bool> facebookPost(List<String> files) =>
       Platform.isIOS ? _call('facebookPost', {'files': files}) : Future.value(false);

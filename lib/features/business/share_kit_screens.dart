@@ -1653,6 +1653,22 @@ class _CaptionSheetState extends State<_CaptionSheet> {
   /// Instagram (iPhone posts) and TikTok take no pictures from other apps: save them to Photos, the text is
   /// already copied, then show the steps and open the app.
   Future<void> _saveAndOpen(String app) async {
+    // iPhone, one picture (Emad 17 Dec): no manual picking: «افتح إنستغرام» opens its new-post screen with the
+    // picture chosen. Several pictures cannot be handed over, so a carousel keeps the Photos steps.
+    if (app == 'instagram' && Platform.isIOS && widget.files.length == 1) {
+      final file = widget.files.first;
+      await showDialog(
+          context: context,
+          builder: (_) => _AppStep(
+              app: app,
+              count: 1,
+              direct: () async {
+                if (await DirectShare.instagramPost(file)) return true;
+                await _kitToPhotos([file]);
+                return false;
+              }));
+      return;
+    }
     final saved = await _kitToPhotos(widget.files);
     if (!mounted) return;
     if (!saved) {
@@ -1782,7 +1798,9 @@ class _Target extends StatelessWidget {
 class _AppStep extends StatelessWidget {
   final String app; // instagram | tiktok
   final int count;
-  const _AppStep({required this.app, required this.count});
+  /// Saves the picture and opens Instagram's post screen with it; true when done (iPhone, one picture).
+  final Future<bool> Function()? direct;
+  const _AppStep({required this.app, required this.count, this.direct});
   @override
   Widget build(BuildContext context) {
     final tiktok = app == 'tiktok';
@@ -1819,16 +1837,23 @@ class _AppStep extends StatelessWidget {
           Text('$name لا يستقبل النص من التطبيقات الأخرى',
               textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2)),
           const SizedBox(height: 16),
+          if (direct != null) ...[
+            step(1, 'اضغط «افتح إنستغرام»، وستظهر الصورة جاهزة للنشر'),
+            step(2, 'اضغط «التالي»، ثم اضغط مطولاً في خانة الوصف'),
+            step(3, 'اختر «لصق»'),
+          ] else ...[
           step(1, tiktok
               ? (count == 1 ? 'اضغط «+» ثم «تحميل»، واختر الصورة (حُفظت في صورك)' : 'اضغط «+» ثم «تحميل»، واختر الصور (حُفظت في صورك)')
               : (count == 1 ? 'اختر الصورة في إنستغرام (حُفظت في صورك)' : 'اختر الصور في إنستغرام (حُفظت في صورك)')),
           step(2, 'اضغط مطولاً في خانة الوصف'),
           step(3, 'اختر «لصق»'),
+          ],
           const SizedBox(height: 8),
           _PrimaryButton(
             label: 'افتح $name',
             onTap: () async {
               Navigator.pop(context);
+              if (direct != null && await direct!()) return;
               final tries = tiktok ? ['tiktok://', 'snssdk1233://', 'https://www.tiktok.com/'] : ['instagram://app', 'https://www.instagram.com/'];
               for (final u in tries) {
                 try {

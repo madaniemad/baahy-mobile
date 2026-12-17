@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import GoogleMaps
 import FBSDKShareKit
+import Photos
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -34,6 +35,7 @@ final class DirectShare: NSObject, SharingDelegate {
     switch call.method {
     case "story": result(story(args["target"] as? String ?? "", file: files.first, text: args["text"] as? String))
     case "facebookPost": result(facebookPost(files))
+    case "instagramPost": instagramPost(files.first, result: result)
     default: result(false)
     }
   }
@@ -58,6 +60,33 @@ final class DirectShare: NSObject, SharingDelegate {
     UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(300)])
     UIApplication.shared.open(url)
     return true
+  }
+
+  /// Instagram's new-post screen with this picture already chosen (Emad 17 Dec): it is saved to Photos, then
+  /// `instagram://library?LocalIdentifier=` opens it. Answers true once the picture is saved (if that link fails,
+  /// Instagram opens at its home); false when nothing was saved, so Dart saves it and shows the manual steps.
+  private func instagramPost(_ file: String?, result: @escaping FlutterResult) {
+    guard let file, let image = UIImage(contentsOfFile: file),
+          let home = URL(string: "instagram://app"), UIApplication.shared.canOpenURL(home) else { result(false); return }
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      guard status == .authorized || status == .limited else { DispatchQueue.main.async { result(false) }; return }
+      var id: String?
+      PHPhotoLibrary.shared().performChanges({
+        id = PHAssetChangeRequest.creationRequestForAsset(from: image).placeholderForCreatedAsset?.localIdentifier
+      }) { ok, _ in
+        DispatchQueue.main.async {
+          guard ok else { result(false); return }
+          guard let id, let enc = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+                let url = URL(string: "instagram://library?LocalIdentifier=\(enc)") else {
+            UIApplication.shared.open(home); result(true); return
+          }
+          UIApplication.shared.open(url) { opened in
+            if !opened { UIApplication.shared.open(home) }
+            result(true)
+          }
+        }
+      }
+    }
   }
 
   /// Facebook's own post screen with the pictures (Meta share kit; at most 6 photos, needs the Facebook app).
