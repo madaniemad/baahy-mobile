@@ -239,6 +239,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
+  /// The trash at qty 1 (Emad 17 Dec): drops the line; never the last one, so the order cannot go empty.
+  void _removeReorderLine(String itemKey) {
+    final session = ref.read(reorderSessionProvider);
+    if (session == null || session.items.length <= 1) return;
+    ref.read(reorderSessionProvider.notifier).state = ReorderSession(
+      items: session.items.where((i) => i.key != itemKey).toList(),
+      address: session.address,
+      paymentMethod: session.paymentMethod,
+    );
+  }
+
   Future<void> _startCheckoutSession() async {
     try {
       final session = ref.read(reorderSessionProvider);
@@ -2846,13 +2857,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                               if (isReorder) ...[
                                                 // Inline qty stepper for reorder mode
                                                 Row(children: [
+                                                  // At 1 the − is the trash; greyed when it is the last line.
                                                   _QtyBtn(
-                                                    icon: Icons.remove,
-                                                    enabled: item.quantity > 1,
-                                                    onTap: () =>
-                                                        _updateReorderQty(
-                                                            item.key,
-                                                            item.quantity - 1),
+                                                    icon: item.quantity > 1
+                                                        ? Icons.remove
+                                                        : Icons.delete_outline_rounded,
+                                                    enabled: item.quantity > 1 ||
+                                                        (ref.read(reorderSessionProvider)?.items.length ?? 0) > 1,
+                                                    onTap: () => item.quantity > 1
+                                                        ? _updateReorderQty(item.key, item.quantity - 1)
+                                                        : _removeReorderLine(item.key),
                                                   ),
                                                   Padding(
                                                     // 4 (was 10): each _QtyBtn now has 6pt of hit-area padding.

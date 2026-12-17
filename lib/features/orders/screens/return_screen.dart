@@ -680,7 +680,9 @@ class _StepItems extends ConsumerWidget {
                               border: Border.all(color: context.col.border),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(Icons.remove, size: 14, color: context.col.ink1),
+                            // At 1 the − is the trash: it un-picks the item (Emad 17 Dec).
+                            child: Icon(qty > 1 ? Icons.remove : Icons.delete_outline_rounded,
+                              size: 14, color: context.col.ink1),
                           ),
                         ),
                         Container(

@@ -1078,18 +1078,18 @@ class _CartItemCard extends ConsumerWidget {
                           style: const TextStyle(fontFamily: 'PlusJakartaSans',
                             fontSize: 14, fontWeight: FontWeight.w700)),
                       ),
+                      // Emad 17 Dec (approved board): below 1 is delete, so at 1 the − is the trash.
                       _QtyBtn(
-                        icon: Icons.remove,
+                        icon: item.quantity > 1 ? Icons.remove : Icons.delete_outline_rounded,
                         onTap: item.quantity > 1
                             ? () => ref.read(cartProvider.notifier)
                                 .updateQty(item.key, item.quantity - 1)
-                            : null,
+                            : () => ref.read(cartProvider.notifier).remove(item.key),
                       ),
                     ])),
                   ),
-                  // Save for later (RIGHT of trash in RTL). Expanded + end-aligned so it
-                  // sits at the end exactly as the old Spacer did, but can shrink
-                  // (ellipsis) on narrow screens / large text instead of overflowing.
+                  // Save for later, alone at the end (the separate trash is gone: the stepper deletes at 1).
+                  // Expanded + end-aligned so it can shrink (ellipsis) on narrow screens / large text.
                   Expanded(child: Align(
                     alignment: AlignmentDirectional.centerEnd,
                     child: GestureDetector(
@@ -1115,17 +1115,6 @@ class _CartItemCard extends ConsumerWidget {
                       ),
                     ]),
                   ))),
-                  // Delete (leftmost): 40x40 hit area around the 18pt glyph
-                  GestureDetector(
-                    onTap: () => ref.read(cartProvider.notifier).remove(item.key),
-                    behavior: HitTestBehavior.opaque,
-                    child: const SizedBox(
-                      width: 40, height: 40,
-                      child: Center(
-                        child: Icon(Icons.delete_outline_rounded,
-                          color: AppColors.danger, size: 18)),
-                    ),
-                  ),
                 ]),
               ],
             ),

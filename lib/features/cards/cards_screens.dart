@@ -560,7 +560,13 @@ class _ValueTile extends StatelessWidget {
                 Text('$qty', style: _t(14, FontWeight.w700, AppColors.ink0)),
                 Expanded(
                   child: GestureDetector(
-                      onTap: onMinus, behavior: HitTestBehavior.opaque, child: Center(child: _sign('−'))),
+                      onTap: onMinus,
+                      behavior: HitTestBehavior.opaque,
+                      // At 1 the − is the trash (removes this amount), in the same tiffany.
+                      child: Center(
+                          child: qty > 1
+                              ? _sign('−')
+                              : const Icon(Icons.delete_outline_rounded, size: 17, color: AppColors.primary))),
                 ),
               ]),
             ),
