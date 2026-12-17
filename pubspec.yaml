@@ -1,7 +1,7 @@
 name: baahy_customer
 description: baahy — Libya's marketplace. Customer app.
 publish_to: 'none'
-version: 5.0.45+218
+version: 5.0.46+219
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
