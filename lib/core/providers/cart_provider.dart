@@ -391,7 +391,7 @@ class CartNotifier extends StateNotifier<CartState> {
   }
 
   Future<String?> applyCoupon(String code, {bool isAr = true}) async {
-    if (code.trim().isEmpty) return isAr ? 'أدخل رمز الكوبون' : 'Enter a coupon code';
+    if (code.trim().isEmpty) return isAr ? 'أدخل كود الخصم' : 'Enter a coupon code';
     try {
       final res = await ApiClient.instance.dio.post('/coupons/apply', data: {
         'code': code.trim(),

@@ -210,7 +210,7 @@ Widget _kitCta(KitData d, _Sk sk, double Function(double) u, {double w = 960, do
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
               child: Text.rich(TextSpan(children: [
-                TextSpan(text: 'حمّل تطبيق باهي واستخدم رمز ', style: _t(u(30), FontWeight.w500, sk.bandInk)),
+                TextSpan(text: 'حمّل تطبيق باهي واستخدم كود ', style: _t(u(30), FontWeight.w500, sk.bandInk)),
                 TextSpan(text: d.code, style: _t(u(33), FontWeight.w800, sk.code).copyWith(letterSpacing: u(1.5))),
               ])),
             ),
@@ -511,7 +511,7 @@ class KitCarClose extends StatelessWidget {
                   TextSpan(children: [
                     TextSpan(text: 'خصم ', style: _t(u(44), FontWeight.w500, _kInk)),
                     TextSpan(text: pctL(d.discount), style: _t(u(46), FontWeight.w800, _kInk)),
-                    TextSpan(text: ' على أول طلب (حتى ${pct(d.discountCap)} د.ل) برمز', style: _t(u(44), FontWeight.w500, _kInk)),
+                    TextSpan(text: ' على أول طلب (حتى ${pct(d.discountCap)} د.ل) بكود', style: _t(u(44), FontWeight.w500, _kInk)),
                   ]),
                   textAlign: TextAlign.center),
             ]),
@@ -541,7 +541,7 @@ class KitCarClose extends StatelessWidget {
               left: 0,
               right: 0,
               top: u(650),
-              child: Text('اكتب الرمز عند إتمام طلبك في التطبيق',
+              child: Text('اكتب الكود عند إتمام طلبك في التطبيق',
                   textAlign: TextAlign.center, style: _t(u(32), FontWeight.w500, const Color(0xB808122B)))),
           Positioned(left: 0, right: 0, top: u(740), child: Center(child: _kitBadges(u(76)))),
           Positioned(

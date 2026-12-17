@@ -2951,7 +2951,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           '${fmtPrice(effectiveSubtotal)} ${context.s.lydUnit}',
                           ctx: context),
                       if (!isReorder && cart.discountAmount > 0)
-                        // «بزنس مع باهي» (S8): a promoter's code reads «خصم 10% على طلبك الأول (رمز NOOR25)».
+                        // «بزنس مع باهي» (S8): a promoter's code reads «خصم 10% على طلبك الأول (كود NOOR25)».
                         _SummaryRow(_bizDiscountLabel(ref, cart.couponCode) ?? context.s.couponDiscount,
                             '− ${fmtPrice(cart.discountAmount)} ${context.s.lydUnit}',
                             color: AppColors.success, ctx: context),

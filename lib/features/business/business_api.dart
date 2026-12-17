@@ -23,7 +23,7 @@ bool get bizDemoOn => kBizDemo.isNotEmpty;
 /// Preview modes: `member` (the hub), `ready` (S11, first reward available), `levelup` (S12, a level reached).
 bool get _bizDemoMember => const ['member', 'ready', 'levelup'].contains(kBizDemo);
 
-/// Preview only: «أوافق، أنشئ رمزي» turns the intro preview into a member, so the whole flow can be walked.
+/// Preview only: «أوافق، أنشئ كودي» turns the intro preview into a member, so the whole flow can be walked.
 bool _bizDemoJoined = false;
 
 BizHub _demoHub() => BizHub.fromJson({
@@ -145,7 +145,7 @@ class BizProgramme {
         bankMin: _num(j['bank_min'] ?? 50),
         firstCap: _num(j['first_cap'] ?? 100),
         repeatDays: _int(j['repeat_days'] ?? 90),
-        headline: '${j['headline'] ?? 'اربح حتى 15%* من كل عميل جديد يطلب باستخدام رمزك'}',
+        headline: '${j['headline'] ?? 'اربح حتى 15%* من كل عميل جديد يطلب باستخدام كودك'}',
         footnote: '${j['footnote'] ?? '*تختلف المكافأة حسب المنتج، وفق شروط البرنامج'}',
         termsUrl: '${j['terms_url'] ?? 'https://baahy.com/business/terms'}',
       );
@@ -416,7 +416,7 @@ String bizError(Object e, bool isAr) {
 
 class BizApi {
   static Future<({bool ok, String? message})> checkCode(String code) async {
-    if (bizDemoOn) return (ok: true, message: 'الرمز متاح');
+    if (bizDemoOn) return (ok: true, message: 'الكود متاح');
     final res = await _dio.get('/business/code-check', queryParameters: {'code': code});
     final d = res.data as Map;
     return (ok: d['ok'] == true, message: d['message'] as String?);

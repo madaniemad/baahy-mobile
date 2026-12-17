@@ -389,7 +389,7 @@ class AppStrings {
   // ── Referral extras ──────────────────────────────────────────────────────────
   String get inviteTitle       => isAr ? 'ادعُ أصدقاءك'           : 'Invite Your Friends';
   String get howItWorks        => isAr ? 'كيف يعمل'               : 'How it Works';
-  String get yourCode          => isAr ? 'رمزك'                   : 'Your Code';
+  String get yourCode          => isAr ? 'كودك'                   : 'Your Code';
   String get copied            => isAr ? 'نُسخ'                   : 'Copied';
   String get copyBtn           => isAr ? 'نسخ'                    : 'Copy';
   String get orShareVia        => isAr ? 'أو شارك عبر'            : 'Or share via';
@@ -397,9 +397,9 @@ class AppStrings {
   String get viaSMS            => isAr ? 'رسالة'                   : 'Message';
   String get moreOptions       => isAr ? 'المزيد'                  : 'More';
   String referralSubtitle(int friendGets, int youGet, int minOrder) => isAr
-      ? 'شارك رمزك — يحصل صديقك على $friendGets د.ل في محفظته بعد توصيل طلبه الأول، وتحصل أنت على $youGet د.ل بعد أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه.'
+      ? 'شارك كودك — يحصل صديقك على $friendGets د.ل في محفظته بعد توصيل طلبه الأول، وتحصل أنت على $youGet د.ل بعد أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه.'
       : 'Share your code — your friend gets $friendGets LD in their wallet after their first order is delivered, and you get $youGet LD after their first order of $minOrder LD or more is delivered.';
-  String get referralStep1     => isAr ? 'شارك رمزك مع صديق'      : 'Share your code with a friend';
+  String get referralStep1     => isAr ? 'شارك كودك مع صديق'      : 'Share your code with a friend';
   String referralStep2(int friendGets) => isAr
       ? 'ينضم صديقك ويحصل على $friendGets د.ل في محفظته بعد توصيل طلبه الأول'
       : 'Your friend joins and gets $friendGets LD in their wallet after their first order is delivered';
@@ -411,13 +411,13 @@ class AppStrings {
   String get statEarned        => isAr ? 'ربحت'                    : 'Earned';
   String get lydUnit           => isAr ? 'د.ل'                     : 'LD';
   String referralShareWhatsApp(String code, int amount) => isAr
-      ? 'جرّب تطبيق باهي للتسوق! سجّل برمزي $code: خصم على طلبك الأول، و$amount د.ل في محفظتك بعد توصيله 🛍️'
+      ? 'جرّب تطبيق باهي للتسوق! سجّل بكودي $code: خصم على طلبك الأول، و$amount د.ل في محفظتك بعد توصيله 🛍️'
       : 'Try the Baahy shopping app! Sign up with my code $code: a discount on your first order, and $amount LD in your wallet once it is delivered 🛍️';
   String referralShareSMS(String code, int amount) => isAr
-      ? 'رمز باهي: $code · $amount د.ل في محفظتك بعد توصيل طلبك الأول'
+      ? 'كود باهي: $code · $amount د.ل في محفظتك بعد توصيل طلبك الأول'
       : 'Baahy code: $code · $amount LD in your wallet after your first order is delivered';
   String referralShareGeneral(String code, int amount) => isAr
-      ? 'جرّب تطبيق باهي للتسوق! سجّل برمزي $code: خصم على طلبك الأول، و$amount د.ل في محفظتك بعد توصيله'
+      ? 'جرّب تطبيق باهي للتسوق! سجّل بكودي $code: خصم على طلبك الأول، و$amount د.ل في محفظتك بعد توصيله'
       : 'Try the Baahy shopping app! Sign up with my code $code: a discount on your first order, and $amount LD in your wallet once it is delivered';
 
   // ── Onboarding extras ────────────────────────────────────────────────────────

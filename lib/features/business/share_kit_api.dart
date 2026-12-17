@@ -479,7 +479,7 @@ final kitPublicSetProvider = FutureProvider.autoDispose.family<KitPublicSet?, ({
     final l = m.lists.first;
     return KitPublicSet(
         code: 'NOOR25',
-        bar: 'رمز NOOR25 مُفعّل: خصم 10% على طلبك الأول',
+        bar: 'كود NOOR25 مُفعّل: خصم 10% على طلبك الأول',
         name: l.name,
         subtitle: '${l.items.length} منتجات مختارة',
         products: l.items);

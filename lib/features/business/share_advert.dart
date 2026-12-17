@@ -340,7 +340,7 @@ class _Adv {
         TextSpan(text: ' د.ل) للعملاء الجدد', style: _ar(s, FontWeight.w500, c)),
       ]));
 
-  /// The code ticket: the offer, the cap, «حمّل التطبيق واستخدم الرمز», her code and the QR (A navy, C tiffany).
+  /// The code ticket: the offer, the cap, «حمّل التطبيق واستخدم الكود», her code and the QR (A navy, C tiffany).
   Widget ticket({required bool navy, required double h}) {
     final ink = navy ? Colors.white : _aNavy;
     final sub = navy ? const Color(0xB3FFFFFF) : const Color(0xB813234A);
@@ -365,7 +365,7 @@ class _Adv {
             capLine(h * 0.1, sub),
             SizedBox(height: u(h * 0.06)),
             Row(children: [
-              Text('حمّل التطبيق\nواستخدم الرمز', style: _ar(h * 0.1, FontWeight.w500, sub, h: 1.2)),
+              Text('حمّل التطبيق\nواستخدم الكود', style: _ar(h * 0.1, FontWeight.w500, sub, h: 1.2)),
               SizedBox(width: u(h * 0.08)),
               codeBox(h * 0.2, navy ? _aT : _aNavy, navy ? _aT : _aNavy, bg: navy ? Colors.transparent : const Color(0x8CFFFFFF)),
             ]),
@@ -535,7 +535,7 @@ class _Adv {
               child: Row(children: [
                 Expanded(
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('حمّل تطبيق باهي واستخدم الرمز', style: _ar(post ? 28 : 32, FontWeight.w500, _aMute)),
+                    Text('حمّل تطبيق باهي واستخدم الكود', style: _ar(post ? 28 : 32, FontWeight.w500, _aMute)),
                     SizedBox(height: u(8)),
                     codeBox(post ? 62 : 72, _aNavy, _aTeal, bg: _aIce),
                   ]),

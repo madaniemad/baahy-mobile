@@ -785,7 +785,7 @@ const _fmtPost45 = _Fmt('post45', 'منشور طولي 4:5', 'منتج واحد 
 const _fmtPostPage = _Fmt('post45', 'منشور طولي 4:5', 'صورة واحدة', Icons.crop_portrait_rounded);
 const _fmtPost11 = _Fmt('post11', 'منشور مربع 1:1', 'منتج واحد في كل صورة', Icons.crop_square_rounded);
 const _fmtGrid = _Fmt('grid', 'شبكة منتجات', '2 أو 4 أو 6 منتجات في صورة واحدة', Icons.grid_view_rounded);
-const _fmtCarousel = _Fmt('carousel', 'عرض شرائح', 'غلاف، ثم منتج في كل شريحة، ثم الرمز', Icons.view_carousel_outlined);
+const _fmtCarousel = _Fmt('carousel', 'عرض شرائح', 'غلاف، ثم منتج في كل شريحة، ثم الكود', Icons.view_carousel_outlined);
 const _fmtStory = _Fmt('story', 'ستوري وحالة واتساب 9:16', 'صورة طولية', Icons.smartphone_rounded);
 const _fmtPhotos = _Fmt('photos', 'صور المنتجات والنص فقط', 'لمن يصمم منشوراته بنفسه', Icons.photo_library_outlined);
 
@@ -1341,7 +1341,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       ],
       if (!_reseller) ...[
         const SizedBox(height: 10),
-        Text('رمزك $code ورمز QR يظهران دائماً على المنشور',
+        Text('كودك $code ورمز QR يظهران دائماً على المنشور',
             textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink3)),
       ],
     ]);
@@ -1553,7 +1553,7 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
       'offer' => 'عرض الطلب الأول من تطبيق باهي.',
       _ => '${d.title}: ${d.subtitle ?? 'في تطبيق باهي'}.',
     };
-    cta = 'حمّل تطبيق باهي واستخدم رمزي ${d.code} لتحصل على خصم $dd% على أول طلب (حتى $cap د.ل): $link';
+    cta = 'حمّل تطبيق باهي واستخدم كود الخصم ${d.code} لتحصل على خصم $dd% على أول طلب (حتى $cap د.ل): $link';
   }
   final detailedBody =
       d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
@@ -1867,7 +1867,7 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
     final d = widget.d;
     final lines = d.products.take(10).map((p) => '${p.name}: ${p.price} د.ل').join('\n');
     if (widget.shop != null) return '$lines\n\nاطلب الآن من ${widget.shop!.name}: ${widget.shop!.host}';
-    return '$lines\n\nرمزي: ${d.code} (خصم \u200E${pct(d.discount)}% على أول طلب في تطبيق باهي، حتى ${pct(d.discountCap)} د.ل)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
+    return '$lines\n\nكود الخصم: ${d.code} (خصم \u200E${pct(d.discount)}% على أول طلب في تطبيق باهي، حتى ${pct(d.discountCap)} د.ل)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
   }
 
   Future<void> _save() async {

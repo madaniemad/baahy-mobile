@@ -2,7 +2,7 @@
 //   S1 account card · S2 delivered prompt · S3 hub (not a member) · S4 choose code · S5 code ready
 //   S6 share sheet + 9:16 share card · S7 product reward line · S9 member hub · S10 withdraw
 //   S11 first payout · S12 level reached
-// Copy: formal Arabic, «رمزك التسويقي», عميل (never زبون/صديق), whole dinars, the one footnote.
+// Copy: formal Arabic, «كودك التسويقي», عميل (never زبون/صديق), whole dinars, the one footnote.
 import 'dart:math';
 import 'dart:async';
 import 'dart:io';
@@ -101,7 +101,7 @@ class BizAccountCard extends ConsumerWidget {
 
 /// Board A «Tiffany sweep» (approved 17 Dec 2026, ~/baahy Marketing/app-design-2026-12-17/account-APPROVED-A-…):
 /// the brand gradient, three share-list products fanned on the end side, and either the pitch (not joined) or her
-/// balance with «شارك رمزك» / «التفاصيل» (joined). Buttons are ink (white in dark), never a tiffany fill.
+/// balance with «شارك كودك» / «التفاصيل» (joined). Buttons are ink (white in dark), never a tiffany fill.
 class _BizSweepCard extends StatelessWidget {
   final BizHub hub;
   const _BizSweepCard({required this.hub});
@@ -194,7 +194,7 @@ class _BizSweepCard extends StatelessWidget {
         style: _t(19, FontWeight.w900, fg, h: 1.3),
       ),
       const SizedBox(height: 4),
-      Text('من كل عميل جديد يطلب باستخدام رمزك', style: _t(12, FontWeight.w500, fg.withValues(alpha: 0.85), h: 1.4)),
+      Text('من كل عميل جديد يطلب باستخدام كودك', style: _t(12, FontWeight.w500, fg.withValues(alpha: 0.85), h: 1.4)),
       const SizedBox(height: 12),
       _btn('اعرف المزيد', solid: true, dark: dark, icon: Icons.arrow_forward_ios_rounded, onTap: () => safePush(context, '/business')),
       const SizedBox(height: 8),
@@ -228,7 +228,7 @@ class _BizSweepCard extends StatelessWidget {
       ]),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        _btn('شارك رمزك', solid: true, dark: dark, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context)),
+        _btn('شارك كودك', solid: true, dark: dark, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context)),
         _btn('التفاصيل', solid: false, dark: dark, onTap: () => safePush(context, '/business')),
       ]),
     ]);
@@ -302,7 +302,7 @@ class BizWalletRow extends ConsumerWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-                m == null ? 'بزنس مع باهي: اربح من كل عميل جديد يطلب باستخدام رمزك' : 'رصيدك من بزنس مع باهي: ${_lyd(context, m.balance)}',
+                m == null ? 'بزنس مع باهي: اربح من كل عميل جديد يطلب باستخدام كودك' : 'رصيدك من بزنس مع باهي: ${_lyd(context, m.balance)}',
                 style: _t(13, FontWeight.w700, context.col.ink0)),
           ),
           Text('اعرف المزيد', style: _t(12, FontWeight.w700, AppColors.teal700)),
@@ -352,7 +352,7 @@ class BizDeliveredPrompt extends ConsumerWidget {
             TextSpan(text: mine ? 'روّج له لمتابعيك وعملائك، واربح ' : 'روّج له لمتابعيك وعملائك، واربح حتى '),
             TextSpan(text: pctL(rate), style: _t(16, FontWeight.w900, context.col.ink0)),
             WidgetSpan(alignment: PlaceholderAlignment.top, child: Text('*', style: _t(12, FontWeight.w900, context.col.ink0))),
-            const TextSpan(text: ' من كل عميل جديد يطلب باستخدام رمزك.'),
+            const TextSpan(text: ' من كل عميل جديد يطلب باستخدام كودك.'),
           ]),
           style: _t(15.5, FontWeight.w500, context.col.ink0, h: 1.55),
         ),
@@ -435,7 +435,7 @@ class BizProductRewardLine extends ConsumerWidget {
                         TextSpan(text: '${r.reward.toInt()}', style: _t(12.5, FontWeight.w800, context.col.ink0)),
                         TextSpan(text: context.isAr ? ' د.ل' : ' LYD'),
                         // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
-                        const TextSpan(text: ' على أول طلب لعميل جديد برمزك'),
+                        const TextSpan(text: ' على أول طلب لعميل جديد بكودك'),
                       ]),
                       maxLines: 1,
                       style: _t(12.5, FontWeight.w500, context.col.ink1),
@@ -503,7 +503,7 @@ class BizOfferBar extends ConsumerWidget {
   }
 }
 
-/// Under the price, while a promoter's offer is held: «خصم 10% على طلبك الأول (رمز NOOR25)».
+/// Under the price, while a promoter's offer is held: «خصم 10% على طلبك الأول (كود NOOR25)».
 class BizOfferLine extends ConsumerWidget {
   const BizOfferLine({super.key});
 
@@ -516,7 +516,7 @@ class BizOfferLine extends ConsumerWidget {
       child: Row(children: [
         const Icon(Icons.local_offer_outlined, size: 15, color: AppColors.teal700),
         const SizedBox(width: 6),
-        Flexible(child: Text('${_isoPct(o.offerText)} (رمز ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
+        Flexible(child: Text('${_isoPct(o.offerText)} (كود ${o.code})', style: _t(13, FontWeight.w700, AppColors.teal700))),
       ]),
     );
   }
@@ -650,7 +650,7 @@ class _HubHeaderBar extends StatelessWidget {
               child: GestureDetector(
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: code!));
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ رمزك $code')));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ كودك $code')));
                 },
                 child: Container(
                   height: 28,
@@ -719,7 +719,7 @@ class _IntroView extends StatelessWidget {
                   Padding(padding: const EdgeInsets.only(bottom: 40), child: Text('*', style: _t(26, FontWeight.w800, Colors.white))),
                 ]),
                 const SizedBox(height: 6),
-                Text('من كل عميل جديد يطلب باستخدام رمزك', style: _t(17, FontWeight.w500, Colors.white)),
+                Text('من كل عميل جديد يطلب باستخدام كودك', style: _t(17, FontWeight.w500, Colors.white)),
                 const SizedBox(height: 26),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -732,7 +732,7 @@ class _IntroView extends StatelessWidget {
                       boxShadow: AppShadows.shadowCard,
                     ),
                     child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      _Step(n: 1, icon: Icons.ios_share_rounded, label: 'شارك رمزك'),
+                      _Step(n: 1, icon: Icons.ios_share_rounded, label: 'شارك كودك'),
                       _Step(n: 2, icon: Icons.inventory_2_outlined, label: 'يطلب العميل ويستلم طلبه'),
                       _Step(n: 3, icon: Icons.paid_outlined, label: 'تحصل على مكافأتك'),
                     ]),
@@ -990,7 +990,7 @@ class _MemberView extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             decoration:
                 BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.danger.withValues(alpha: 0.4))),
-            child: Text('رمزك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
+            child: Text('كودك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
           ),
         ),
       // A paused code cannot be shared: no actions (audit 2026-12-16).
@@ -999,7 +999,7 @@ class _MemberView extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Row(children: [
             Expanded(
-              child: _ActionTile(icon: Icons.ios_share_rounded, label: 'شارك رمزك', primary: true, onTap: () => showBizShareSheet(context)),
+              child: _ActionTile(icon: Icons.ios_share_rounded, label: 'شارك كودك', primary: true, onTap: () => showBizShareSheet(context)),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -1040,7 +1040,7 @@ class _MemberView extends ConsumerWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text('لا يوجد عملاء بعد. كل من يطلب برمزك يظهر هنا.',
+                      child: Text('لا يوجد عملاء بعد. كل من يطلب بكودك يظهر هنا.',
                           maxLines: 2, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.35)),
                     ),
                   ]),
@@ -1198,7 +1198,7 @@ class _LevelCard extends StatelessWidget {
   }
 }
 
-/// Frame 3: the level, what is left, the reset date, all levels, the reward note, «شارك رمزك».
+/// Frame 3: the level, what is left, the reset date, all levels, the reward note, «شارك كودك».
 Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
   final month = hub.month!;
   final p = hub.programme!;
@@ -1276,7 +1276,7 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
                 icon: const Icon(Icons.ios_share_rounded, size: 20, color: Colors.white),
                 label: Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text('شارك رمزك', style: _t(16, FontWeight.w700, Colors.white)),
+                  child: Text('شارك كودك', style: _t(16, FontWeight.w700, Colors.white)),
                 ),
                 style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -1549,7 +1549,7 @@ Future<void> _showSettings(BuildContext context, WidgetRef ref, BizMember m) asy
               const Divider(),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text('تغيير رمزك التسويقي', style: _t(14, FontWeight.w700, ctx.col.ink0)),
+                title: Text('تغيير كودك التسويقي', style: _t(14, FontWeight.w700, ctx.col.ink0)),
                 subtitle: Text('يمكنك تغييره مرة واحدة فقط', style: _t(12, FontWeight.w500, ctx.col.ink3)),
                 trailing: const Icon(Icons.chevron_left_rounded),
                 onTap: () {
@@ -1620,8 +1620,8 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
     'تُحتسب المكافأة للعملاء الجدد على باهي فقط',
     'تُصرف المكافأة بعد التوصيل وانتهاء مدة الإرجاع',
     'لا تُحتسب طلباتك الشخصية',
-    'يُربط كل عميل بأول رمز يستخدمه فقط',
-    'يحق لباهي إيقاف أي رمز يُساء استخدامه',
+    'يُربط كل عميل بأول كود يستخدمه فقط',
+    'يحق لباهي إيقاف أي كود يُساء استخدامه',
   ];
 
   @override
@@ -1666,7 +1666,7 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
       ref.invalidate(bizHubProvider);
       if (!mounted) return;
       if (widget.change) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('رمزك الجديد: $got')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('كودك الجديد: $got')));
         context.pop();
       } else {
         setState(() => _done = got);
@@ -1705,10 +1705,10 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        title: Text(widget.change ? 'غيّر رمزك' : 'اختر رمزك', style: _t(17, FontWeight.w800, context.col.ink0)),
+        title: Text(widget.change ? 'غيّر كودك' : 'اختر كودك', style: _t(17, FontWeight.w800, context.col.ink0)),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 22, 20, 24), children: [
-        Text('رمزك التسويقي', style: _t(24, FontWeight.w800, context.col.ink0)),
+        Text('كودك التسويقي', style: _t(24, FontWeight.w800, context.col.ink0)),
         const SizedBox(height: 4),
         Text('يُدخله عملاؤك عند الطلب أو يصلهم عبر رابطك. يمكنك تغييره مرة واحدة فقط.',
             style: _t(14, FontWeight.w500, context.col.ink3, h: 1.55)),
@@ -1799,7 +1799,7 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: _PrimaryButton(
-            label: widget.change ? 'حفظ الرمز الجديد' : 'أوافق، أنشئ رمزي',
+            label: widget.change ? 'حفظ الكود الجديد' : 'أوافق، أنشئ كودي',
             busy: _busy,
             onTap: valid ? _submit : null,
           ),
@@ -1837,7 +1837,7 @@ class _ReadyView extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
                 child: Column(children: [
                   const Spacer(flex: 3),
-                  Text('رمزك جاهز', style: _t(28, FontWeight.w800, Colors.white)),
+                  Text('كودك جاهز', style: _t(28, FontWeight.w800, Colors.white)),
                   const SizedBox(height: 26),
                   Container(
                     width: double.infinity,
@@ -1858,14 +1858,14 @@ class _ReadyView extends StatelessWidget {
                       GestureDetector(
                         onTap: () {
                           Clipboard.setData(ClipboardData(text: code));
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ رمزك $code')));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ كودك $code')));
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             const Icon(Icons.copy_rounded, size: 18, color: AppColors.primary),
                             const SizedBox(width: 6),
-                            Text('نسخ الرمز', style: _t(15, FontWeight.w800, AppColors.primary)),
+                            Text('نسخ الكود', style: _t(15, FontWeight.w800, AppColors.primary)),
                           ]),
                         ),
                       ),
@@ -2002,7 +2002,7 @@ class _ShareSheet extends ConsumerWidget {
     final d = pct(p?.discount ?? 10);
     final cap = pct(p?.discountCap ?? 39);
     final head = it == null ? 'تسوّق من باهي' : it.name;
-    return '$head\nخصم $d% على طلبك الأول (حتى $cap د.ل) برمز ${m.code}\n${_link(m, it)}';
+    return '$head\nخصم $d% على طلبك الأول (حتى $cap د.ل) بكود ${m.code}\n${_link(m, it)}';
   }
 
   Future<void> _go(BuildContext context, BizHub hub, String format, _ShareItem? it) async {
@@ -2467,7 +2467,7 @@ class BizShareCard extends StatelessWidget {
                       if (discountCap != null) Text('بحد أقصى ${pct(discountCap!)} د.ل', style: _t(u(28), FontWeight.w500, Colors.white70)),
                       SizedBox(height: u(14)),
                       Row(children: [
-                        Text('برمز ', style: _t(u(32), FontWeight.w500, Colors.white70)),
+                        Text('بكود ', style: _t(u(32), FontWeight.w500, Colors.white70)),
                         Text(code,
                             textDirection: TextDirection.ltr,
                             style: _t(u(58), FontWeight.w900, AppColors.primary).copyWith(letterSpacing: u(3))),
@@ -2798,7 +2798,7 @@ class _FirstRewardScreen extends StatelessWidget {
                         subtitle: 'تسوّق كل ما تحتاجه من باهي، والتوصيل إلى باب بيتك',
                         discount: hub.programme?.discount ?? 10,
                         discountCap: hub.programme?.discountCap,
-                        caption: 'جرّب باهي برمزي ${m.code} واحصل على '
+                        caption: 'جرّب باهي بكودي ${m.code} واحصل على '
                             '${hub.programme?.offerAr ?? 'خصم ${pct(bizDiscountPct)}% على طلبك الأول'}\n${m.shareUrl}',
                       ),
                     )),
