@@ -92,126 +92,189 @@ class BizAccountCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hub = ref.watch(bizHubProvider).valueOrNull;
     if (hub == null || !hub.enabled) return const SizedBox.shrink();
-    final m = hub.member;
-    if (m == null) return _BizAccountInvite(topRate: hub.programme?.topRate ?? 15, footnote: _footnote(context, hub.programme));
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: GestureDetector(
-        onTap: () => safePush(context, '/business'),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            gradient: const LinearGradient(
-                begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [_navy, Color(0xFF125F74)]),
-          ),
-          child: Row(children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), shape: BoxShape.circle),
-              child: const Icon(Icons.ios_share_rounded, color: AppColors.primary, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('بزنس مع باهي', style: _t(15, FontWeight.w800, Colors.white)),
-                const SizedBox(height: 3),
-                Text('رصيدك ${_lyd(context, m.balance)} · قيد الانتظار ${_lyd(context, m.pending)}',
-                    style: _t(12.5, FontWeight.w600, Colors.white.withValues(alpha: 0.9))),
-              ]),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(12)),
-              child: Text('عملائي', style: _t(12, FontWeight.w700, Colors.white)),
-            ),
-          ]),
-        ),
-      ),
+      padding: const EdgeInsets.only(bottom: 22),
+      child: _BizSweepCard(hub: hub),
     );
   }
 }
 
-/// Board S1: the invitation on the account screen for someone who has not joined yet.
-class _BizAccountInvite extends StatelessWidget {
-  final num topRate;
-  final String footnote;
-  const _BizAccountInvite({required this.topRate, required this.footnote});
+/// Board A «Tiffany sweep» (approved 17 Dec 2026, ~/baahy Marketing/app-design-2026-12-17/account-APPROVED-A-…):
+/// the brand gradient, three share-list products fanned on the end side, and either the pitch (not joined) or her
+/// balance with «شارك رمزك» / «التفاصيل» (joined). Buttons are ink (white in dark), never a tiffany fill.
+class _BizSweepCard extends StatelessWidget {
+  final BizHub hub;
+  const _BizSweepCard({required this.hub});
+
+  static const _ink = Color(0xFF08122B);
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 20),
-        child: GestureDetector(
-          onTap: () => safePush(context, '/business'),
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(
-                  begin: AlignmentDirectional.topStart,
-                  end: AlignmentDirectional.bottomEnd,
-                  colors: [AppColors.primary, Color(0xFF12BAC5)]),
-              boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.25), blurRadius: 18, offset: const Offset(0, 6))],
-            ),
-            child: Stack(children: [
-              // The soft disc behind the gift.
-              PositionedDirectional(
-                top: -50,
-                end: -40,
-                child: Container(
-                  width: 170,
-                  height: 170,
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.13), shape: BoxShape.circle),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('جديد', style: _t(12.5, FontWeight.w700, Colors.white.withValues(alpha: 0.9))),
-                      Text('بزنس مع باهي', style: _t(22, FontWeight.w900, Colors.white, h: 1.3)),
-                      const SizedBox(height: 2),
-                      Text.rich(
-                        TextSpan(children: [
-                          const TextSpan(text: 'اربح حتى '),
-                          TextSpan(text: pctL(topRate), style: _t(15.5, FontWeight.w900, Colors.white)),
-                          WidgetSpan(
-                            alignment: PlaceholderAlignment.top,
-                            child: Text('*', style: _t(12, FontWeight.w900, Colors.white)),
-                          ),
-                          const TextSpan(text: ' من كل عميل جديد يطلب باستخدام رمزك'),
-                        ]),
-                        style: _t(15, FontWeight.w500, Colors.white, h: 1.45),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text('اعرف المزيد', style: _t(16, FontWeight.w800, Colors.white)),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white, size: 14),
-                      ]),
-                      const SizedBox(height: 8),
-                      Text(footnote, style: _t(11.5, FontWeight.w500, Colors.white.withValues(alpha: 0.85))),
-                    ]),
-                  ),
-                  const SizedBox(width: 12),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 22),
-                    child: Container(
-                      width: 60,
-                      height: 60,
-                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                      child: const Icon(Icons.card_giftcard_rounded, color: AppColors.primary, size: 28),
-                    ),
-                  ),
-                ]),
-              ),
-            ]),
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fg = dark ? Colors.white : _ink;
+    final m = hub.member;
+    final body = m == null ? _pitch(context, fg, dark) : _joined(context, m, fg, dark);
+    return GestureDetector(
+      onTap: () => safePush(context, '/business'),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: dark
+                ? const [Color(0xFF0E98A1), Color(0xFF16BEC8), Color(0xFF1C2726)]
+                : const [Color(0xFF1FD7E2), Color(0xFF7FE9EF), Color(0xFFE8FBFC)],
           ),
         ),
-      );
+        child: Stack(children: [
+          // The soft disc behind the products.
+          PositionedDirectional(
+            bottom: -60,
+            end: -30,
+            child: Container(
+              width: 170,
+              height: 170,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: dark ? 0.06 : 0.18), shape: BoxShape.circle),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 10, 14),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(child: body),
+              const SizedBox(width: 6),
+              _Fan(images: hub.cardImages, height: m == null ? 150 : 112),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _btn(String label, {required bool solid, required bool dark, IconData? icon, required VoidCallback onTap}) {
+    final fill = dark ? Colors.white : _ink;
+    final text = solid ? (dark ? _ink : Colors.white) : fill;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: solid ? fill : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: fill, width: 1.4),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: _t(13.5, FontWeight.w800, text)),
+          if (icon != null) ...[const SizedBox(width: 6), Icon(icon, size: 15, color: text)],
+        ]),
+      ),
+    );
+  }
+
+  Widget _pitch(BuildContext context, Color fg, bool dark) {
+    final rate = hub.programme?.topRate ?? 15;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('بزنس مع باهي', style: _t(12, FontWeight.w600, fg.withValues(alpha: 0.85))),
+      const SizedBox(height: 2),
+      Text('شارك منتجات باهي', style: _t(19, FontWeight.w900, fg, h: 1.3)),
+      Text.rich(
+        TextSpan(children: [
+          const TextSpan(text: 'واربح حتى '),
+          TextSpan(text: pctL(rate)),
+          const TextSpan(text: '*'),
+        ]),
+        style: _t(19, FontWeight.w900, fg, h: 1.3),
+      ),
+      const SizedBox(height: 4),
+      Text('من كل عميل جديد يطلب باستخدام رمزك', style: _t(12, FontWeight.w500, fg.withValues(alpha: 0.85), h: 1.4)),
+      const SizedBox(height: 12),
+      _btn('اعرف المزيد', solid: true, dark: dark, icon: Icons.arrow_forward_ios_rounded, onTap: () => safePush(context, '/business')),
+      const SizedBox(height: 8),
+      Text(_footnote(context, hub.programme), style: _t(9.5, FontWeight.w500, fg.withValues(alpha: 0.7), h: 1.4)),
+    ]);
+  }
+
+  Widget _joined(BuildContext context, BizMember m, Color fg, bool dark) {
+    final level = hub.month?.levelName ?? '';
+    Widget amount(String label, int v) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: _t(11, FontWeight.w500, fg.withValues(alpha: 0.75))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: _money(context, v, 22, fg)),
+        ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Text('بزنس مع باهي', style: _t(12.5, FontWeight.w700, fg)),
+        if (level.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: dark ? 0.9 : 0.85), borderRadius: BorderRadius.circular(99)),
+            child: Text(level, style: _t(11, FontWeight.w800, _ink)),
+          ),
+        ],
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: amount('رصيدك', m.balance)),
+        const SizedBox(width: 10),
+        Expanded(child: amount('قيد الانتظار', m.pending)),
+      ]),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        _btn('شارك رمزك', solid: true, dark: dark, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context)),
+        _btn('التفاصيل', solid: false, dark: dark, onTap: () => safePush(context, '/business')),
+      ]),
+    ]);
+  }
+}
+
+/// Three product photos fanned like a shared feed: rotated, white-bordered, overlapping.
+class _Fan extends StatelessWidget {
+  final List<String> images;
+  final double height;
+  const _Fan({required this.images, required this.height});
+
+  @override
+  Widget build(BuildContext context) {
+    if (images.isEmpty) return const SizedBox.shrink();
+    final s = height * 0.5; // each photo
+    Widget photo(String url, double angle) => Transform.rotate(
+          angle: angle,
+          child: Container(
+            width: s,
+            height: s,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 10, offset: const Offset(0, 4))],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                memCacheWidth: 200,
+                placeholder: (_, __) => const ColoredBox(color: Color(0xFFF4F5F5)),
+                errorWidget: (_, __, ___) => const ColoredBox(color: Color(0xFFF4F5F5)),
+              ),
+            ),
+          ),
+        );
+    final img = [for (var i = 0; i < 3; i++) images[i % images.length]];
+    return SizedBox(
+      width: s * 1.75,
+      height: height,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Positioned(left: 0, top: height * 0.02, child: photo(img[0], -0.12)),
+        Positioned(left: 0, bottom: height * 0.02, child: photo(img[2], 0.08)),
+        Positioned(right: 0, top: height * 0.24, child: photo(img[1], 0.1)),
+      ]),
+    );
+  }
 }
 
 /// Wallet screen: «رصيدك من بزنس مع باهي» (members) or the programme line.

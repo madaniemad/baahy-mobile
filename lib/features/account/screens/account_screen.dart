@@ -56,16 +56,6 @@ final _freshWalletBalanceProvider = FutureProvider.autoDispose<double>((ref) asy
   }
 });
 
-final _referralCountProvider = FutureProvider.autoDispose<int>((ref) async {
-  try {
-    final res = await ApiClient.instance.dio.get('/referrals');
-    return (res.data['data']?['total_referrals'] as num?)?.toInt() ?? 0;
-  } catch (e, st) {
-    Sentry.captureException(e, stackTrace: st);
-    return 0;
-  }
-});
-
 class AccountScreen extends ConsumerStatefulWidget {
   const AccountScreen({super.key});
 
@@ -124,47 +114,18 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
     final freshWallet   = ref.watch(_freshWalletBalanceProvider);
     final walletDisplay = freshWallet.valueOrNull ?? user.walletBalance;
 
+    // «حسابي» v3, board A (approved 17 Dec 2026): no title; the person is the header, next to the bell.
     return Scaffold(
       backgroundColor: context.col.bg,
-      appBar: AppBar(
-        centerTitle: true,
-        backgroundColor: context.col.surface,
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-        title: Text(context.s.myAccount,
-          style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800, fontSize: 17)),
-        actions: [
-          GestureDetector(
-            onTap: () => safePush(context, '/notifications'),
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              // vertical 12 -> 48pt tap target around the 24pt icon (AppBar centres it)
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Icon(Icons.notifications_outlined, size: 24, color: context.col.ink0),
-                  if (unread > 0)
-                    Positioned(
-                      top: -2, right: -2,
-                      child: Container(
-                        width: 8, height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary, shape: BoxShape.circle),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
-          // ── Profile card ──────────────────────────────────────────────────
+          // ── Header: the person (no box) + the bell ─────────────────────────
           _ProfileCard(
             user: user,
+            unread: unread,
             onEdit: () => showModalBottomSheet(
               context: context,
               isScrollControlled: true,
@@ -178,64 +139,53 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
 
-          // ── Stats row ─────────────────────────────────────────────────────
+          // ── Stats: wallet | orders | saved (equal tiles inside the page margins) ─
           IntrinsicHeight(
            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _StatTile(
-              icon: Icons.favorite_rounded,
-              iconColor: AppColors.danger,
-              iconBg: const Color(0xFFFFE4E8),
-              value: '$wishlistCount',
-              label: context.tr('المفضلة', 'Saved'),
-              onTap: () => safePush(context, '/wishlist'),
+              icon: Image.asset('assets/images/wallet_icon.png', width: 18, height: 18),
+              iconBg: AppColors.primary.withValues(alpha: 0.12),
+              value: fmtPrice(walletDisplay),
+              unit: context.s.lyd,
+              label: context.tr('محفظتي', 'Wallet'),
+              onTap: () => safePush(context, '/wallet'),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _StatTile(
-              icon: Icons.local_shipping_outlined,
-              iconColor: const Color(0xFF0891B2),
-              iconBg: const Color(0xFFE0F7FA),
-              value: counts == null ? '—' : '${counts.active}',
-              label: context.tr('النشطة', 'Active'),
-              onTap: () => safePush(context, '/orders'),
-            ),
-            const SizedBox(width: 10),
-            _StatTile(
-              icon: Icons.inventory_2_outlined,
-              iconColor: const Color(0xFF7C3AED),
+              icon: const Icon(Icons.inventory_2_outlined, size: 15, color: Color(0xFF7C3AED)),
               iconBg: const Color(0xFFEDE9FE),
               value: counts == null ? '—' : '${counts.total}',
               label: context.tr('الطلبات', 'Orders'),
               onTap: () => safePush(context, '/orders'),
             ),
+            const SizedBox(width: 8),
+            _StatTile(
+              icon: const Icon(Icons.favorite_rounded, size: 15, color: AppColors.danger),
+              iconBg: const Color(0xFFFFE4E8),
+              value: '$wishlistCount',
+              label: context.tr('المفضلة', 'Saved'),
+              onTap: () => safePush(context, '/wishlist'),
+            ),
           ])),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
 
-          // ── Wallet card ───────────────────────────────────────────────────
-          _WalletCard(balance: walletDisplay),
-
-          const SizedBox(height: 20),
-
-          // ── Tier card ─────────────────────────────────────────────────────
-          GestureDetector(
-            onTap: () => safePush(context, '/rewards-hub'),
-            child: const _TierCard(),
-          ),
-
-          const SizedBox(height: 20),
-
-          // ── Referral / invite card ────────────────────────────────────────
-          _ReferralCard(giverAmount: config.referralGiverAmount),
-
-          const SizedBox(height: 20),
-
-          // ── «بزنس مع باهي» (hidden while the programme is off for her) ─────
+          // ── «بزنس مع باهي», the main card (hidden while the programme is off; carries its own 22 pt below) ─
           const BizAccountCard(),
 
           // ── Menu group 1 ─────────────────────────────────────────────────
           _MenuGroup([
+            // «ادعُ أصدقاءك»: the first row since 17 Dec (was its own card).
+            _MenuRow(
+              icon: Icons.card_giftcard_outlined,
+              label: context.s.inviteTitle,
+              trailing: context.isAr
+                  ? 'اكسب ${config.referralGiverAmount} ${context.s.lyd} لكل صديق'
+                  : 'Earn ${config.referralGiverAmount} ${context.s.lyd} per friend',
+              onTap: () => safePush(context, '/friends'),
+            ),
             _MenuRow(
               icon: Icons.shopping_bag_outlined,
               label: context.s.myOrders,
@@ -266,7 +216,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
             child: _BirthdayRow(user: user),
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 22),
 
           // ── Menu group 2 ─────────────────────────────────────────────────
           _MenuGroup([
@@ -289,7 +239,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
             ),
           ]),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
 
           // ── Become a seller ───────────────────────────────────────────────
           // The FAQ has always told customers to press "افتح متجرك" — there was no such
@@ -335,7 +285,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
 
           // ── AI assistant banner (just above logout) ───────────────────────
           if (config.aiEnabled) ...[
@@ -353,7 +303,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
                   width: double.infinity, fit: BoxFit.cover),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
           ],
 
           // ── Sign out ──────────────────────────────────────────────────────
@@ -387,6 +337,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
           )),
         ],
       ),
+      ),
     );
   }
 }
@@ -396,7 +347,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
 class _ProfileCard extends ConsumerStatefulWidget {
   final dynamic user;
   final VoidCallback onEdit;
-  const _ProfileCard({required this.user, required this.onEdit});
+  final int unread;
+  const _ProfileCard({required this.user, required this.onEdit, this.unread = 0});
 
   @override
   ConsumerState<_ProfileCard> createState() => _ProfileCardState();
@@ -443,7 +395,7 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
           Container(width: 40, height: 4,
             decoration: BoxDecoration(color: ctx.col.border,
               borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 12),
+          const SizedBox(height: 22),
           ListTile(
             leading: const Icon(Icons.camera_alt_outlined),
             title: Text(ctx.tr('التقاط صورة', 'Take photo'),
@@ -504,21 +456,21 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
     final tierAsync = ref.watch(tierProvider);
     final tier = tierAsync.valueOrNull;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.col.surface,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: context.col.border),
-      ),
-      child: Row(children: [
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tierKey = tier?.tier ?? 'bronze';
+    // Board A: no box. Avatar (photo) · name, number, «موثّق» + the tier pill (→ rewards) · the bell.
+    // Tapping the rest of the header opens the profile, as the old card's chevron did.
+    return GestureDetector(
+      onTap: widget.onEdit,
+      behavior: HitTestBehavior.opaque,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // Avatar
         GestureDetector(
           onTap: _uploading ? null : _pickAndUpload,
           child: Stack(
             children: [
               Container(
-                width: 68, height: 68,
+                width: 64, height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.primary.withValues(alpha: 0.12),
@@ -529,13 +481,13 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
                         child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.primary)))
                     : _localImagePath != null
                       ? Image.file(File(_localImagePath!), fit: BoxFit.cover,
-                          width: 68, height: 68)
+                          width: 64, height: 64)
                       : networkAvatar != null && networkAvatar.isNotEmpty
                         ? CachedNetworkImage(
                             key: ValueKey(networkAvatar),
                             imageUrl: networkAvatar,
                             fit: BoxFit.cover,
-                            width: 68, height: 68,
+                            width: 64, height: 64,
                             memCacheWidth: 160,
                             placeholder: (_, __) => Center(child: Text(initial,
                               style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800,
@@ -566,45 +518,77 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
         ),
 
         const SizedBox(width: 14),
-
-        // Info column
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(user.name as String,
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800,
-                  color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], height: 1.2)),
-              const SizedBox(height: 3),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800,
+                  color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], height: 1.25)),
+              const SizedBox(height: 2),
               Text(user.phone as String,
                 textDirection: TextDirection.ltr,
                 style: TextStyle(fontFamily: 'PlusJakartaSans',
                   fontSize: 13, color: context.col.ink2)),
               const SizedBox(height: 8),
-              Row(children: [
-                // Verified — icon + text, no border
-                Icon(Icons.verified_rounded, size: 14, color: AppColors.success),
-                const SizedBox(width: 4),
-                Text(context.s.verified,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-                    color: AppColors.success, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-                const SizedBox(width: 12),
-                // Tier — icon + text, no border
-                Icon(_tierIcon(tier?.tier), size: 14, color: _tierColor(tier?.tier)),
-                const SizedBox(width: 4),
-                Text('⁦${_tierName(context, tier?.tier)}⁩',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-                    color: _tierColor(tier?.tier), fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
+              Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.check_circle_outline_rounded, size: 14, color: AppColors.teal700),
+                  const SizedBox(width: 4),
+                  Text(context.s.verified,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+                      color: AppColors.teal700, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
+                ]),
+                // The tier pill: opens the rewards page (cashback, progress, levels).
+                GestureDetector(
+                  onTap: () => safePush(context, '/rewards-hub'),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    height: 26,
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    decoration: BoxDecoration(
+                      color: dark ? context.col.surfaceSoft : const Color(0xFFF8F9F9),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: context.col.border),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Image.asset('assets/images/tier_$tierKey.png', width: 16, height: 16,
+                        errorBuilder: (_, __, ___) => Icon(_tierIcon(tierKey), size: 14, color: _tierColor(tierKey))),
+                      const SizedBox(width: 5),
+                      Text('\u2066${_tierName(context, tierKey)}\u2069',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
+                          color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
+                      const SizedBox(width: 4),
+                      Icon(Icons.arrow_forward_ios_rounded, size: 10, color: context.col.ink3),
+                    ]),
+                  ),
+                ),
               ]),
             ],
           ),
         ),
-
+        const SizedBox(width: 8),
+        // The bell, level with the top of the header.
         GestureDetector(
-          onTap: widget.onEdit,
-          child: Icon(Icons.chevron_right,
-            color: Theme.of(context).brightness == Brightness.dark
-                ? Colors.white.withValues(alpha: 0.45) : context.col.ink3),
+          onTap: () => safePush(context, '/notifications'),
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            width: 44, height: 44,
+            child: Center(
+              child: Stack(clipBehavior: Clip.none, children: [
+                Icon(Icons.notifications_outlined, size: 24, color: context.col.ink0),
+                if (widget.unread > 0)
+                  Positioned(
+                    top: -2, right: -2,
+                    child: Container(
+                      width: 8, height: 8,
+                      decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
         ),
       ]),
     );
@@ -614,368 +598,72 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
 // ── Stat tile ─────────────────────────────────────────────────────────────────
 
 class _StatTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
+  final Widget icon;
   final Color iconBg;
   final String value;
+  final String? unit;
   final String label;
   final VoidCallback onTap;
   const _StatTile({
-    required this.icon, required this.iconColor, required this.iconBg,
-    required this.value, required this.label, required this.onTap,
+    required this.icon, required this.iconBg,
+    required this.value, this.unit, required this.label, required this.onTap,
   });
 
+  // Board A: outline tile, radius 14, padding 10: icon tile + label on top, the number under it. Number and label
+  // shrink (never cut) for long balances and large text.
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
+        behavior: HitTestBehavior.opaque,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: context.col.surface,
-            borderRadius: BorderRadius.circular(AppRadius.card),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: context.col.border),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // icon box on physical left (last in RTL row = left)
-              // number+label on physical right (first in RTL row = right)
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(value, style: TextStyle(
-                      fontFamily: 'PlusJakartaSans',
-                      fontSize: 22, fontWeight: FontWeight.w800,
-                      color: context.col.ink0, height: 1.1)),
-                    const SizedBox(height: 3),
-                    Text(label,
-                      textAlign: TextAlign.start,
-                      style: TextStyle(
-                        fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'],
-                        fontSize: 11, color: context.col.ink3),
-                      maxLines: 1),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
               Container(
-                width: 40, height: 40,
+                width: 28, height: 28,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: isDark ? context.col.surfaceSoft : iconBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, size: 19, color: isDark ? context.col.ink2 : iconColor),
+                child: icon,
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Wallet card ───────────────────────────────────────────────────────────────
-
-class _WalletCard extends StatelessWidget {
-  final double balance;
-  const _WalletCard({required this.balance});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = AppColors.adaptive(context);
-    return GestureDetector(
-      onTap: () => safePush(context, '/wallet'),
-      child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.transparent : AppColors.primary.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: isDark ? accent.withValues(alpha: 0.30) : AppColors.primary.withValues(alpha: 0.30),
-          width: 0.8),
-      ),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        // wallet icon — first = physical RIGHT in RTL
-        Image.asset(
-          'assets/images/wallet_3d.png',
-          width: 48, height: 48, fit: BoxFit.contain,
-        ),
-        const SizedBox(width: 14),
-
-        // balance text — center
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(context.s.myWallet,
-              style: TextStyle(fontSize: 12, color: context.col.ink3, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-            const SizedBox(height: 2),
-            Text('${fmtPrice(balance)} ${context.s.lyd}',
-              style: TextStyle(fontFamily: 'PlusJakartaSans',
-                fontSize: 24, fontWeight: FontWeight.w800,
-                color: context.col.ink0, height: 1.1)),
-            const SizedBox(height: 2),
-            Text(context.tr('الرصيد المتاح', 'Available balance'),
-              style: TextStyle(fontSize: 11, color: context.col.ink3, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(label, maxLines: 1,
+                    style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
+                      fontSize: 12.5, color: context.col.ink2)),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: '\u2066$value\u2069'),
+                  if (unit != null)
+                    TextSpan(text: ' $unit', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: context.col.ink2)),
+                ]),
+                maxLines: 1,
+                style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
+                  fontSize: 22, fontWeight: FontWeight.w800, color: context.col.ink0, height: 1.1),
+              ),
+            ),
           ]),
         ),
-        const SizedBox(width: 14),
-
-        // stacked buttons — last = physical LEFT in RTL
-        IntrinsicWidth(
-         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GestureDetector(
-              onTap: () => safePush(context, '/wallet'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(context.s.chargeWallet,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                      color: Colors.white, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.add, size: 12, color: Colors.white),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 6),
-            GestureDetector(
-              onTap: () => safePush(context, '/wallet'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: context.col.borderStrong, width: 1.2),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(context.tr('تحويل', 'Transfer'),
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
-                      color: context.col.ink1, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-                  const SizedBox(width: 4),
-                  Icon(Icons.swap_horiz_rounded, size: 12, color: context.col.ink1),
-                ]),
-              ),
-            ),
-          ],
-        )),
-      ]),
-    ));
-  }
-}
-
-// ── Tier card ─────────────────────────────────────────────────────────────────
-
-class _TierCard extends ConsumerWidget {
-  const _TierCard();
-
-  String _tierName(BuildContext context, String? tier) {
-    switch (tier) {
-      case 'silver':   return context.s.silverTier;
-      case 'gold':     return context.s.goldTier;
-      case 'platinum': return context.s.platinumTier;
-      case 'bronze':
-      default:         return context.s.bronzeTier;
-    }
-  }
-
-  Color _tierColor(String? tier) {
-    switch (tier) {
-      case 'silver':   return const Color(0xFFE0B44A); // Gold
-      case 'gold':     return const Color(0xFF5AA8CC); // Platinum (teal-blue)
-      case 'platinum': return const Color(0xFFA99FD6); // Black (jewel purple)
-      default:         return const Color(0xFF8AA0B4); // Silver (steel)
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tierAsync = ref.watch(tierProvider);
-
-    return tierAsync.when(
-      loading: () => Container(
-        height: 90,
-        decoration: BoxDecoration(
-          color: context.col.surfaceSoft,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-        ),
-      ),
-      error: (_, __) => const SizedBox.shrink(),
-      data: (tier) {
-        final isPlatinum = tier.tier == 'platinum';
-        final tierColor  = _tierColor(tier.tier);
-        final tierName   = _tierName(context, tier.tier);
-
-        final orderProgress = isPlatinum ? 1.0
-            : (tier.ordersNeeded > 0 ? (tier.ordersCount / tier.ordersNeeded).clamp(0.0, 1.0) : 0.0);
-        final spendProgress = isPlatinum ? 1.0
-            : (tier.spendNeeded > 0 ? (tier.spendAmount / tier.spendNeeded).clamp(0.0, 1.0) : 0.0);
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: context.col.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Image.asset(
-                  'assets/images/tier_${tier.tier?.toLowerCase() ?? 'bronze'}.png',
-                  width: 42, height: 42, fit: BoxFit.contain,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('⁦$tierName⁩',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800,
-                        color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], height: 1.2)),
-                    const SizedBox(height: 3),
-                    Text('${context.s.cashbackLabel} ${tier.cashbackRate == tier.cashbackRate.truncate().toDouble() ? tier.cashbackRate.toInt() : tier.cashbackRate.toStringAsFixed(1)}%',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
-                        color: tierColor, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-                  ]),
-                ),
-                Icon(Icons.chevron_right,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white.withValues(alpha: 0.45) : context.col.ink3),
-              ]),
-
-              const SizedBox(height: 10),
-
-              if (isPlatinum) ...[
-                Text(context.s.topTier,
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600,
-                    color: Colors.blueAccent, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-              ] else ...[
-                // Orders progress row
-                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                  Icon(Icons.receipt_long_outlined, size: 13, color: context.col.ink3),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: orderProgress,
-                        minHeight: 5,
-                        backgroundColor: context.col.surfaceSoft,
-                        valueColor: AlwaysStoppedAnimation<Color>(tierColor),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text('${tier.ordersCount}/${tier.ordersNeeded}',
-                    style: TextStyle(fontFamily: 'PlusJakartaSans',
-                      fontSize: 10, fontWeight: FontWeight.w700, color: context.col.ink2)),
-                ]),
-                const SizedBox(height: 6),
-                // Spend progress row
-                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                  Icon(Icons.monetization_on_outlined, size: 13, color: context.col.ink3),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: spendProgress,
-                        minHeight: 5,
-                        backgroundColor: context.col.surfaceSoft,
-                        valueColor: AlwaysStoppedAnimation<Color>(tierColor),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text('${tier.spendAmount.toStringAsFixed(0)}/${tier.spendNeeded.toStringAsFixed(0)}',
-                    style: TextStyle(fontFamily: 'PlusJakartaSans',
-                      fontSize: 10, fontWeight: FontWeight.w700, color: context.col.ink2)),
-                ]),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-// ── Referral card ─────────────────────────────────────────────────────────────
-
-class _ReferralCard extends ConsumerWidget {
-  final int giverAmount;
-  const _ReferralCard({required this.giverAmount});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(_referralCountProvider).valueOrNull ?? 0;
-
-    return GestureDetector(
-      onTap: () => safePush(context, '/friends'),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: context.col.border),
-        ),
-        child: Row(children: [
-          Image.asset(
-            'assets/images/referral_gift.png',
-            width: 72, height: 72, fit: BoxFit.contain,
-          ),
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(context.s.inviteTitle,
-                textAlign: TextAlign.start,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800,
-                  color: context.col.ink0, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-              const SizedBox(height: 2),
-              Text(
-                context.isAr
-                  ? 'اكسب $giverAmount ${context.s.lyd} لكل صديق'
-                  : 'Earn $giverAmount ${context.s.lyd} per friend',
-                textAlign: TextAlign.start,
-                style: TextStyle(fontSize: 12, color: context.col.ink2, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-              const SizedBox(height: 3),
-              Text(
-                context.isAr ? '$count صديق' : '$count friends',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700,
-                  color: AppColors.primary, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-            ]),
-          ),
-          const SizedBox(width: 12),
-
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF8B5CF6), width: 1.2),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.ios_share_rounded, size: 13, color: Color(0xFF8B5CF6)),
-              const SizedBox(width: 5),
-              Text(context.tr('مشاركة الرمز', 'Share Code'),
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600,
-                  color: Color(0xFF8B5CF6), fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
-            ]),
-          ),
-        ]),
       ),
     );
   }
@@ -1017,7 +705,8 @@ class _MenuRow extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final String? badge;
-  const _MenuRow({required this.icon, required this.label, required this.onTap, this.badge});
+  final String? trailing; // a short grey note before the chevron («اكسب 20 د.ل لكل صديق»)
+  const _MenuRow({required this.icon, required this.label, required this.onTap, this.badge, this.trailing});
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -1037,6 +726,14 @@ class _MenuRow extends StatelessWidget {
         Expanded(child: Text(label,
           style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500,
             fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal']))),
+        if (trailing != null) ...[
+          Flexible(
+            child: Text(trailing!, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: context.col.ink3,
+                fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
+          ),
+          const SizedBox(width: 6),
+        ],
         if (badge != null) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1234,10 +931,10 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               decoration: BoxDecoration(
                 color: context.col.border, borderRadius: BorderRadius.circular(2))),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
           Text(context.s.editProfileTitle,
             style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 18, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
           Text(context.s.nameLabel,
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.col.ink1)),
           const SizedBox(height: 8),
@@ -1259,7 +956,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
           SizedBox(
             width: double.infinity,
             height: 50,
@@ -1349,7 +1046,7 @@ class _GuestAccountView extends ConsumerWidget {
             ]),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
 
           // Everything below needs no account.
           _MenuGroup([

@@ -28,6 +28,11 @@ bool _bizDemoJoined = false;
 
 BizHub _demoHub() => BizHub.fromJson({
       'enabled': true,
+      'card_images': const [
+        'https://api.baahy.com/storage/products/V344IH1684/1.webp',
+        'https://api.baahy.com/storage/fbb-photos/559-1.jpg',
+        'https://api.baahy.com/storage/fbb-photos/640-1.webp',
+      ],
       'programme': {
         'levels': [
           {'level': 1, 'name': 'مسوّق', 'from': 1, 'to': 29, 'rate': 10, 'repeat_rate': null},
@@ -275,6 +280,9 @@ class BizHub {
   final BizMonth? month;
   final bool firstPayout;
   final List<BizCustomer> customers;
+
+  /// Three share-list product photos for the account card (board A, 17 Dec).
+  final List<String> cardImages;
   const BizHub(
       {required this.enabled,
       this.programme,
@@ -282,7 +290,8 @@ class BizHub {
       this.suggestedCode,
       this.month,
       this.firstPayout = false,
-      this.customers = const []});
+      this.customers = const [],
+      this.cardImages = const []});
   static const off = BizHub(enabled: false);
   factory BizHub.fromJson(Map j) => j['enabled'] != true
       ? off
@@ -294,6 +303,7 @@ class BizHub {
           month: j['month'] is Map ? BizMonth.fromJson(j['month'] as Map) : null,
           firstPayout: j['first_payout'] == true,
           customers: ((j['customers'] as List?) ?? const []).map((e) => BizCustomer.fromJson(e as Map)).toList(),
+          cardImages: [for (final u in (j['card_images'] as List? ?? const [])) if (u is String && u.isNotEmpty) u],
         );
   bool get isMember => member != null;
 }
