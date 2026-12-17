@@ -162,7 +162,7 @@ class BizProgramme {
   }
 
   /// «خصم 10% على طلبك الأول» with its cap, so a big order is not promised more than it gets.
-  String get offerAr => 'خصم ${pct(discount)}% على طلبك الأول (حتى ${pct(discountCap)} د.ل)';
+  String get offerAr => 'خصم ${pct(discount)}%* على طلبك الأول (*تطبق الشروط)';
 }
 
 class BizCustomer {

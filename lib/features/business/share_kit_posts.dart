@@ -217,9 +217,9 @@ Widget _kitCta(KitData d, _Sk sk, double Function(double) u, {double w = 960, do
             SizedBox(height: u(2)),
             Text.rich(TextSpan(children: [
               TextSpan(text: 'خصم ', style: _t(u(26), FontWeight.w500, sk.dark ? const Color(0xB3FFFFFF) : _kMute)),
-              TextSpan(text: pctL(d.discount), style: _t(u(26), FontWeight.w700, sk.dark ? const Color(0xD9FFFFFF) : _kInk)),
+              TextSpan(text: '${pctL(d.discount)}*', style: _t(u(26), FontWeight.w700, sk.dark ? const Color(0xD9FFFFFF) : _kInk)),
               TextSpan(
-                  text: ' على أول طلب، حتى ${pct(d.discountCap)} د.ل',
+                  text: ' على أول طلب · *تطبق الشروط',
                   style: _t(u(26), FontWeight.w500, sk.dark ? const Color(0xB3FFFFFF) : _kMute)),
             ])),
             SizedBox(height: u(10)),
@@ -510,8 +510,8 @@ class KitCarClose extends StatelessWidget {
               Text.rich(
                   TextSpan(children: [
                     TextSpan(text: 'خصم ', style: _t(u(44), FontWeight.w500, _kInk)),
-                    TextSpan(text: pctL(d.discount), style: _t(u(46), FontWeight.w800, _kInk)),
-                    TextSpan(text: ' على أول طلب (حتى ${pct(d.discountCap)} د.ل) بكود', style: _t(u(44), FontWeight.w500, _kInk)),
+                    TextSpan(text: '${pctL(d.discount)}*', style: _t(u(46), FontWeight.w800, _kInk)),
+                    TextSpan(text: ' على أول طلب بكود', style: _t(u(44), FontWeight.w500, _kInk)),
                   ]),
                   textAlign: TextAlign.center),
             ]),
@@ -651,13 +651,13 @@ class KitPostOffer extends StatelessWidget {
               top: u(210),
               child: Column(children: [
                 Text('خصم على طلبك الأول', textAlign: TextAlign.center, style: _t(u(64), FontWeight.w700, _kInk)),
-                Text(pctL(d.discount),
+                Text('${pctL(d.discount)}*',
                     textAlign: TextAlign.center,
                     style: _t(u(330), FontWeight.w800, Colors.white, h: 1.05).copyWith(
                         letterSpacing: -u(12),
                         shadows: [Shadow(color: const Color(0x2E08122B), blurRadius: u(60), offset: Offset(0, u(24)))])),
                 Text('من تطبيق باهي', textAlign: TextAlign.center, style: _t(u(42), FontWeight.w500, _kInk)),
-                Text('بحد أقصى ${pct(d.discountCap)} د.ل للعملاء الجدد',
+                Text('للعملاء الجدد · *تطبق الشروط',
                     textAlign: TextAlign.center, style: _t(u(32), FontWeight.w500, _kInk)),
               ]),
             ),

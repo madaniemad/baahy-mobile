@@ -2000,9 +2000,8 @@ class _ShareSheet extends ConsumerWidget {
     final m = hub.member!;
     final p = hub.programme;
     final d = pct(p?.discount ?? 10);
-    final cap = pct(p?.discountCap ?? 39);
     final head = it == null ? 'تسوّق من باهي' : it.name;
-    return '$head\nخصم $d% على طلبك الأول (حتى $cap د.ل) بكود ${m.code}\n${_link(m, it)}';
+    return '$head\nخصم $d%* على طلبك الأول بكود ${m.code} (*تطبق الشروط)\n${_link(m, it)}';
   }
 
   Future<void> _go(BuildContext context, BizHub hub, String format, _ShareItem? it) async {
@@ -2241,8 +2240,8 @@ class _QrDialog extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             QrImageView(data: link, size: 230, backgroundColor: Colors.white),
             const SizedBox(height: 14),
-            Text('خصم ${pctL(bizDiscountPct)} على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
-            Text('بحد أقصى ${_lyd(context, cap)}', style: _t(12.5, FontWeight.w500, const Color(0xFF5B6270))),
+            Text('خصم ${pctL(bizDiscountPct)}* على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
+            Text('*تطبق الشروط', style: _t(12.5, FontWeight.w500, const Color(0xFF5B6270))),
             const SizedBox(height: 4),
             Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2)),
             const SizedBox(height: 10),
@@ -2463,8 +2462,8 @@ class BizShareCard extends StatelessWidget {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('خصم ${pctL(discount)} على طلبك الأول', style: _t(u(38), FontWeight.w800, Colors.white)),
-                      if (discountCap != null) Text('بحد أقصى ${pct(discountCap!)} د.ل', style: _t(u(28), FontWeight.w500, Colors.white70)),
+                      Text('خصم ${pctL(discount)}* على طلبك الأول', style: _t(u(38), FontWeight.w800, Colors.white)),
+                      Text('*تطبق الشروط', style: _t(u(28), FontWeight.w500, Colors.white70)),
                       SizedBox(height: u(14)),
                       Row(children: [
                         Text('بكود ', style: _t(u(32), FontWeight.w500, Colors.white70)),

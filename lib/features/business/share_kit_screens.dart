@@ -1544,7 +1544,6 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
   } else {
     // «\u200E» keeps «10%» in that order once pasted into Facebook / WhatsApp (plain text, no isolation there).
     final dd = '\u200E${pct(d.discount)}';
-    final cap = pct(d.discountCap);
     head = switch (d.kind) {
       'product' => '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}، من تطبيق باهي.',
       'list' => '${d.title}: ${d.subtitle ?? 'منتجات مختارة من تطبيق باهي'}.',
@@ -1553,7 +1552,7 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
       'offer' => 'عرض الطلب الأول من تطبيق باهي.',
       _ => '${d.title}: ${d.subtitle ?? 'في تطبيق باهي'}.',
     };
-    cta = 'حمّل تطبيق باهي واستخدم كود الخصم ${d.code} لتحصل على خصم $dd% على أول طلب (حتى $cap د.ل): $link';
+    cta = 'حمّل تطبيق باهي واستخدم كود الخصم ${d.code} لتحصل على خصم $dd%* على أول طلب: $link\n*تطبق الشروط';
   }
   final detailedBody =
       d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
@@ -1867,7 +1866,7 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
     final d = widget.d;
     final lines = d.products.take(10).map((p) => '${p.name}: ${p.price} د.ل').join('\n');
     if (widget.shop != null) return '$lines\n\nاطلب الآن من ${widget.shop!.name}: ${widget.shop!.host}';
-    return '$lines\n\nكود الخصم: ${d.code} (خصم \u200E${pct(d.discount)}% على أول طلب في تطبيق باهي، حتى ${pct(d.discountCap)} د.ل)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
+    return '$lines\n\nكود الخصم: ${d.code} (خصم \u200E${pct(d.discount)}%* على أول طلب في تطبيق باهي، تطبق الشروط)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
   }
 
   Future<void> _save() async {

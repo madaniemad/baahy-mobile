@@ -130,9 +130,6 @@ LinearGradient _css(double deg, List<Color> colors, List<double> stops, double w
   return LinearGradient(begin: Alignment(-ax, -ay), end: Alignment(ax, ay), colors: colors, stops: stops);
 }
 
-/// A number, % or code: its own left-to-right run.
-String _iso(Object v) => '\u2066$v\u2069';
-
 // ── The advert ────────────────────────────────────────────────────────────────────────────────────────────────
 
 class BizAdvert extends StatelessWidget {
@@ -333,12 +330,8 @@ class _Adv {
         ),
       );
 
-  /// «(حتى 39 د.ل) للعملاء الجدد»
-  Widget capLine(double s, Color c) => Text.rich(TextSpan(children: [
-        TextSpan(text: '(حتى ', style: _ar(s, FontWeight.w500, c)),
-        TextSpan(text: _iso(pct(d.cap)), style: _lat(s, c, w: FontWeight.w600)),
-        TextSpan(text: ' د.ل) للعملاء الجدد', style: _ar(s, FontWeight.w500, c)),
-      ]));
+  /// «للعملاء الجدد · *تطبق الشروط» (Emad 2026-12-17: no cap on shared material; checkout shows it).
+  Widget capLine(double s, Color c) => Text('للعملاء الجدد · *تطبق الشروط', style: _ar(s, FontWeight.w500, c));
 
   /// The code ticket: the offer, the cap, «حمّل التطبيق واستخدم الكود», her code and the QR (A navy, C tiffany).
   Widget ticket({required bool navy, required double h}) {
@@ -359,7 +352,7 @@ class _Adv {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text.rich(TextSpan(children: [
               TextSpan(text: 'خصم ', style: _ar(h * 0.165, FontWeight.w700, ink)),
-              TextSpan(text: pctL(d.discount), style: _lat(h * 0.17, navy ? _aT : _aNavy)),
+              TextSpan(text: '${pctL(d.discount)}*', style: _lat(h * 0.17, navy ? _aT : _aNavy)),
               TextSpan(text: ' على طلبك الأول', style: _ar(h * 0.165, FontWeight.w700, ink)),
             ])),
             capLine(h * 0.1, sub),
@@ -512,7 +505,7 @@ class _Adv {
                   ShaderMask(
                     blendMode: BlendMode.srcIn,
                     shaderCallback: (b) => _css(170, const [_aT, _aTeal], const [0, 1], b.width, b.height).createShader(b),
-                    child: Text('${pct(d.discount)}%',
+                    child: Text('${pct(d.discount)}%*',
                         textDirection: TextDirection.ltr, style: _lat(post ? 180 : 210, Colors.white, h: 1, ls: -7)),
                   ),
                 ]),
