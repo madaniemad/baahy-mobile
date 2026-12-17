@@ -2335,7 +2335,7 @@ class _BizCardScreenState extends State<BizCardScreen> {
             : const []);
     return product
         ? KitStoryProduct(d: d, p: d.products.first, showPrice: w.price != null)
-        : KitStoryCode(d: d);
+        : KitStoryCode(d: d, productCount: bizHubProducts);
   }
 
   @override

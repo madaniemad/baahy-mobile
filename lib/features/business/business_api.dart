@@ -126,6 +126,9 @@ class BizProgramme {
   final num firstCap;
   final int repeatDays;
   final String headline, footnote, termsUrl;
+
+  /// Live products in the app, rounded down to the hundred («أكثر من 4,000 منتج» on the share story).
+  final int productsLive;
   const BizProgramme(
       {required this.levels,
       required this.discount,
@@ -134,6 +137,7 @@ class BizProgramme {
       required this.bankMin,
       this.firstCap = 100,
       this.repeatDays = 90,
+      this.productsLive = 0,
       required this.headline,
       required this.footnote,
       required this.termsUrl});
@@ -145,6 +149,7 @@ class BizProgramme {
         bankMin: _num(j['bank_min'] ?? 50),
         firstCap: _num(j['first_cap'] ?? 100),
         repeatDays: _int(j['repeat_days'] ?? 90),
+        productsLive: _int(j['products_live'] ?? 0),
         headline: '${j['headline'] ?? 'اربح حتى 15%* من كل عميل جديد يطلب باستخدام كودك'}',
         footnote: '${j['footnote'] ?? '*تختلف المكافأة حسب المنتج، وفق شروط البرنامج'}',
         termsUrl: '${j['terms_url'] ?? 'https://baahy.com/business/terms'}',
@@ -332,6 +337,7 @@ num get bizDiscountPct => _lastHub?.programme?.discount ?? 10;
 
 /// The first-order discount's cap from the hub, until the kit's own answer carries it.
 num? get bizHubCap => _lastHub?.programme?.discountCap;
+int? get bizHubProducts => _lastHub?.programme?.productsLive;
 
 /// A member's reward on one product (S7), for the size/colour she picked when it has its own price: 0 = show nothing
 /// (not a member, programme off, or no margin).

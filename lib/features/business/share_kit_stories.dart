@@ -126,6 +126,7 @@ class KitStoryCollection extends StatelessWidget {
           final tint =
               switch (d.kind) { 'category' => const Color(0xFFFBF3F1), 'brand' => const Color(0xFFF6F3EC), _ => const Color(0xFFF3F1FA) };
           final ps = d.products.take(4).toList();
+          final lead = _sharedLead(ps);
           final tileH = showPrice ? 266.0 : 340.0;
           return Stack(children: [
             ..._storyGround(style, sk, u,
@@ -144,7 +145,7 @@ class KitStoryCollection extends StatelessWidget {
                       _KitTile(image: p.image, w: u(466), h: u(tileH), r: u(30), pad: 0.05, u: u, shadow: _storyTileShadow(sk, u)),
                       if (showPrice) ...[
                         SizedBox(height: u(10)),
-                        Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(26), FontWeight.w500, sk.mute)),
+                        Text(_storyCaption(p.name, lead), maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(26), FontWeight.w500, sk.mute)),
                         _kitPrice(p, u(38), sk.ink, sk.mute),
                       ],
                     ]),
@@ -254,7 +255,7 @@ class KitStoryProduct extends StatelessWidget {
               top: u(top + tileH + 36),
               width: u(900),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(u(44), FontWeight.w500, sk.ink, h: 1.3)),
+                Text(_glueUnits(p.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(u(44), FontWeight.w500, sk.ink, h: 1.3)),
                 if (showPrice) ...[SizedBox(height: u(10)), _kitPrice(p, u(72), sk.ink, sk.mute)],
               ]),
             ),
@@ -318,3 +319,30 @@ class KitStoryCode extends StatelessWidget {
 
 /// 8900 → «8,900» (Latin digits, as on the board).
 String _thousands(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+/// A number keeps its unit on the same line («90 مل», «10000 مللي أمبير»): non-breaking spaces (studio 17 Dec).
+String _glueUnits(String s) => s
+    .replaceAll('مللي أمبير', 'مللي أمبير')
+    .replaceAll('ملي أمبير', 'ملي أمبير')
+    .replaceAllMapped(
+        RegExp(r'(\d)\s+(مل|ملل|مللي|ملي|لتر|غ|غم|غرام|جرام|كغ|كجم|كيلو|سم|مم|متر|واط|وات|انش|إنش|بوصة|قطعة|قطع|حبة)(?=$|[\s،,)\-])'),
+        (m) => '${m[1]} ${m[2]}');
+
+/// The first word most tiles share («عطر» in a perfume store, «حذاء» in a shoe category): it repeats the collection.
+String? _sharedLead(List<KitProduct> ps) {
+  if (ps.length < 2) return null;
+  final firsts = <String, int>{};
+  for (final p in ps) {
+    final w = p.name.trim().split(RegExp(r'\s+'));
+    if (w.length > 1) firsts[w.first] = (firsts[w.first] ?? 0) + 1;
+  }
+  final top = firsts.entries.fold<MapEntry<String, int>?>(null, (a, e) => a == null || e.value > a.value ? e : a);
+  return top != null && top.value >= 2 ? top.key : null;
+}
+
+/// A collection tile's caption: without the shared first word, so the brand or model shows.
+String _storyCaption(String name, String? lead) {
+  var n = name.trim();
+  if (lead != null && n.startsWith('$lead ')) n = n.substring(lead.length).trim();
+  return _glueUnits(n);
+}
