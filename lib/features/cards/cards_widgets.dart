@@ -447,49 +447,6 @@ class _Tag extends StatelessWidget {
   }
 }
 
-/// The dashed code frame.
-class _DashedBox extends StatelessWidget {
-  final Widget child;
-  final EdgeInsets padding;
-  const _DashedBox({required this.child, this.padding = const EdgeInsets.fromLTRB(8, 12, 8, 10)});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _Cp(context);
-    return CustomPaint(
-      foregroundPainter: _DashPainter(p.bd2),
-      child: Container(
-        padding: padding,
-        decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(12)),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _DashPainter extends CustomPainter {
-  final Color color;
-  _DashPainter(this.color);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final rr = RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(12)).deflate(0.75);
-    for (final m in (Path()..addRRect(rr)).computeMetrics()) {
-      var d = 0.0;
-      while (d < m.length) {
-        canvas.drawPath(m.extractPath(d, d + 4.5), paint);
-        d += 8;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashPainter old) => old.color != color;
-}
-
 // ── Code actions ──────────────────────────────────────────────────────────────
 
 void _snack(BuildContext context, String text) => ScaffoldMessenger.of(context)
@@ -525,9 +482,8 @@ Future<void> _dialCode(BuildContext context, CardRow card, {String? knownDial}) 
 /// Brand + value row at the top of each code block.
 class _BrandLine extends StatelessWidget {
   final CardRow card;
-  final String? sub;
   final Widget? trailing;
-  const _BrandLine(this.card, {this.sub, this.trailing});
+  const _BrandLine(this.card, {this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -544,7 +500,6 @@ class _BrandLine extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text('${b?.label(context.isAr) ?? ''} · ${_lyd(context, card.value)}',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w700, p.i0)),
-          if (sub != null) Text(sub!, style: _t(11.5, FontWeight.w400, p.i3)),
         ]),
       ),
       if (trailing != null) trailing!,
@@ -552,145 +507,232 @@ class _BrandLine extends StatelessWidget {
   }
 }
 
-/// «طريقة الاستخدام ‹» link that opens the brand's instructions in place.
-class _HowLink extends StatefulWidget {
-  final String text;
-  final bool open;
-  const _HowLink(this.text, {this.open = false});
-  @override
-  State<_HowLink> createState() => _HowLinkState();
-}
-
-class _HowLinkState extends State<_HowLink> {
-  late bool _open = widget.open;
+/// «طريقة الاستخدام ‹»: a text link; the instructions open under the header it sits in.
+class _HowToggle extends StatelessWidget {
+  final VoidCallback onTap;
+  const _HowToggle(this.onTap);
   @override
   Widget build(BuildContext context) {
     final p = _Cp(context);
-    if (_open) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: GestureDetector(
-          onTap: () => setState(() => _open = false),
-          child: Text(widget.text, style: _t(12.5, FontWeight.w400, p.i2, h: 1.55)),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: GestureDetector(
-        onTap: () => setState(() => _open = true),
-        behavior: HitTestBehavior.opaque,
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 8, top: 4, bottom: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(context.tr('طريقة الاستخدام', 'How to use'), style: _t(12.5, FontWeight.w500, p.tt)),
-          const SizedBox(width: 4),
-          _Ic(_I.chev, size: 14, color: p.tt, mirror: true),
+          Text(context.tr('طريقة الاستخدام', 'How to use'), style: _t(11.5, FontWeight.w500, p.tt)),
+          const SizedBox(width: 2),
+          _Ic(_I.chev, size: 12, color: p.tt, mirror: true),
         ]),
       ),
     );
   }
 }
 
-/// «نسخ» + «اشحن الآن» (the second only when the brand dials).
-Widget _codeButtons(BuildContext context, CardRow card, {String? code, String? dial}) {
-  final p = _Cp(context);
-  return Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: Row(children: [
-      Expanded(
-        flex: 10,
-        child: _Btn(context.s.copyBtn,
-            small: true, icon: _Ic(_I.copy, size: 16, color: p.i0), onTap: () => _copyCode(context, card, known: code)),
-      ),
-      if (card.canDial) ...[
-        const SizedBox(width: 8),
-        Expanded(
-          flex: 13,
-          child: _Btn(context.tr('اشحن الآن', 'Recharge now'),
-              small: true,
-              icon: _Ic(_I.phone, size: 16, color: p.t),
-              onTap: () => _dialCode(context, card, knownDial: dial)),
-        ),
-      ],
-    ]),
-  );
-}
+Widget _howText(BuildContext context, String text) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(text, style: _t(12.5, FontWeight.w400, _Cp(context).i2, h: 1.55)),
+    );
 
-/// The shown code: big, in groups of 4, serial small under it.
-class _CodeFrame extends StatelessWidget {
-  final CardSecret secret;
-  const _CodeFrame(this.secret);
+/// v5 compact: the round 36 pt outline buttons beside a code (copy ink; recharge with a tiffany phone).
+class _CircleBtn extends StatelessWidget {
+  final _I icon;
+  final Color color;
+  final VoidCallback? onTap;
+  final String label;
+  const _CircleBtn(this.icon, this.color, this.label, {this.onTap});
   @override
   Widget build(BuildContext context) {
     final p = _Cp(context);
-    return _DashedBox(
-      child: Column(children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(_grouped(secret.code),
-              textDirection: TextDirection.ltr,
-              textAlign: TextAlign.center,
-              style: _t(27, FontWeight.w800, p.i0, ls: 2.5)),
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: 36,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.bd)),
+          child: _Ic(icon, size: 16, color: color),
         ),
-        if ((secret.serial ?? '').isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text('${context.tr('الرقم التسلسلي', 'Serial')} \u2066${secret.serial}\u2069',
-              textAlign: TextAlign.center, style: _t(11, FontWeight.w400, p.i3)),
+      ),
+    );
+  }
+}
+
+/// v5 compact: one slim row per code. The code (or «•••• •••• •••• إظهار» while hidden) with the serial
+/// under it once known, then copy and recharge. Recharge only for cards that dial, and never on a used card.
+class _CodeRow extends StatefulWidget {
+  final CardRow card;
+  final bool shown; // 7B: the code on show at once; otherwise hidden until «إظهار»
+  const _CodeRow(this.card, {this.shown = false, super.key});
+  @override
+  State<_CodeRow> createState() => _CodeRowState();
+}
+
+class _CodeRowState extends State<_CodeRow> {
+  CardSecret? _secret;
+  bool _loading = false, _error = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.shown) _reveal();
+  }
+
+  Future<void> _reveal() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = false;
+    });
+    try {
+      final s = await CardsApi.reveal(widget.card.id, show: true);
+      if (mounted) setState(() => _secret = s);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = true);
+      if (!widget.shown) _snack(context, _cardsError(context));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _Cp(context);
+    final card = widget.card;
+    final s = _secret;
+    final Widget code;
+    if (s != null) {
+      code = FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(_grouped(s.code),
+            textDirection: TextDirection.ltr, style: _t(18, FontWeight.w800, p.i0, ls: 1.4)),
+      );
+    } else if (widget.shown) {
+      code = SizedBox(
+        height: 24,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _error
+              ? GestureDetector(
+                  onTap: _reveal, child: Text(_cardsError(context), style: _t(12.5, FontWeight.w400, p.i2)))
+              : SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: p.t)),
+        ),
+      );
+    } else {
+      code = GestureDetector(
+        onTap: _reveal,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          height: 24,
+          child: Row(children: [
+            Flexible(
+              child: Text('•••• •••• ••••',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
+                  textDirection: TextDirection.ltr,
+                  style: _t(15, FontWeight.w800, p.i3, ls: 1.5)),
+            ),
+            const SizedBox(width: 8),
+            if (_loading)
+              SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: p.tt))
+            else
+              _Ic(_I.eye, size: 15, color: p.tt),
+            const SizedBox(width: 4),
+            Text(context.tr('إظهار', 'Show'), style: _t(12.5, FontWeight.w700, p.tt)),
+          ]),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            code,
+            if ((s?.serial ?? '').isNotEmpty)
+              Text('${context.tr('الرقم التسلسلي', 'Serial')} \u2066${s!.serial}\u2069',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(10.5, FontWeight.w400, p.i3)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        _CircleBtn(_I.copy, p.i0, context.s.copyBtn, onTap: () => _copyCode(context, card, known: s?.code)),
+        if (card.canDial && !card.used) ...[
+          const SizedBox(width: 8),
+          _CircleBtn(_I.phone, p.t, context.tr('اشحن الآن', 'Recharge now'),
+              onTap: () => _dialCode(context, card, knownDial: s?.dial)),
         ],
       ]),
     );
   }
 }
 
-/// 7B: one issued card with its code on show (fetched with reveal=1, since it is displayed).
-class _ShownCodeBlock extends StatefulWidget {
-  final CardRow card;
-  final bool howOpen;
-  const _ShownCodeBlock(this.card, {this.howOpen = false, super.key});
+/// 7B (v5 compact): the cards of one brand + amount in one outline card — header «ليبيانا · 10 د.ل × 3» with
+/// «طريقة الاستخدام» once, then one slim row per code.
+class _CardGroup extends StatefulWidget {
+  final List<CardRow> cards;
+  const _CardGroup(this.cards, {super.key});
   @override
-  State<_ShownCodeBlock> createState() => _ShownCodeBlockState();
+  State<_CardGroup> createState() => _CardGroupState();
 }
 
-class _ShownCodeBlockState extends State<_ShownCodeBlock> {
-  late final Future<CardSecret> _secret = CardsApi.reveal(widget.card.id, show: true);
-
+class _CardGroupState extends State<_CardGroup> {
+  bool _how = false;
   @override
   Widget build(BuildContext context) {
     final p = _Cp(context);
-    final card = widget.card;
+    final first = widget.cards.first;
+    final b = first.brand;
+    final n = widget.cards.length;
+    final how = first.howToUse ?? '';
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       decoration: _cardBox(p),
-      child: FutureBuilder<CardSecret>(
-        future: _secret,
-        builder: (context, snap) {
-          final s = snap.data;
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _BrandLine(card),
-            const SizedBox(height: 12),
-            if (s != null)
-              _CodeFrame(s)
-            else
-              _DashedBox(
-                child: SizedBox(
-                  height: 50,
-                  child: Center(
-                    child: snap.hasError
-                        ? Text(_cardsError(context), style: _t(12.5, FontWeight.w400, p.i2))
-                        : SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: p.t)),
-                  ),
-                ),
-              ),
-            _codeButtons(context, card, code: s?.code, dial: s?.dial),
-            if ((card.howToUse ?? '').isNotEmpty) _HowLink(card.howToUse!, open: widget.howOpen),
-          ]);
-        },
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          if (b != null) _BrandArt(b, small: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '${b?.label(context.isAr) ?? ''} · ${_lyd(context, first.value)}'),
+                if (n > 1) TextSpan(text: '  × \u2066$n\u2069', style: _t(13, FontWeight.w500, p.i3)),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _t(14.5, FontWeight.w700, p.i0),
+            ),
+          ),
+          if (how.isNotEmpty) _HowToggle(() => setState(() => _how = !_how)),
+        ]),
+        if (_how && how.isNotEmpty) _howText(context, how),
+        const SizedBox(height: 4),
+        for (final (i, c) in widget.cards.indexed) ...[
+          if (i > 0) Divider(height: 1, thickness: 1, color: p.bd),
+          _CodeRow(c, shown: true, key: ValueKey('r${c.id}')),
+        ],
+      ]),
     );
   }
 }
 
-/// 9 / 10: the code hidden behind «إظهار الرمز»; copy and recharge work without showing it.
-/// A used card is greyed with the «مستخدمة» tag and no buttons; [undo] adds the way back (used tab).
+/// The issued cards grouped by brand + amount, in the order they were bought.
+List<List<CardRow>> _groupCards(Iterable<CardRow> cards) {
+  final groups = <String, List<CardRow>>{};
+  for (final c in cards) {
+    groups.putIfAbsent('${c.brand?.productId}|${c.value}', () => []).add(c);
+  }
+  return groups.values.toList();
+}
+
+/// 9 / 10 (v5 compact): one card, its code hidden behind «إظهار»; copy and recharge work without showing it.
+/// A used card is dimmed with the «مستخدم» tag and copy only; [undo] adds the way back (used tab).
 class _HiddenCodeBlock extends StatefulWidget {
   final CardRow card;
   final String? sub;
@@ -702,21 +744,7 @@ class _HiddenCodeBlock extends StatefulWidget {
 }
 
 class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
-  CardSecret? _secret;
-  bool _revealing = false, _saving = false;
-
-  Future<void> _reveal() async {
-    if (_revealing) return;
-    setState(() => _revealing = true);
-    try {
-      final s = await CardsApi.reveal(widget.card.id, show: true);
-      if (mounted) setState(() => _secret = s);
-    } catch (_) {
-      if (mounted) _snack(context, _cardsError(context));
-    } finally {
-      if (mounted) setState(() => _revealing = false);
-    }
-  }
+  bool _saving = false, _how = false;
 
   Future<void> _mark(bool used) async {
     if (_saving) return;
@@ -731,89 +759,60 @@ class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
     }
   }
 
+  Widget _link(String q, String a, VoidCallback onTap) {
+    final p = _Cp(context);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 8),
+        child: Text.rich(
+          TextSpan(children: [TextSpan(text: '$q '), TextSpan(text: a, style: _t(12, FontWeight.w700, p.tt))]),
+          style: _t(12, FontWeight.w400, p.i2),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _Cp(context);
     final card = widget.card;
+    final b = card.brand;
     final used = card.used;
-    final s = _secret;
-    final top = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _BrandLine(
-        card,
-        sub: widget.sub,
-        trailing: used ? _Tag(context.tr('مستخدم', 'Used'), bolt: false) : null,
+    final how = card.howToUse ?? '';
+    final head = Row(children: [
+      if (b != null) _BrandArt(b, small: true),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('${b?.label(context.isAr) ?? ''} · ${_lyd(context, card.value)}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w700, p.i0)),
+          if (widget.sub != null) Text(widget.sub!, style: _t(11, FontWeight.w400, p.i3)),
+        ]),
       ),
-      const SizedBox(height: 12),
-      if (s != null)
-        _CodeFrame(s)
-      else
-        GestureDetector(
-          onTap: _reveal,
-          behavior: HitTestBehavior.opaque,
-          child: _DashedBox(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(children: [
-              Expanded(
-                child: Text('•••• •••• •••• ••',
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    softWrap: false,
-                    textDirection: TextDirection.ltr,
-                    textAlign: TextAlign.center,
-                    style: _t(18, FontWeight.w800, p.i3, ls: 2)),
-              ),
-              const SizedBox(width: 8),
-              if (_revealing)
-                SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: p.tt))
-              else
-                _Ic(_I.eye, size: 17, color: p.tt),
-              const SizedBox(width: 5),
-              Text(context.tr('إظهار الرمز', 'Show code'), style: _t(13.5, FontWeight.w700, p.tt)),
-            ]),
-          ),
-        ),
+      if (used)
+        _Tag(context.tr('مستخدم', 'Used'), bolt: false)
+      else if (how.isNotEmpty)
+        _HowToggle(() => setState(() => _how = !_how)),
+    ]);
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      head,
+      if (_how && !used && how.isNotEmpty) _howText(context, how),
+      const SizedBox(height: 4),
+      _CodeRow(card, key: ValueKey('h${card.id}${card.used}')),
     ]);
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       decoration: _cardBox(p),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (used) Opacity(opacity: 0.55, child: top) else top,
-        if (!used) ...[
-          _codeButtons(context, card, code: s?.code, dial: s?.dial),
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: GestureDetector(
-              onTap: () => _mark(true),
-              behavior: HitTestBehavior.opaque,
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: '${context.tr('تم الاستخدام؟', 'Used it?')} '),
-                  TextSpan(
-                      text: context.tr('ضعه في المستخدمة', 'Move it to used'), style: _t(12.5, FontWeight.w700, p.tt)),
-                ]),
-                textAlign: TextAlign.center,
-                style: _t(12.5, FontWeight.w400, p.i2),
-              ),
-            ),
-          ),
-        ] else if (widget.undo)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: GestureDetector(
-              onTap: () => _mark(false),
-              behavior: HitTestBehavior.opaque,
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: '${context.tr('لم يُستخدم بعد؟', 'Not used yet?')} '),
-                  TextSpan(
-                      text: context.tr('أعِده إلى غير المستخدمة', 'Move it back to unused'),
-                      style: _t(12.5, FontWeight.w700, p.tt)),
-                ]),
-                textAlign: TextAlign.center,
-                style: _t(12.5, FontWeight.w400, p.i2),
-              ),
-            ),
-          ),
+        if (used) Opacity(opacity: 0.6, child: body) else body,
+        if (widget.onUsed != null && !used)
+          _link(context.tr('تم الاستخدام؟', 'Used it?'), context.tr('ضعه في المستخدمة', 'Move it to used'),
+              () => _mark(true))
+        else if (used && widget.undo)
+          _link(context.tr('لم يُستخدم بعد؟', 'Not used yet?'),
+              context.tr('أعِده إلى غير المستخدمة', 'Move it back to unused'), () => _mark(false)),
       ]),
     );
   }

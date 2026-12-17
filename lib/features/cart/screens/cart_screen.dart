@@ -1632,7 +1632,7 @@ class _CardsCodNote extends StatelessWidget {
       Icon(Icons.info_outline_rounded, size: 16, color: context.col.ink2),
       const SizedBox(width: 8),
       Expanded(
-        child: Text(context.tr('الدفع عند الاستلام غير متاح لأن السلة فيها بطاقات دفع مسبق',
+        child: Text(context.tr('الدفع عند الاستلام غير متاح لأن السلة فيها كروت',
             'Cash on delivery is off because the cart has prepaid cards'),
           style: TextStyle(fontSize: 12, color: context.col.ink1, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
       ),

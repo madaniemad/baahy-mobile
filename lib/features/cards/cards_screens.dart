@@ -736,16 +736,15 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
     final anyFailed = d.cards.any((c) => c.failed);
     final cardIds = {for (final c in d.cards) c.brand?.productId};
     final products = (_order?.allItems ?? const <OrderItem>[]).where((i) => !cardIds.contains(i.productId)).toList();
-    final firstIssued = d.cards.where((c) => c.issued).firstOrNull;
 
     final String sub;
     if (anyFailed) {
-      sub = context.tr('صدر $issued من ${d.cards.length} كروت', '$issued of ${d.cards.length} cards issued');
+      sub = context.tr('صدرت $issued من ${d.cards.length} كروت', '$issued of ${d.cards.length} cards issued');
     } else if (products.isNotEmpty) {
       sub = '${context.tr('طلب رقم', 'Order')} \u2066$_number\u2069';
     } else {
-      sub =
-          '${context.tr('طلب رقم', 'Order')} \u2066$_number\u2069 · ${context.tr('تجدها دائماً في «كروتي»', 'always in «My cards»')}';
+      sub = '${_cardsCount(context, d.cards.length)} · ${context.tr('طلب رقم', 'Order')} \u2066$_number\u2069 · '
+          '${context.tr('تجدها دائماً في «كروتي»', 'always in «My cards»')}';
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -767,13 +766,14 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
         child: ListView(
           padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
           children: [
-            for (final (i, c) in d.cards.indexed) ...[
+            // v5 compact (Emad 17 Dec): issued codes grouped by brand + amount, failed cards in their own block.
+            for (final (i, g) in _groupCards(d.cards.where((c) => c.issued)).indexed) ...[
               if (i > 0) const SizedBox(height: 10),
-              if (c.issued)
-                _ShownCodeBlock(c,
-                    howOpen: identical(c, firstIssued) && products.isEmpty && !anyFailed, key: ValueKey('c${c.id}'))
-              else
-                _FailedBlock(c),
+              _CardGroup(g, key: ValueKey('g${g.first.id}')),
+            ],
+            for (final c in d.cards.where((c) => !c.issued)) ...[
+              const SizedBox(height: 10),
+              _FailedBlock(c),
             ],
             if (products.isNotEmpty) ...[
               Padding(

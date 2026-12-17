@@ -2184,8 +2184,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// Prepaid cards (board 2): the methods a card order cannot use, with the reason shown on them.
   Map<String, String> _cardsDisabledMethods(BuildContext context, bool hasCards) => hasCards
       ? {
-          'cash_on_delivery': context.tr('غير متاح لبطاقات الدفع المسبق', 'Not available for digital cards'),
-          'lypay': context.tr('غير متاح لبطاقات الدفع المسبق لأن تأكيده يستغرق وقتاً',
+          'cash_on_delivery': context.tr('غير متاح للكروت', 'Not available for digital cards'),
+          'lypay': context.tr('غير متاح للكروت لأن تأكيده يستغرق وقتاً',
               'Not available for digital cards: confirming it takes time'),
         }
       : const {};
@@ -3999,7 +3999,7 @@ class _CardsNoAddressNote extends StatelessWidget {
       const Icon(Icons.bolt_rounded, size: 18, color: AppColors.teal700),
       const SizedBox(width: 8),
       Expanded(
-        child: Text(context.tr('بطاقات دفع مسبق: لا عنوان ولا رسوم توصيل', 'Digital cards: no address and no delivery fee'),
+        child: Text(context.tr('الكروت: لا عنوان ولا رسوم توصيل', 'Digital cards: no address and no delivery fee'),
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.col.ink1,
             fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'])),
       ),
