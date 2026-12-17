@@ -2074,6 +2074,19 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
   /// children) opens its products. Sort and filter belong to one department's list.
   void _open(Category c, {bool all = false}) {
     FocusManager.instance.primaryFocus?.unfocus();
+    // «مختاراتي» picker (board picks-add A5): a sub-department with nothing under it opens its department's list
+    // with that chip on, so the chip row (الكل · عطور نسائية · عطور رجالية …) lets her move between siblings.
+    final up = _level;
+    if (_kit && !all && up != null && !up.list && c.children.isEmpty && up.cat.children.any((x) => x.id == c.id)) {
+      _levels.add(_AddLevel(up.cat, list: true));
+      _q.clear();
+      _sort = 'best';
+      _filter = const _RsFilter();
+      _brands = const [];
+      _leaf = c;
+      _restart();
+      return;
+    }
     final list = all || _levels.isNotEmpty || c.children.isEmpty;
     _levels.add(_AddLevel(c, list: list, all: all));
     _leaf = null;
@@ -2189,7 +2202,11 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
   Widget build(BuildContext context) {
     final ap = _Ap(context);
     final level = _level;
-    final crumbs = [for (final l in _levels) l.cat.nameAr];
+    // The «مختاراتي» picker can open a department twice (its grid, then its list with a chip on): name it once.
+    final crumbs = [
+      for (var i = 0; i < _levels.length; i++)
+        if (i == 0 || _levels[i].cat.id != _levels[i - 1].cat.id) _levels[i].cat.nameAr,
+    ];
     if (_kit) _seed(ref.watch(kitMineProvider).valueOrNull);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // Dark status bar on the white page (the board's 9:41).
@@ -2242,7 +2259,8 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
                   ),
                 ),
               // The search lives on the departments and sub-departments screens (board 1, 2), not on a product list.
-              if (!(level?.list ?? false)) _searchBox(ap),
+              // The «مختاراتي» picker also searches inside a department's list («ابحث في {القسم}», board A5).
+              if (_kit || !(level?.list ?? false)) _searchBox(ap),
               if (_listing && !_searching && level != null && !level.all && level.cat.children.isNotEmpty) _chips(ap, level.cat),
               if (_listing && !(_page > 0 && _items.isEmpty && !_loading)) _tools(ap),
               Expanded(
@@ -2296,7 +2314,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
             style: _t(15, FontWeight.w500, ap.ink),
             decoration: InputDecoration(
               isDense: true,
-              hintText: level == null ? 'ابحث في منتجات باهي' : 'ابحث في ${level.cat.nameAr}',
+              hintText: level == null ? 'ابحث في منتجات باهي' : 'ابحث في ${(_kit ? _leaf : null)?.nameAr ?? level.cat.nameAr}',
               hintStyle: _t(15, FontWeight.w400, ap.hint),
               filled: false,
               border: InputBorder.none,

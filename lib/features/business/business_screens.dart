@@ -2331,7 +2331,7 @@ class _BizCardScreenState extends State<BizCardScreen> {
         code: w.code,
         discount: w.discount,
         products: product
-            ? [KitProduct(id: 0, price: w.price ?? 0, oldPrice: w.oldPrice, name: w.productName ?? '', image: w.image)]
+            ? [KitProduct(id: 0, price: w.price ?? 0, oldPrice: w.oldPrice, name: bizCleanName(w.productName ?? ''), image: w.image)]
             : const []);
     return product
         ? KitStoryProduct(d: d, p: d.products.first, showPrice: w.price != null)

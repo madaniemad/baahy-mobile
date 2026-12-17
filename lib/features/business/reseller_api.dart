@@ -10,7 +10,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/product.dart' show Category;
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/home_provider.dart';
-import 'business_api.dart' show bizDemoOn, kBizDemo;
+import 'business_api.dart' show bizCleanName, bizDemoOn, kBizDemo;
 
 Dio get _dio => ApiClient.instance.dio;
 
@@ -416,7 +416,7 @@ class RsProduct {
         markup: _i(j['markup']),
         compareAt: j['compare_at'] == null ? null : _i(j['compare_at']),
         basePrice: j['base_price'] == null ? null : _i(j['base_price']),
-        name: '${j['name'] ?? ''}',
+        name: bizCleanName('${j['name'] ?? ''}'),
         image: _s(j['image']),
         brand: _s(j['brand']),
         category: j['category'] is Map ? _s((j['category'] as Map)['name']) : null,
@@ -515,7 +515,7 @@ class RsOrder {
         needsConfirm: j['needs_confirm'] == true,
         items: ((j['items'] as List?) ?? const []).map((e) {
           final m = e as Map;
-          return RsOrderItem(_i(m['id']), '${m['name'] ?? ''}', _s(m['image']), _i(m['qty']),
+          return RsOrderItem(_i(m['id']), bizCleanName('${m['name'] ?? ''}'), _s(m['image']), _i(m['qty']),
               m['returnable'] == null ? _i(m['qty']) : _i(m['returnable']));
         }).toList(),
         issue: RsIssue.fromJson(j['issue'] as Map?),

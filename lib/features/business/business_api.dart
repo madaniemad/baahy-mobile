@@ -518,3 +518,14 @@ class BizOfferNotifier extends StateNotifier<BizOffer?> {
 }
 
 final bizOfferProvider = StateNotifierProvider<BizOfferNotifier, BizOffer?>((ref) => BizOfferNotifier());
+
+/// A product name as the app shows it: emoji and other picture symbols removed (studio 17 Dec: the app has no
+/// emoji font, so «ماي واي ارماني🌸» drew a «?» box), then spaces tidied. Letters, digits and punctuation stay.
+String bizCleanName(String s) => s
+    .replaceAll(
+        RegExp(r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{25A0}-\u{25FF}'
+            r'\u{2700}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}\u{E0000}-\u{E007F}\u{2122}\u{00A9}\u{00AE}]',
+            unicode: true),
+        ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();

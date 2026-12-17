@@ -38,7 +38,7 @@ class KitProduct {
         id: _i(j['id']),
         price: _i(j['price']),
         oldPrice: j['old_price'] == null ? null : _i(j['old_price']),
-        name: '${j['name'] ?? ''}'.trim(),
+        name: bizCleanName('${j['name'] ?? ''}'),
         image: _s(j['image']),
         images: ((j['images'] as List?) ?? const []).map((e) => '$e').where((e) => e.isNotEmpty).toList(),
         available: j['available'] != false,
@@ -209,7 +209,7 @@ Future<List<KitProduct>> _demoLoad() async {
               id: _i(m['id']),
               price: onSale ? sale : price,
               oldPrice: onSale ? price : null,
-              name: '${m['name_ar'] ?? m['name'] ?? ''}',
+              name: bizCleanName('${m['name_ar'] ?? m['name'] ?? ''}'),
               image: imgs.isNotEmpty ? imgs.first : null,
               images: imgs.take(4).toList());
         })
@@ -225,7 +225,7 @@ Future<KitMine> _demo() async {
   if (_demoMine != null) return _demoMine!;
   final ps = await _demoLoad();
   return _demoMine = KitMine(lists: [
-    KitList(id: 1, name: 'هدايا الشتاء', items: ps.take(6).toList()),
+    KitList(id: 1, name: 'هدايا مميزة', items: ps.take(6).toList()),
     KitList(id: 2, name: 'عطور نسائية', items: ps.skip(6).take(4).toList()),
   ], saved: const [
     KitSaved(id: 1, kind: 'brand', ref: 'adidas', label: 'adidas'),
@@ -628,7 +628,7 @@ Future<({RsPage<RsProduct> page, List<String>? brands})> _demoCatalog(
       profit: 0,
       markup: 0,
       compareAt: on ? price : null,
-      name: '${m['name_ar'] ?? m['name'] ?? ''}',
+      name: bizCleanName('${m['name_ar'] ?? m['name'] ?? ''}'),
       image: imgs.isEmpty ? null : imgs.first,
       brand: _s(m['brand']),
     ));

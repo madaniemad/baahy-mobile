@@ -47,7 +47,7 @@ KitProduct kitProductOf(Product p, {bool ar = true}) {
       id: p.id,
       price: (sale ?? p.price).round(),
       oldPrice: sale != null ? p.price.round() : null,
-      name: ar ? p.nameAr : p.name,
+      name: bizCleanName(ar ? p.nameAr : p.name),
       image: p.images.isNotEmpty ? p.images.first : null,
       images: p.images.take(4).toList());
 }
@@ -261,7 +261,7 @@ Future<String?> _askName(BuildContext context, {required String title, String in
         maxLength: 40,
         textInputAction: TextInputAction.done,
         onSubmitted: (v) => Navigator.pop(ctx, v.trim().isEmpty ? null : v.trim()),
-        decoration: const InputDecoration(hintText: 'مثل: هدايا الشتاء', counterText: ''),
+        decoration: const InputDecoration(hintText: 'مثل: هدايا مميزة', counterText: ''),
         style: _t(15, FontWeight.w600, ctx.col.ink0),
       ),
       actions: [
