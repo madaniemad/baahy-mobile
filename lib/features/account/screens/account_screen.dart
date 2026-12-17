@@ -629,7 +629,9 @@ class _TierLine extends StatelessWidget {
               Expanded(
                 child: Container(
                   height: 5,
-                  decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(99)),
+                  // Dark: a faint track (the dark border token is near-white), so only the tiffany part stands out.
+                  decoration: BoxDecoration(color: dark ? Colors.white.withValues(alpha: 0.14) : context.col.border,
+                    borderRadius: BorderRadius.circular(99)),
                   child: FractionallySizedBox(
                     alignment: AlignmentDirectional.centerStart,
                     widthFactor: pct,
