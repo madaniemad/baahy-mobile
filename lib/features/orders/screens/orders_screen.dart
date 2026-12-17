@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../cards/cards_screens.dart' show CardThumbOr;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/optimized_network_image.dart';
@@ -413,7 +414,11 @@ class _OrderCard extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            ClipRRect(
+            CardThumbOr(
+              productId: order.allItems.isNotEmpty ? order.allItems.first.productId : 0,
+              name: order.allItems.isEmpty ? '' : (context.isAr ? order.allItems.first.productNameAr : order.allItems.first.productName),
+              size: 56,
+              child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: SizedBox(
                 width: 56, height: 56,
@@ -431,7 +436,7 @@ class _OrderCard extends StatelessWidget {
                         child: Icon(Icons.shopping_bag_outlined,
                           color: context.col.ink3, size: 24)),
               ),
-            ),
+            )),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

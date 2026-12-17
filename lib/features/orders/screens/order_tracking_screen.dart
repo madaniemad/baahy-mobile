@@ -27,7 +27,7 @@ import '../widgets/return_request_card.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../../business/business_screens.dart';
-import '../../cards/cards_screens.dart' show OrderCardsSection;
+import '../../cards/cards_screens.dart' show CardThumbOr, OrderCardsSection;
 
 Future<void> _shareOrderPdf(BuildContext context, Order order) async {
   try {
@@ -1545,7 +1545,11 @@ class _OrderItemRow extends StatelessWidget {
               : null,
         ),
         child: Row(children: [
-          ClipRRect(
+          CardThumbOr(
+            productId: item.productId,
+            name: context.isAr ? item.productNameAr : item.productName,
+            size: 44,
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
               width: 44, height: 44,
@@ -1561,7 +1565,7 @@ class _OrderItemRow extends StatelessWidget {
                   : Container(color: context.col.bg,
                       child: Icon(Icons.image_outlined, color: context.col.ink4)),
             ),
-          ),
+          )),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

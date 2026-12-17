@@ -118,3 +118,33 @@ class OrderCardsSection extends ConsumerWidget {
     );
   }
 }
+
+/// A line's thumbnail outside the cards screens (cart, checkout, order lists). A card shows its brand tile, as on
+/// the card page (card art → colour gradient with the name → neutral), 1.58 wide, fitted in the [size] slot;
+/// anything else shows [child]. [isCard] marks a card even before the catalogue has loaded; order lines carry no
+/// flag, so they are matched to the catalogue by product id (studio, 17 Dec).
+class CardThumbOr extends ConsumerWidget {
+  final int productId;
+  final String name;
+  final double size;
+  final bool isCard;
+  final Widget child;
+  const CardThumbOr(
+      {required this.productId, required this.name, required this.size, required this.child, this.isCard = false, super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final brands = ref.watch(cardsCatalogProvider).valueOrNull?.brands ?? const <CardBrand>[];
+    CardBrand? brand;
+    for (final b in brands) {
+      if (b.productId == productId) brand = b;
+    }
+    if (brand == null && !isCard) return child;
+    brand ??= CardBrand(productId: productId, name: name, nameEn: name, art: const CardArt());
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(child: SizedBox(width: size, child: _BrandArt(brand, compact: size < 64))),
+    );
+  }
+}

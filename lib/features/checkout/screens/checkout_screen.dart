@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../cards/cards_screens.dart' show CardThumbOr;
 import 'dart:math';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:flutter/material.dart';
@@ -2812,7 +2813,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  ClipRRect(
+                                  CardThumbOr(
+                                    productId: item.productId,
+                                    name: isAr ? item.product.nameAr : item.product.name,
+                                    size: 52,
+                                    isCard: item.product.isCard,
+                                    child: ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
                                     child: item.image != null
                                         ? OptimizedNetworkImage(
@@ -2825,7 +2831,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                             error: _ImagePlaceholder(size: 52),
                                           )
                                         : _ImagePlaceholder(size: 52),
-                                  ),
+                                  )),
                                   const SizedBox(width: 10),
                                   Expanded(
                                       child: Column(

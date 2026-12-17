@@ -1,4 +1,5 @@
 import '../../../core/utils/delivery.dart';
+import '../../cards/cards_screens.dart' show CardThumbOr;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:baahy_customer/core/services/analytics_service.dart';
@@ -908,7 +909,12 @@ class _CartItemCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Product image (first = RIGHT in RTL)
-          ClipRRect(
+          CardThumbOr(
+            productId: item.productId,
+            name: context.isAr ? item.product.nameAr : item.product.name,
+            size: 78,
+            isCard: item.product.isCard,
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
               width: 78, height: 78,
@@ -924,7 +930,7 @@ class _CartItemCard extends ConsumerWidget {
                   : Container(color: context.col.surfaceSoft,
                       child: Icon(Icons.image_outlined, color: context.col.ink4)),
             ),
-          ),
+          )),
           const SizedBox(width: 10),
           // Right side: name/price + action row
           Expanded(

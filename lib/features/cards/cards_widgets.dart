@@ -255,7 +255,8 @@ Color? _hexColor(String? h) {
 class _BrandArt extends StatelessWidget {
   final CardBrand brand;
   final bool small;
-  const _BrandArt(this.brand, {this.small = false});
+  final bool compact; // full 1.58 tile, but in a small slot (order lists): smaller name
+  const _BrandArt(this.brand, {this.small = false, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +294,7 @@ class _BrandArt extends StatelessWidget {
                     child: Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _t(small ? 7.5 : 13, FontWeight.w700, Colors.white, h: 1.2)),
+                        style: _t(small ? 7.5 : (compact ? 9 : 12), FontWeight.w700, Colors.white, h: 1.2)),
                   ),
                 ]),
         );
@@ -307,7 +308,7 @@ class _BrandArt extends StatelessWidget {
                 maxLines: small ? 1 : 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: _t(small ? 8 : 14, FontWeight.w700, p.i0, h: 1.2)),
+                style: _t(small ? 8 : (compact ? 9.5 : 13), FontWeight.w700, p.i0, h: 1.2)),
           ),
         ),
       );
