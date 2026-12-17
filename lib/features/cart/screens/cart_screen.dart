@@ -934,7 +934,8 @@ class _CartItemCard extends ConsumerWidget {
                 Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5,
                     color: context.col.ink0)),
-                Builder(builder: (_) {
+                // A prepaid card's value is its price: shown once, as the price (Emad 17 Dec).
+                if (!item.product.isCard) Builder(builder: (_) {
                   // Try item.variation first, then fall back to product.variations lookup
                   List<dynamic>? attrs = item.variation?.attributes.isNotEmpty == true
                       ? item.variation!.attributes
