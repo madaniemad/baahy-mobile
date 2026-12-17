@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -59,7 +60,7 @@ class CardBrand {
         name: '${j['name'] ?? ''}',
         nameEn: '${j['name_en'] ?? j['name'] ?? ''}',
         art: CardArt.fromJson(j['art']),
-        group: j['group'] as String?,
+        group: j['group']?.toString(),
         fromPrice: (j['from_price'] as num?)?.toDouble() ?? 0,
         inStock: j['in_stock'] != false,
       );
@@ -126,13 +127,13 @@ class CardDetail {
 
   factory CardDetail.fromJson(Map j) => CardDetail(
         brand: CardBrand.fromJson(j),
-        subtitle: j['subtitle'] as String?,
+        subtitle: j['subtitle']?.toString(),
         values: [
           for (final v in (j['values'] as List? ?? const []))
             if (v is Map) CardValue.fromJson(v)
         ],
         maxCards: (j['max_cards'] as num?)?.toInt() ?? 5,
-        howToUse: (j['how_to_use'] as String?)?.trim(),
+        howToUse: j['how_to_use']?.toString().trim(),
         canDial: j['can_dial'] == true,
       );
 }
@@ -182,7 +183,7 @@ class CardRow {
         value: (j['value'] as num?)?.toDouble() ?? 0,
         used: j['used'] == true,
         canDial: j['can_dial'] == true,
-        howToUse: (j['how_to_use'] as String?)?.trim(),
+        howToUse: j['how_to_use']?.toString().trim(),
         boughtAt: DateTime.tryParse('${j['bought_at'] ?? ''}')?.toLocal(),
         brand: j['brand'] is Map ? CardBrand.fromJson(j['brand'] as Map) : null,
       );
@@ -263,7 +264,7 @@ class CardsApi {
     }
     final r = await _dio.post('/my-cards/$id/reveal', data: show ? {'reveal': 1} : null);
     final d = r.data as Map;
-    return CardSecret(code: '${d['code'] ?? ''}', serial: d['serial'] as String?, dial: d['dial'] as String?);
+    return CardSecret(code: '${d['code'] ?? ''}', serial: d['serial']?.toString(), dial: d['dial']?.toString());
   }
 
   static Future<bool> markUsed(int id, bool used) async {
@@ -334,11 +335,17 @@ String cardAmount(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStr
 // ── Providers ─────────────────────────────────────────────────────────────────
 
 /// The department and its brands. Re-read when she signs in or out (the test switch is per account).
+/// Also re-read when the app comes back to the front (the server switch can change), and a minute after a failed
+/// read (a blip at launch must not hide the department for the whole session; audit 17 Dec).
 final cardsCatalogProvider = FutureProvider<CardsCatalog>((ref) async {
   ref.watch(authProvider.select((a) => a.isLoggedIn));
+  final life = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(life.dispose);
   try {
     return await CardsApi.catalog();
   } catch (_) {
+    final retry = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+    ref.onDispose(retry.cancel);
     return const CardsCatalog();
   }
 });

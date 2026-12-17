@@ -890,6 +890,8 @@ class _CouponSectionState extends ConsumerState<_CouponSection> {
 // ── Cart item card ────────────────────────────────────────────────────────────
 
 class _CartItemCard extends ConsumerWidget {
+  /// When each line's − was last tapped (the bin's double-tap guard).
+  static final Map<String, DateTime> _lastStep = {};
   final CartItem item;
   const _CartItemCard({required this.item});
 
@@ -1085,12 +1087,20 @@ class _CartItemCard extends ConsumerWidget {
                             fontSize: 14, fontWeight: FontWeight.w700)),
                       ),
                       // Emad 17 Dec (approved board): below 1 is delete, so at 1 the − is the trash.
+                      // A fast double tap on − at 2 must not delete: the bin ignores taps for 600 ms after a change.
                       _QtyBtn(
                         icon: item.quantity > 1 ? Icons.remove : Icons.delete_outline_rounded,
                         onTap: item.quantity > 1
-                            ? () => ref.read(cartProvider.notifier)
-                                .updateQty(item.key, item.quantity - 1)
-                            : () => ref.read(cartProvider.notifier).remove(item.key),
+                            ? () {
+                                _lastStep[item.key] = DateTime.now();
+                                ref.read(cartProvider.notifier).updateQty(item.key, item.quantity - 1);
+                              }
+                            : () {
+                                final at = _lastStep[item.key];
+                                if (at != null && DateTime.now().difference(at) < const Duration(milliseconds: 600)) return;
+                                _lastStep.remove(item.key);
+                                ref.read(cartProvider.notifier).remove(item.key);
+                              },
                       ),
                     ])),
                   ),

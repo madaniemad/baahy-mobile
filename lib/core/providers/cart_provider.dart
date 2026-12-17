@@ -257,7 +257,9 @@ class CartNotifier extends StateNotifier<CartState> {
     }
     // At most [CartState.maxCards] prepaid cards in the cart (one order); the rest is not added.
     if (product.isCard) {
-      qty = qty.clamp(0, CartState.maxCards - state.cardCount);
+      final room = CartState.maxCards - state.cardCount;
+      if (room <= 0) return;
+      qty = qty.clamp(0, room);
       if (qty <= 0) return;
     }
     final key =

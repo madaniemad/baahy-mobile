@@ -2,6 +2,7 @@ import '../../../core/models/tier_status.dart';
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -53,7 +54,8 @@ final _freshWalletBalanceProvider = FutureProvider.autoDispose<double>((ref) asy
     return (res.data['data']?['balance'] as num?)?.toDouble() ?? 0.0;
   } catch (e, st) {
     Sentry.captureException(e, stackTrace: st);
-    return 0.0;
+    // Unknown, not zero: the tile falls back to the balance saved on the account (audit 17 Dec).
+    rethrow;
   }
 });
 
@@ -116,7 +118,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
     final walletDisplay = freshWallet.valueOrNull ?? user.walletBalance;
 
     // «حسابي» v3, board A (approved 17 Dec 2026): no title; the person is the header, next to the bell.
-    return Scaffold(
+    // No app bar any more, so the page sets the status bar icons itself (dark on light, light on dark).
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
       backgroundColor: context.col.bg,
       body: SafeArea(
         bottom: false,
@@ -339,6 +344,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
         ],
       ),
       ),
+    ),
     );
   }
 }
@@ -441,9 +447,12 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
         ? (user.name as String)[0].toUpperCase() : 'U';
     final networkAvatar = user.avatar as String?;
     final tierAsync = ref.watch(tierProvider);
-    final tier = tierAsync.valueOrNull;
+    // Loading → null; a failed request → the shared TierStatus.empty: the header shows no tier line then, rather
+    // than a made-up «Silver · 5 orders left» (audit 17 Dec).
+    final loaded = tierAsync.valueOrNull;
+    final tier = (loaded == null || identical(loaded, TierStatus.empty)) ? null : loaded;
 
-    final tierKey = tier?.tier ?? 'bronze';
+    final tierKey = (tier?.tier ?? 'bronze').toLowerCase();
     // Board A: no box. Avatar (photo) · name, number, «موثّق» + the tier pill (→ rewards) · the bell.
     // Tapping the rest of the header opens the profile, as the old card's chevron did.
     return GestureDetector(
@@ -540,11 +549,12 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
               ]),
               const SizedBox(height: 2),
               // The number with «موثّق» beside it (board v5, approved 17 Dec).
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(user.phone as String,
+              Row(children: [
+                Flexible(child: Text(user.phone as String,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
                   textDirection: TextDirection.ltr,
                   style: TextStyle(fontFamily: 'PlusJakartaSans',
-                    fontSize: 13, color: context.col.ink2)),
+                    fontSize: 13, color: context.col.ink2))),
                 const SizedBox(width: 8),
                 const Icon(Icons.check_circle_outline_rounded, size: 13, color: AppColors.teal700),
                 const SizedBox(width: 3),
@@ -552,8 +562,10 @@ class _ProfileCardState extends ConsumerState<_ProfileCard> {
                   style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700,
                     color: AppColors.teal700, fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'])),
               ]),
-              const SizedBox(height: 6),
-              _TierLine(tier: tier, name: _tierName(context, tierKey), tierKey: tierKey),
+              if (tier != null) ...[
+                const SizedBox(height: 6),
+                _TierLine(tier: tier, name: _tierName(context, tierKey), tierKey: tierKey),
+              ],
             ],
           ),
         ),
@@ -577,10 +589,10 @@ class _TierLine extends StatelessWidget {
     final n = t.ordersRemaining;
     if (n <= 0 && t.spendRemaining > 0) {
       final v = t.spendRemaining.ceil();
-      return context.isAr ? 'باقي ⁦$v⁩ د.ل لمستوى $next' : '$v LYD to $next';
+      return context.isAr ? 'باقي \u2066$v\u2069 د.ل لمستوى $next' : '$v LYD to $next';
     }
     if (!context.isAr) return n == 1 ? '1 order to $next' : '$n orders to $next';
-    final count = n == 1 ? 'طلب واحد' : n == 2 ? 'طلبان' : n <= 10 ? '⁦$n⁩ طلبات' : '⁦$n⁩ طلباً';
+    final count = n == 1 ? 'طلب واحد' : n == 2 ? 'طلبان' : n <= 10 ? '\u2066$n\u2069 طلبات' : '\u2066$n\u2069 طلباً';
     return 'باقي $count لمستوى $next';
   }
 
@@ -588,8 +600,17 @@ class _TierLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = tier;
     final next = t?.nextTier == null ? null : (_display[t!.nextTier!.toLowerCase()] ?? t.nextTier!);
-    final done = t == null ? 0 : t.ordersNeeded - t.ordersRemaining;
-    final pct = (t == null || t.ordersNeeded <= 0) ? 0.0 : (done / t.ordersNeeded).clamp(0.0, 1.0);
+    // Orders first; once they are met and only spending is left, the bar follows the spending (audit 17 Dec).
+    final double pct;
+    if (t == null) {
+      pct = 0;
+    } else if (t.ordersRemaining > 0 && t.ordersNeeded > 0) {
+      pct = ((t.ordersNeeded - t.ordersRemaining) / t.ordersNeeded).clamp(0.0, 1.0);
+    } else if (t.spendNeeded > 0) {
+      pct = ((t.spendNeeded - t.spendRemaining) / t.spendNeeded).clamp(0.0, 1.0);
+    } else {
+      pct = 1;
+    }
     final small = TextStyle(fontSize: 12, color: context.col.ink2, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal']);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final nameStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: context.col.ink0,
@@ -609,21 +630,23 @@ class _TierLine extends StatelessWidget {
     return GestureDetector(
       onTap: () => safePush(context, '/rewards-hub'),
       behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        height: 20,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 20),
         child: LayoutBuilder(builder: (context, box) {
-          final left = (t != null && next != null) ? _left(context, t, next) : null;
+          final left = (t != null && next != null && (t.ordersRemaining > 0 || t.spendRemaining > 0))
+              ? _left(context, t, next) : null;
           // The bar stretches between the name and the text; the text gives way (ellipsis) so the bar keeps ≥ 40 pt.
           double textMax = double.infinity;
           if (left != null) {
-            final namePainter = TextPainter(text: TextSpan(text: '⁦$name⁩', style: nameStyle),
+            final namePainter = TextPainter(text: TextSpan(text: '\u2066$name\u2069', style: nameStyle),
               textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))..layout();
             textMax = (box.maxWidth - 17 - 4 - namePainter.width - 8 - 40 - 8 - 4 - 10).clamp(0.0, double.infinity);
+            namePainter.dispose();
           }
           return Row(children: [
             badge,
             const SizedBox(width: 4),
-            Text('⁦$name⁩', style: nameStyle),
+            Flexible(child: Text('\u2066$name\u2069', maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle)),
             const SizedBox(width: 8),
             if (left != null) ...[
               Expanded(
@@ -641,12 +664,15 @@ class _TierLine extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              // Shrinks to fit rather than cutting the next level's name («…لمستوى Black»).
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: textMax),
-                child: Text(left, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart,
+                  child: Text(left, maxLines: 1, style: small)),
               ),
             ] else ...[
-              if (t != null) Text(context.tr('أعلى مستوى', 'Top level'), style: small),
+              if (t != null && next == null)
+                Flexible(child: Text(context.tr('أعلى مستوى', 'Top level'), maxLines: 1, overflow: TextOverflow.ellipsis, style: small)),
               const Spacer(),
             ],
             const SizedBox(width: 4),

@@ -15,6 +15,94 @@ import '../../../shared/theme/app_theme.dart';
 import '../../orders/widgets/bank_transfer_card.dart';
 import '../widgets/split_orders_card.dart';
 
+/// What follows a placed order on its confirmation screen, whichever screen shows it (the normal one or the
+/// prepaid cards' «كروتك جاهزة»): the Purchase event once per checkout, the bell refreshed, the push permission
+/// asked, the success haptic.
+void runOrderPlacedEffects(WidgetRef ref, Map<String, dynamic> data, bool Function() isMounted) {
+  final parts = SplitOrderPart.parse(data);
+  // Purchase event (Firebase Analytics → GA4/Google Ads; Meta/TikTok added once their SDKs wire in).
+  // A split checkout fires it ONCE, as the server's CAPI does: delivery 1's order number, the
+  // summed value of all its orders and all their items.
+  if (parts.length > 1) {
+    final total = SplitOrderPart.sumTotal(parts, data);
+    final oid = parts.first.orderNumber.isNotEmpty
+        ? parts.first.orderNumber
+        : (data['order_number'] ?? data['id'] ?? '').toString();
+    final rawIds = data['split_content_ids'];
+    final ids = rawIds is List ? rawIds.map((e) => e.toString()).toList() : <String>[];
+    final n = data['split_num_items'];
+    if (total > 0 && oid.isNotEmpty) {
+      Analytics.instance.purchase(
+        orderId: oid,
+        total: total,
+        contentIds: ids,
+        numItems: n is num ? n.toInt() : ids.length,
+      );
+    }
+  } else {
+    final t = data['total'];
+    final total = t is num ? t.toDouble() : (double.tryParse('${t ?? ''}') ?? 0);
+    final oid = (data['order_number'] ?? data['id'] ?? '').toString();
+    // Product IDs for catalog matching. The order comes back either with a flat
+    // `items` list or grouped under `vendor_groups`, depending on the endpoint
+    // that produced it, so read both shapes rather than assuming one.
+    final ids = <String>[];
+    var count = 0;
+    void collect(dynamic list) {
+      if (list is! List) return;
+      for (final i in list) {
+        if (i is! Map) continue;
+        final pid = i['product_id'] ?? i['id'];
+        if (pid != null) ids.add(pid.toString());
+        final q = i['quantity'];
+        count += q is num ? q.toInt() : 1;
+      }
+    }
+    collect(data['items']);
+    if (ids.isEmpty) {
+      final groups = data['vendor_groups'];
+      if (groups is List) {
+        for (final g in groups) {
+          if (g is Map) collect(g['items']);
+        }
+      }
+    }
+    if (total > 0 && oid.isNotEmpty) {
+      Analytics.instance.purchase(
+        orderId: oid,
+        total: total,
+        contentIds: ids,
+        numItems: count,
+      );
+    }
+  }
+  // Pull the freshly-created "order received" notification so the bell badge
+  // reflects it without an app restart. The backend creates it in an
+  // afterResponse handler (~1-3s after the order response), so a single
+  // immediate fetch would race it — retry a couple of times to catch it.
+  for (final ms in const [0, 3000, 7000]) {
+    Future.delayed(Duration(milliseconds: ms), () {
+      if (!isMounted()) return;
+      ref.read(notificationsProvider.notifier).fetch();
+    });
+  }
+  // Ask for notification permission at the one moment it's clearly relevant —
+  // the user just placed an order and the screen promises order updates. This
+  // is the only place existing users (who onboarded long ago and were never
+  // prompted) get asked, so their device registers a push token.
+  Future.delayed(const Duration(milliseconds: 800), () {
+    if (!isMounted()) return;
+    try { PushNotificationService.instance.requestPermissionIfNeeded(); } catch (_) {}
+  });
+  // Haptic success burst so the user feels the payment went through even
+  // without looking. Wait for the route transition to finish (~350ms) so the
+  // buzz fires exactly when the screen settles — the "payment done" feel.
+  Future.delayed(const Duration(milliseconds: 350), () {
+    if (!isMounted()) return;
+    Haptics.success();
+  });
+}
+
 class OrderConfirmedScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> data;
   const OrderConfirmedScreen({required this.data, super.key});
@@ -50,87 +138,7 @@ class _OrderConfirmedScreenState extends ConsumerState<OrderConfirmedScreen> {
   @override
   void initState() {
     super.initState();
-    // Purchase event (Firebase Analytics → GA4/Google Ads; Meta/TikTok added once their SDKs wire in).
-    // A split checkout fires it ONCE, as the server's CAPI does: delivery 1's order number, the
-    // summed value of all its orders and all their items.
-    if (_parts.length > 1) {
-      final total = SplitOrderPart.sumTotal(_parts, widget.data);
-      final oid = _parts.first.orderNumber.isNotEmpty
-          ? _parts.first.orderNumber
-          : (widget.data['order_number'] ?? widget.data['id'] ?? '').toString();
-      final rawIds = widget.data['split_content_ids'];
-      final ids = rawIds is List ? rawIds.map((e) => e.toString()).toList() : <String>[];
-      final n = widget.data['split_num_items'];
-      if (total > 0 && oid.isNotEmpty) {
-        Analytics.instance.purchase(
-          orderId: oid,
-          total: total,
-          contentIds: ids,
-          numItems: n is num ? n.toInt() : ids.length,
-        );
-      }
-    } else {
-      final t = widget.data['total'];
-      final total = t is num ? t.toDouble() : (double.tryParse('${t ?? ''}') ?? 0);
-      final oid = (widget.data['order_number'] ?? widget.data['id'] ?? '').toString();
-      // Product IDs for catalog matching. The order comes back either with a flat
-      // `items` list or grouped under `vendor_groups`, depending on the endpoint
-      // that produced it, so read both shapes rather than assuming one.
-      final ids = <String>[];
-      var count = 0;
-      void collect(dynamic list) {
-        if (list is! List) return;
-        for (final i in list) {
-          if (i is! Map) continue;
-          final pid = i['product_id'] ?? i['id'];
-          if (pid != null) ids.add(pid.toString());
-          final q = i['quantity'];
-          count += q is num ? q.toInt() : 1;
-        }
-      }
-      collect(widget.data['items']);
-      if (ids.isEmpty) {
-        final groups = widget.data['vendor_groups'];
-        if (groups is List) {
-          for (final g in groups) {
-            if (g is Map) collect(g['items']);
-          }
-        }
-      }
-      if (total > 0 && oid.isNotEmpty) {
-        Analytics.instance.purchase(
-          orderId: oid,
-          total: total,
-          contentIds: ids,
-          numItems: count,
-        );
-      }
-    }
-    // Pull the freshly-created "order received" notification so the bell badge
-    // reflects it without an app restart. The backend creates it in an
-    // afterResponse handler (~1-3s after the order response), so a single
-    // immediate fetch would race it — retry a couple of times to catch it.
-    for (final ms in const [0, 3000, 7000]) {
-      Future.delayed(Duration(milliseconds: ms), () {
-        if (!mounted) return;
-        ref.read(notificationsProvider.notifier).fetch();
-      });
-    }
-    // Ask for notification permission at the one moment it's clearly relevant —
-    // the user just placed an order and the screen promises order updates. This
-    // is the only place existing users (who onboarded long ago and were never
-    // prompted) get asked, so their device registers a push token.
-    Future.delayed(const Duration(milliseconds: 800), () {
-      if (!mounted) return;
-      try { PushNotificationService.instance.requestPermissionIfNeeded(); } catch (_) {}
-    });
-    // Haptic success burst so the user feels the payment went through even
-    // without looking. Wait for the route transition to finish (~350ms) so the
-    // buzz fires exactly when the screen settles — the "payment done" feel.
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (!mounted) return;
-      Haptics.success();
-    });
+    runOrderPlacedEffects(ref, widget.data, () => mounted);
   }
 
   @override

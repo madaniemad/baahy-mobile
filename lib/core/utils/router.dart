@@ -245,7 +245,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         // Prepaid cards in the order: «بطاقاتك جاهزة» (codes as they are issued, and the products part of a
         // mixed order), board 2 of 17 Dec 2026.
         final cardsOrder = int.tryParse('${data['cards_order_id'] ?? (data['is_voucher'] == true || data['is_voucher'] == 1 ? data['id'] : '')}');
-        if (cardsOrder != null) return CardsReadyScreen(key: ValueKey('cards-ready-$cardsOrder'), orderId: cardsOrder);
+        if (cardsOrder != null) return CardsReadyScreen(key: ValueKey('cards-ready-$cardsOrder'), orderId: cardsOrder, checkout: data);
         return OrderConfirmedScreen(data: data);
       }),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/orders',     builder: (_, __) => const OrdersScreen()),

@@ -473,8 +473,25 @@ Future<void> _dialCode(BuildContext context, CardRow card, {String? knownDial}) 
   try {
     final dial = knownDial ?? (await CardsApi.reveal(card.id)).dial;
     if (dial == null || dial.isEmpty) return;
+    // iPhone refuses a tel: link holding * or # (Apple blocks recharge codes from apps), so there the recharge
+    // string is copied and she pastes it in the Phone app (audit 17 Dec). Android dials it.
+    if (!kIsWeb && Platform.isIOS) {
+      await Clipboard.setData(ClipboardData(text: dial));
+      if (context.mounted) {
+        _snack(context, context.tr('نسخنا رمز الشحن، افتح تطبيق الهاتف والصقه ثم اتصل',
+            'Recharge code copied: open the Phone app, paste it and call'));
+      }
+      return;
+    }
     final enc = dial.replaceAll(' ', '').replaceAll('*', '%2A').replaceAll('#', '%23');
-    await launchUrl(Uri.parse('tel:$enc'));
+    final ok = await launchUrl(Uri.parse('tel:$enc'));
+    if (!ok) {
+      await Clipboard.setData(ClipboardData(text: dial));
+      if (context.mounted) {
+        _snack(context, context.tr('نسخنا رمز الشحن، افتح تطبيق الهاتف والصقه ثم اتصل',
+            'Recharge code copied: open the Phone app, paste it and call'));
+      }
+    }
   } catch (_) {
     if (context.mounted) _snack(context, _cardsError(context));
   }
@@ -752,6 +769,7 @@ class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
     setState(() => _saving = true);
     try {
       final r = await CardsApi.markUsed(widget.card.id, used);
+      if (!mounted) return; // she left the screen: the list reloads when it is opened again
       widget.onUsed?.call(r);
     } catch (_) {
       if (mounted) _snack(context, _cardsError(context));

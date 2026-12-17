@@ -145,7 +145,11 @@ class _BizSweepCard extends StatelessWidget {
             child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               Expanded(child: body),
               const SizedBox(width: 6),
-              _Fan(images: hub.cardImages, scale: m == null ? 1 : 0.8),
+              // Narrow phones (≈320 pt) keep the text room: the fan shrinks.
+              Builder(builder: (context) {
+                final narrow = MediaQuery.sizeOf(context).width < 360;
+                return _Fan(images: hub.cardImages, scale: (m == null ? 1 : 0.8) * (narrow ? 0.72 : 1));
+              }),
             ]),
           ),
         ]),
@@ -168,7 +172,7 @@ class _BizSweepCard extends StatelessWidget {
           border: Border.all(color: fill, width: 1.4),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(label, style: _t(13.5, FontWeight.w800, text)),
+          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w800, text))),
           if (icon != null) ...[const SizedBox(width: 6), Icon(icon, size: 15, color: text)],
         ]),
       ),
@@ -206,7 +210,7 @@ class _BizSweepCard extends StatelessWidget {
         ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Text('بزنس مع باهي', style: _t(12.5, FontWeight.w700, fg)),
+        Flexible(child: Text('بزنس مع باهي', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12.5, FontWeight.w700, fg))),
         if (level.isNotEmpty) ...[
           const SizedBox(width: 8),
           Container(

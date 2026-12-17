@@ -4,8 +4,10 @@
 //   2/3 department · 4 brand page · 7A/7B/7C/8 «بطاقاتك جاهزة» (CardsReadyScreen) · 10 «كروتي».
 //   Entry points (home strip, categories tile, order «البطاقات» section) are in cards_entry.dart.
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,8 @@ import '../../core/services/analytics_service.dart';
 import '../../core/utils/l10n.dart';
 import '../../core/utils/navigation.dart';
 import '../../shared/theme/app_theme.dart';
+import '../checkout/screens/order_confirmed_screen.dart' show runOrderPlacedEffects;
+import '../checkout/widgets/split_orders_card.dart' show SplitOrderPart;
 import 'cards_api.dart';
 
 export 'cards_api.dart';
@@ -175,7 +179,7 @@ class _CardsDepartmentScreenState extends ConsumerState<CardsDepartmentScreen> {
                       crossAxisSpacing: 10,
                       mainAxisSpacing: 16,
                       // Tile, 7 gap, one line of name (13 × 1.3, with room for Tajawal's tall metrics).
-                      mainAxisExtent: w / 1.58 + 7 + 22,
+                      mainAxisExtent: w / 1.58 + 7 + MediaQuery.textScalerOf(context).scale(22),
                     ),
                     itemCount: brands.length,
                     itemBuilder: (context, i) => _BrandCell(brands[i]),
@@ -277,10 +281,16 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
 
   int get _count => _picked.values.fold(0, (a, b) => a + b);
 
+  /// What still fits: the order's limit less the cards already in the cart (audit 17 Dec).
+  int _room(CardDetail d) {
+    final inCart = ref.read(cartProvider).cardCount;
+    return (d.maxCards < CartState.maxCards ? d.maxCards : CartState.maxCards) - inCart;
+  }
+
   void _plus(CardDetail d, CardValue v) {
-    if (_count >= d.maxCards) {
+    if (_count >= _room(d)) {
       HapticFeedback.lightImpact();
-      _snack(context, _hint(d));
+      _snack(context, _limit(d));
       return;
     }
     setState(() => _picked[v.variationId] = (_picked[v.variationId] ?? 0) + 1);
@@ -300,10 +310,27 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
   String _hint(CardDetail d) => context.tr('يمكنك اختيار أكثر من قيمة، حتى ${d.maxCards} كروت في الطلب',
       'You can pick more than one value, up to ${d.maxCards} cards per order');
 
+  /// The limit message, saying how many are already in the cart when that is why.
+  String _limit(CardDetail d) {
+    final inCart = ref.read(cartProvider).cardCount;
+    if (inCart <= 0) return _hint(d);
+    return context.tr('حتى ${d.maxCards} كروت في الطلب، وفي سلتك \u2066$inCart\u2069 منها',
+        'Up to ${d.maxCards} cards per order; $inCart are already in your cart');
+  }
+
   /// Both buttons add each picked value as its own cart line; «اشترِ الآن» then opens the cart, like the
   /// product page's buy-now.
   Future<void> _add(CardDetail d, {required bool buy}) async {
     if (_count == 0 || _busy) return;
+    // The department was switched off (or this is an old link): nothing goes into the cart.
+    if (!ref.read(cardsEnabledProvider)) {
+      _snack(context, context.tr('الكروت غير متاحة حالياً', 'Cards are not available right now'));
+      return;
+    }
+    if (_count > _room(d)) {
+      _snack(context, _limit(d));
+      return;
+    }
     setState(() => _busy = true);
     try {
       final product = await CardsApi.cartProduct(d);
@@ -480,7 +507,7 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       _Ic(icon, size: 16, color: p.i3),
       const SizedBox(width: 8),
-      Text(text, style: _t(13, FontWeight.w400, p.i2, h: 1.5)),
+      Flexible(child: Text(text, style: _t(13, FontWeight.w400, p.i2, h: 1.5))),
     ]);
   }
 }
@@ -607,7 +634,11 @@ class _ValueTile extends StatelessWidget {
 /// cards are being issued (at most about 60 s), then shows each code, or the failure block in its place.
 class CardsReadyScreen extends ConsumerStatefulWidget {
   final int orderId;
-  const CardsReadyScreen({required this.orderId, super.key});
+
+  /// The checkout's answer when this opens right after paying (null from a link or a notification): the
+  /// Purchase event and the other orders of a mixed cart come from it.
+  final Map<String, dynamic>? checkout;
+  const CardsReadyScreen({required this.orderId, this.checkout, super.key});
   @override
   ConsumerState<CardsReadyScreen> createState() => _CardsReadyScreenState();
 }
@@ -624,9 +655,15 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
 
   bool _waiting(OrderCards? d) => d == null || d.issuing || d.cards.isEmpty;
 
+  /// The checkout's other orders (the products of a mixed cart): each has its own delivery (audit 17 Dec).
+  late final List<SplitOrderPart> _others = widget.checkout == null
+      ? const []
+      : SplitOrderPart.parse(widget.checkout!).where((o) => o.id != widget.orderId).toList();
+
   @override
   void initState() {
     super.initState();
+    if (widget.checkout != null) runOrderPlacedEffects(ref, widget.checkout!, () => mounted);
     _poll();
     CardsApi.order(widget.orderId).then((o) {
       if (mounted && o != null) setState(() => _order = o);
@@ -746,7 +783,7 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
     final String sub;
     if (anyFailed) {
       sub = context.tr('صدرت $issued من ${d.cards.length} كروت', '$issued of ${d.cards.length} cards issued');
-    } else if (products.isNotEmpty) {
+    } else if (products.isNotEmpty || _others.isNotEmpty) {
       sub = '${context.tr('طلب رقم', 'Order')} \u2066$_number\u2069';
     } else {
       sub = '${_cardsCount(context, d.cards.length)} · ${context.tr('طلب رقم', 'Order')} \u2066$_number\u2069 · '
@@ -781,7 +818,35 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
               const SizedBox(height: 10),
               _FailedBlock(c),
             ],
-            if (products.isNotEmpty) ...[
+            for (final o in _others) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 10),
+                child: Text(context.tr('المنتجات', 'Products'), style: _t(16, FontWeight.w700, p.i0)),
+              ),
+              GestureDetector(
+                onTap: o.id == null ? null : () => safePush(context, '/orders/${o.id}'),
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: _cardBox(p),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${context.tr('طلب رقم', 'Order')} \u2066${o.orderNumber}\u2069',
+                            style: _t(14.5, FontWeight.w700, p.i0)),
+                        const SizedBox(height: 2),
+                        Text(context.tr('يصلك خلال 24 ساعة من تأكيد الطلب، وسنُعلمك عند خروجه للتوصيل',
+                                'Arrives within 24 hours of confirmation; we will let you know when it is out for delivery'),
+                            maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(12.5, FontWeight.w400, p.i2, h: 1.4)),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(Icons.arrow_forward_ios_rounded, size: 13, color: p.i3),
+                  ]),
+                ),
+              ),
+            ],
+            if (products.isNotEmpty && _others.isEmpty) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 16, bottom: 10),
                 child: Text(context.tr('المنتجات', 'Products'), style: _t(16, FontWeight.w700, p.i0)),
