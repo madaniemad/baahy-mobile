@@ -473,18 +473,11 @@ Future<void> _dialCode(BuildContext context, CardRow card, {String? knownDial}) 
   try {
     final dial = knownDial ?? (await CardsApi.reveal(card.id)).dial;
     if (dial == null || dial.isEmpty) return;
-    // iPhone refuses a tel: link holding * or # (Apple blocks recharge codes from apps), so there the recharge
-    // string is copied and she pastes it in the Phone app (audit 17 Dec). Android dials it.
-    if (!kIsWeb && Platform.isIOS) {
-      await Clipboard.setData(ClipboardData(text: dial));
-      if (context.mounted) {
-        _snack(context, context.tr('نسخنا رمز الشحن، افتح تطبيق الهاتف والصقه ثم اتصل',
-            'Recharge code copied: open the Phone app, paste it and call'));
-      }
-      return;
-    }
+    // iPhone and Android both dial it: the iPhone shows its one-tap Call prompt for a tel: link whose * and # are
+    // percent-encoded (Emad's iPhone, 20 Dec 2026; the 17 Dec «copy only on iPhone» came from the simulator, which
+    // has no Phone app). Copy is only the fallback when the phone will not open it.
     final enc = dial.replaceAll(' ', '').replaceAll('*', '%2A').replaceAll('#', '%23');
-    final ok = await launchUrl(Uri.parse('tel:$enc'));
+    final ok = await launchUrl(Uri.parse('tel:$enc'), mode: LaunchMode.externalApplication);
     if (!ok) {
       await Clipboard.setData(ClipboardData(text: dial));
       if (context.mounted) {
