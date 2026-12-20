@@ -125,57 +125,55 @@ class _BizSweepCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
+          // Emad's mock-up (20 Dec 2026): light tiffany behind the text, deeper behind the picture.
           gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
+            begin: AlignmentDirectional.centerStart,
+            end: AlignmentDirectional.centerEnd,
             colors: dark
-                ? const [Color(0xFF0E98A1), Color(0xFF16BEC8), Color(0xFF1C2726)]
-                : const [Color(0xFF1FD7E2), Color(0xFF7FE9EF), Color(0xFFE8FBFC)],
+                ? const [Color(0xFF14363A), Color(0xFF0E98A1)]
+                : const [Color(0xFFD3F8FA), Color(0xFF9DEEF3), Color(0xFF3FDCE5)],
           ),
         ),
-        child: Stack(children: [
-          // The soft disc behind the products.
-          PositionedDirectional(
-            bottom: -60,
-            end: -30,
-            child: Container(
-              width: 170,
-              height: 170,
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: dark ? 0.06 : 0.18), shape: BoxShape.circle),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 10, 14),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              Expanded(child: body),
-              const SizedBox(width: 6),
-              // Narrow phones (≈320 pt) keep the text room: the fan shrinks.
-              Builder(builder: (context) {
-                final narrow = MediaQuery.sizeOf(context).width < 360;
-                return _Fan(images: hub.cardImages, scale: (m == null ? 1 : 0.8) * (narrow ? 0.72 : 1));
-              }),
-            ]),
-          ),
-        ]),
+        // Emad's mock-up (20 Dec 2026): text on the right, the studio's picture on the left (decor layer, the three
+        // live product photos at its slots, the share circle on top). The card's text is Arabic, so it is always RTL.
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: LayoutBuilder(builder: (context, c) {
+            final artW = c.maxWidth * 0.36;
+            return Stack(children: [
+              Positioned.fill(child: LayoutBuilder(builder: (context, cc) {
+                final k = min(cc.maxHeight / _BizArt.h, (artW + 12) / _BizArt.w);
+                return Align(alignment: Alignment.centerLeft, child: _BizArt(images: hub.cardImages, k: k));
+              })),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 10, 14),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Expanded(child: body),
+                  SizedBox(width: artW),
+                ]),
+              ),
+            ]);
+          }),
+        ),
       ),
     );
   }
 
-  Widget _btn(String label, {required bool solid, required bool dark, IconData? icon, required VoidCallback onTap}) {
+  Widget _btn(String label, {required bool solid, required bool dark, IconData? icon, required VoidCallback onTap, bool wide = false}) {
     final fill = dark ? Colors.white : _ink;
     final text = solid ? (dark ? _ink : Colors.white) : fill;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        height: wide ? 44 : 40,
+        padding: EdgeInsets.symmetric(horizontal: wide ? 8 : 14),
         decoration: BoxDecoration(
           color: solid ? fill : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(wide ? 14 : 12),
           border: Border.all(color: fill, width: 1.4),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
+        child: Row(mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
           Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w800, text))),
           if (icon != null) ...[const SizedBox(width: 6), Icon(icon, size: 15, color: text)],
         ]),
@@ -186,8 +184,14 @@ class _BizSweepCard extends StatelessWidget {
   Widget _pitch(BuildContext context, Color fg, bool dark) {
     final rate = hub.programme?.topRate ?? 15;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text('بزنس مع باهي', style: _t(12, FontWeight.w600, fg.withValues(alpha: 0.85))),
-      const SizedBox(height: 2),
+      Text('بزنس مع باهي', style: _t(17, FontWeight.w900, fg)),
+      const SizedBox(height: 3),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text('روّج للمنتجات واربح عمولة على كل طلب', maxLines: 1, style: _t(12.5, FontWeight.w600, fg, h: 1.35)),
+      ),
+      const SizedBox(height: 8),
       Text('شارك منتجات باهي', style: _t(19, FontWeight.w900, fg, h: 1.3)),
       Text.rich(
         TextSpan(children: [
@@ -209,60 +213,77 @@ class _BizSweepCard extends StatelessWidget {
   Widget _joined(BuildContext context, BizMember m, Color fg, bool dark) {
     final level = hub.month?.levelName ?? '';
     Widget amount(String label, int v) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(label, style: _t(11, FontWeight.w500, fg.withValues(alpha: 0.75))),
-          FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: _money(context, v, 22, fg)),
+          Text(label, style: _t(12, FontWeight.w600, fg.withValues(alpha: 0.8))),
+          FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: _money(context, v, 24, fg)),
         ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      // Emad's mock-up (20 Dec 2026): the name big with the level pill, then what it is, so the card explains itself.
       Row(children: [
-        Flexible(child: Text('بزنس مع باهي', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12.5, FontWeight.w700, fg))),
+        Flexible(child: Text('بزنس مع باهي', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(17, FontWeight.w900, fg))),
         if (level.isNotEmpty) ...[
           const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(color: Colors.white.withValues(alpha: dark ? 0.9 : 0.85), borderRadius: BorderRadius.circular(99)),
-            child: Text(level, style: _t(11, FontWeight.w800, _ink)),
+            child: Text(level, style: _t(11.5, FontWeight.w800, _ink)),
           ),
         ],
       ]),
-      const SizedBox(height: 8),
+      const SizedBox(height: 3),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text('روّج للمنتجات واربح عمولة على كل طلب', maxLines: 1, style: _t(12.5, FontWeight.w600, fg, h: 1.35)),
+      ),
+      const SizedBox(height: 10),
       Row(children: [
         Expanded(child: amount('رصيدك', m.balance)),
         const SizedBox(width: 10),
         Expanded(child: amount('قيد الانتظار', m.pending)),
       ]),
       const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        _btn('شارك كودك', solid: true, dark: dark, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context)),
-        _btn('التفاصيل', solid: false, dark: dark, onTap: () => safePush(context, '/business')),
+      Row(children: [
+        Expanded(flex: 3, child: _btn('شارك كودك', solid: true, dark: dark, wide: true, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context))),
+        const SizedBox(width: 8),
+        Expanded(flex: 2, child: _btn('التفاصيل', solid: false, dark: dark, wide: true, onTap: () => safePush(context, '/business'))),
       ]),
     ]);
   }
 }
 
-/// Three product photos fanned like a shared feed, the board A geometry (150×170 box): the first top, the second
-/// larger in the middle, the third below; rotated, white-bordered, overlapping. [scale] shrinks it for the joined card.
-class _Fan extends StatelessWidget {
+/// The card's picture from the studio (20 Dec 2026, Emad's mock-up; slots.json in ~/baahy Marketing/business-with-baahy-2026-12/
+/// account-card-emad-2026-12-20/): a 140×102 pt canvas, decor layer, the three photos at their slots, the share circle on top.
+/// [k] scales the whole canvas.
+class _BizArt extends StatelessWidget {
   final List<String> images;
-  final double scale;
-  const _Fan({required this.images, this.scale = 1});
+  final double k;
+  const _BizArt({required this.images, required this.k});
+
+  static const double w = 140, h = 102;
+  // cx, cy, size, rotation (°, + = clockwise), in paint order (the centre one last, on top).
+  static const _slots = [(38.5, 27.0, 44.0, -8.0), (37.5, 78.0, 43.0, -4.0), (70.5, 51.0, 50.0, 8.0)];
 
   @override
   Widget build(BuildContext context) {
-    if (images.isEmpty) return const SizedBox.shrink();
-    final k = scale;
-    Widget photo(String url, double size, double angle) => Transform.rotate(
-          angle: angle * pi / 180,
+    Widget tile(String url, (double, double, double, double) s) {
+      final (cx, cy, size, rot) = s;
+      final side = size * k;
+      return Positioned(
+        left: cx * k - side / 2,
+        top: cy * k - side / 2,
+        child: Transform.rotate(
+          angle: rot * pi / 180,
           child: Container(
-            width: size * k,
-            height: size * k,
+            width: side,
+            height: side,
+            padding: EdgeInsets.all(1.6 * k),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(14 * k),
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: [BoxShadow(color: const Color(0xFF08122B).withValues(alpha: 0.18), blurRadius: 18, offset: const Offset(0, 8))],
+              borderRadius: BorderRadius.circular(7.5 * k),
+              boxShadow: [BoxShadow(color: const Color(0xFF08122B).withValues(alpha: 0.15), blurRadius: 3 * k, offset: Offset(0, 1 * k))],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(11 * k),
+              borderRadius: BorderRadius.circular(5.9 * k),
               child: CachedNetworkImage(
                 imageUrl: url,
                 fit: BoxFit.cover,
@@ -272,15 +293,20 @@ class _Fan extends StatelessWidget {
               ),
             ),
           ),
-        );
-    final img = [for (var i = 0; i < 3; i++) images[i % images.length]];
+        ),
+      );
+    }
+
+    // Slots in paint order map to the photos: top-left = 1st, bottom-left = 3rd, centre = 2nd (the main one).
+    final order = [0, 2, 1];
     return SizedBox(
-      width: 130 * k,
-      height: 170 * k,
+      width: w * k,
+      height: h * k,
       child: Stack(clipBehavior: Clip.none, children: [
-        Positioned(left: 4 * k, top: 18 * k, child: photo(img[0], 64, -10)),
-        Positioned(left: 40 * k, top: 38 * k, child: photo(img[1], 76, 6)),
-        Positioned(left: 8 * k, top: 92 * k, child: photo(img[2], 58, -4)),
+        Positioned.fill(child: Image.asset('assets/images/biz_card_decor.png', fit: BoxFit.fill)),
+        if (images.isNotEmpty)
+          for (var i = 0; i < 3; i++) tile(images[order[i] % images.length], _slots[i]),
+        Positioned.fill(child: Image.asset('assets/images/biz_card_front.png', fit: BoxFit.fill)),
       ]),
     );
   }
