@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/models/review.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../core/utils/navigation.dart';
 
 final _reviewsProvider = FutureProvider.family<List<Review>, int>((ref, productId) async {
   final res = await ApiClient.instance.dio.get('/products/$productId/reviews',
@@ -57,7 +58,7 @@ class _ReviewsScreenState extends ConsumerState<ReviewsScreen> {
         scrolledUnderElevation: 0.5,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => goBack(context),
         ),
         title: Text(context.s.reviews,
           style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800, fontSize: 17)),

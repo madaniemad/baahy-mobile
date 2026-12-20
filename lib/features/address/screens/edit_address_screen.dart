@@ -13,6 +13,7 @@ import '../../../core/utils/l10n.dart';
 import '../../../features/map/map_location_picker.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../core/utils/navigation.dart';
 
 class EditAddressScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? address;
@@ -297,7 +298,7 @@ class _EditAddressScreenState extends ConsumerState<EditAddressScreen> {
         title: Text(_isEdit ? context.tr('تعديل عنوان', 'Edit address') : context.tr('عنوان جديد', 'New address'),
           style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800)),
         leading: IconButton(
-          onPressed: () => context.pop(),
+          onPressed: () => goBack(context, '/addresses'),
           icon: Icon(Icons.arrow_back, color: context.col.ink0)),
       ),
       body: Column(children: [

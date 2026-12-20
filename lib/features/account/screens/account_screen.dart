@@ -163,7 +163,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
               icon: const Icon(Icons.inventory_2_outlined, size: 15, color: Color(0xFF7C3AED)),
               iconBg: const Color(0xFFEDE9FE),
               value: counts == null ? '—' : '${counts.total}',
-              label: context.tr('الطلبات', 'Orders'),
+              label: context.tr('طلباتي', 'My orders'),
               onTap: () => safePush(context, '/orders'),
             ),
             const SizedBox(width: 8),

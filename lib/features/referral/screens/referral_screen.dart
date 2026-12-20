@@ -7,6 +7,7 @@ import '../../../core/providers/app_config_provider.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../core/utils/navigation.dart';
 
 final _referralProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
   final res = await ApiClient.instance.dio.get('/referrals');
@@ -54,7 +55,7 @@ class ReferralScreen extends ConsumerWidget {
         title: Text(context.s.inviteTitle,
           style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800)),
         leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => goBack(context, '/account'),
           icon: Icon(Icons.arrow_back, color: context.col.ink0)),
       ),
       body: SingleChildScrollView(

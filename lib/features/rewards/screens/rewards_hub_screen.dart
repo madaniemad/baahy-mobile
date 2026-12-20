@@ -127,7 +127,7 @@ class RewardsHubScreen extends ConsumerWidget {
             surfaceTintColor: Colors.transparent,
             leading: IconButton(
               icon: Icon(Icons.arrow_back, color: context.col.ink0),
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => goBack(context, '/account'),
             ),
             title: Text(
               context.tr('برنامج الولاء', 'Rewards Program'),

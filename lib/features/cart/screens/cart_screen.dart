@@ -141,7 +141,7 @@ class CartScreen extends ConsumerWidget {
         // Only show back arrow when cart was pushed (not opened from bottom nav)
         leading: GoRouterState.of(context).matchedLocation != '/cart' && context.canPop()
             ? IconButton(
-                onPressed: () => context.pop(),
+                onPressed: () => goBack(context),
                 icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: context.col.ink0))
             : null,
         title: Text(

@@ -11,6 +11,7 @@ import '../../../core/services/analytics_service.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../../../core/utils/navigation.dart';
 
 class OtpScreen extends ConsumerStatefulWidget {
   final String phone;
@@ -211,7 +212,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       appBar: AppBar(
         backgroundColor: context.col.surface, elevation: 0,
         leading: IconButton(
-          onPressed: () => context.pop(),
+          onPressed: () => goBack(context),
           icon: Icon(Icons.arrow_back, color: context.col.ink0)),
       ),
       // NOTE: don't use a LayoutBuilder for the OTP box width — the body below

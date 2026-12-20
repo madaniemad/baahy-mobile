@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/utils/l10n.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/providers/app_config_provider.dart';
 import '../../../core/providers/home_provider.dart';
@@ -230,7 +229,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               color: context.col.surface,
               child: Row(children: [
                 GestureDetector(
-                  onTap: () => context.pop(),
+                  onTap: () => goBack(context),
                   child: Padding(
                     padding: const EdgeInsetsDirectional.only(end: 4, start: 10),
                     child: Icon(Icons.arrow_back_ios_new_rounded,

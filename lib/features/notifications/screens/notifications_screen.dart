@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/providers/notifications_provider.dart';
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/utils/l10n.dart';
@@ -51,7 +50,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         title: Text(context.s.activity,
             style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800)),
         leading: IconButton(
-          onPressed: () => context.pop(),
+          onPressed: () => goBack(context),
           icon: Icon(Icons.arrow_back, color: context.col.ink0)),
         actions: [
           if (unreadCount > 0)

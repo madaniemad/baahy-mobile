@@ -497,7 +497,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     leading: Padding(
                       padding: const EdgeInsets.all(8),
                       child: GestureDetector(
-                        onTap: () => context.pop(),
+                        onTap: () => goBack(context),
                         child: Container(
                           decoration: BoxDecoration(
                             color: context.col.surface.withValues(alpha: 0.95),

@@ -940,7 +940,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 'Choose size/colour for: $names')),
             action: SnackBarAction(
                 label: context.tr('مراجعة السلة', 'Review cart'),
-                onPressed: () => context.pop()),
+                onPressed: () => goBack(context, '/cart')),
             backgroundColor: AppColors.danger,
           ));
         }

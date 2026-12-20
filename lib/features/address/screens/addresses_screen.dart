@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/l10n/city_names.dart';
@@ -57,7 +56,7 @@ class AddressesScreen extends ConsumerWidget {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          onPressed: () => context.pop(),
+          onPressed: () => goBack(context, '/account'),
           icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: context.col.ink0)),
         title: Text(context.s.addressesTitle,
           style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800, fontSize: 17)),

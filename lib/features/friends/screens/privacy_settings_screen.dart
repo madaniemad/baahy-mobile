@@ -5,6 +5,7 @@ import '../../../core/providers/auth_provider.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../../../core/utils/navigation.dart';
 
 class PrivacySettingsScreen extends ConsumerStatefulWidget {
   const PrivacySettingsScreen({super.key});
@@ -50,7 +51,7 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
           style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w800)),
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: context.col.ink0),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => goBack(context, '/account'),
         ),
         actions: [
           _saving

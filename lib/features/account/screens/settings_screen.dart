@@ -22,7 +22,7 @@ class SettingsScreen extends ConsumerWidget {
       appBar: AppBar(
         elevation: 0,
         leading: IconButton(
-          onPressed: () => context.pop(),
+          onPressed: () => goBack(context, '/account'),
           icon: Icon(Icons.arrow_back, color: context.col.ink0),
         ),
         title: Text(isAr ? 'الإعدادات' : 'Settings',
