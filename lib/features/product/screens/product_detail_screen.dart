@@ -134,6 +134,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   bool _viewLogged = false;
   int? _initForId; // product the one-time setup below already ran for
   bool _goneHandled = false; // 404 clean-up below already scheduled
+  bool _cardRedirected = false; // a prepaid card opens its own card screen instead (below)
   ProductVariation? _selectedVariation;
   int _qty = 1;
   final Map<String, String> _selections = {};
@@ -393,6 +394,19 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           // Track as recently viewed + auto-select any single-value attributes — ONCE per product.
           // Scheduled on every build, this callback's setState (via _trySelectVariation) triggered the
           // next build, which scheduled the callback again: a rebuild loop on every variable product.
+          // A prepaid card (the Solo Card store page, a shared link, recently viewed) opens its card screen: every
+          // amount, instant delivery, no address and no returns, instead of this page's delivery/returns lines
+          // (Emad 21 Dec 2026).
+          if (product.isCard && _previewKey == null) {
+            if (!_cardRedirected) {
+              _cardRedirected = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) context.pushReplacement('/cards/${product.id}');
+              });
+            }
+            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+          }
+
           if (_initForId != product.id) {
             final swapped = _initForId != null;
             _initForId = product.id;

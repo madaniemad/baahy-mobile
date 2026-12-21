@@ -46,15 +46,21 @@ class CardsHomeStrip extends ConsumerWidget {
   }
 }
 
-/// 1B · Categories page: the typeset tile placed first (no product photo exists for it). Same frame and
-/// label as the other category cards so the grid stays even.
-class CardsCategoryTile extends StatelessWidget {
+/// 1B · Categories page: the last tile (Emad 21 Dec 2026). Shows the department's picture from the server
+/// (`GET /cards` → tile_image, set on the category in the admin) like the other category cards; the typeset
+/// icon tile until one is set or while it loads. Same frame and label as the other cards so the grid stays even.
+class CardsCategoryTile extends ConsumerWidget {
   final bool isDark;
   const CardsCategoryTile({required this.isDark, super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final p = _Cp(context);
+    final img = ref.watch(cardsCatalogProvider).valueOrNull?.tileImage;
+    final iconTile = Stack(children: [
+      Center(child: _Ic(_I.cards, size: 54, color: p.i1, stroke: 1.6)),
+      PositionedDirectional(top: 8, start: 8, child: _Tag(context.tr('فوري', 'Instant'))),
+    ]);
     return GestureDetector(
       onTap: () => safePush(context, '/cards'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -65,10 +71,16 @@ class CardsCategoryTile extends StatelessWidget {
               color: isDark ? const Color(0xFF1A1A1A) : const Color(0xFFF5F5F5),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Stack(children: [
-              Center(child: _Ic(_I.cards, size: 54, color: p.i1, stroke: 1.6)),
-              PositionedDirectional(top: 8, start: 8, child: _Tag(context.tr('فوري', 'Instant'))),
-            ]),
+            clipBehavior: Clip.antiAlias,
+            child: img == null
+                ? iconTile
+                : CachedNetworkImage(
+                    imageUrl: img,
+                    fit: BoxFit.cover,
+                    memCacheWidth: 500,
+                    placeholder: (_, __) => iconTile,
+                    errorWidget: (_, __, ___) => iconTile,
+                  ),
           ),
         ),
         Padding(

@@ -76,7 +76,10 @@ class CardsCatalog {
   final List<CardTab> tabs;
   final List<CardBrand> brands;
   final List<int> popular;
-  const CardsCatalog({this.enabled = false, this.tabs = const [], this.brands = const [], this.popular = const []});
+  /// The «الكروت» tile's picture on the categories page (the department category's image in the admin), or null.
+  final String? tileImage;
+  const CardsCatalog(
+      {this.enabled = false, this.tabs = const [], this.brands = const [], this.popular = const [], this.tileImage});
 
   factory CardsCatalog.fromJson(Map j) => CardsCatalog(
         enabled: j['enabled'] == true,
@@ -92,6 +95,7 @@ class CardsCatalog {
           for (final p in (j['popular'] as List? ?? const []))
             if (p is num) p.toInt()
         ],
+        tileImage: (j['tile_image'] is String && (j['tile_image'] as String).isNotEmpty) ? j['tile_image'] as String : null,
       );
 }
 

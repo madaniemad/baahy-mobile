@@ -102,10 +102,10 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     final activeIdx = _activeCategoryId == null
         ? -1
         : categories.indexWhere((c) => c.id == _activeCategoryId);
-    // «الكروت» is the first cell while the cards department is on for her; the categories follow it.
-    final lead = ref.watch(cardsEnabledProvider) ? 1 : 0;
-    final activeRow = activeIdx == -1 ? -1 : (activeIdx + lead) ~/ _kCols;
-    final rowCount = ((categories.length + lead) / _kCols).ceil();
+    // «الكروت» is the LAST cell while the cards department is on for her (Emad 21 Dec 2026; it was first).
+    final trail = ref.watch(cardsEnabledProvider) ? 1 : 0;
+    final activeRow = activeIdx == -1 ? -1 : activeIdx ~/ _kCols;
+    final rowCount = ((categories.length + trail) / _kCols).ceil();
 
     final activeCategory = activeIdx == -1 ? null : categories[activeIdx];
 
@@ -280,11 +280,11 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                                 (ctx, rowIdx) {
                                   final start = rowIdx * _kCols;
                                   final end = min(start + _kCols,
-                                      categories.length + lead);
+                                      categories.length + trail);
                                   // null = the cards tile.
                                   final rowCats = [
                                     for (var k = start; k < end; k++)
-                                      k < lead ? null : categories[k - lead],
+                                      k < categories.length ? categories[k] : null,
                                   ];
                                   final isActiveRow = rowIdx == activeRow;
 
