@@ -78,8 +78,15 @@ class CardsCatalog {
   final List<int> popular;
   /// The «الكروت» tile's picture on the categories page (the department category's image in the admin), or null.
   final String? tileImage;
+  /// The cards store (Solo Card): its store page shows the card types, not a product grid (Emad 21 Dec 2026).
+  final int? vendorId;
   const CardsCatalog(
-      {this.enabled = false, this.tabs = const [], this.brands = const [], this.popular = const [], this.tileImage});
+      {this.enabled = false,
+      this.tabs = const [],
+      this.brands = const [],
+      this.popular = const [],
+      this.tileImage,
+      this.vendorId});
 
   factory CardsCatalog.fromJson(Map j) => CardsCatalog(
         enabled: j['enabled'] == true,
@@ -95,7 +102,7 @@ class CardsCatalog {
           for (final p in (j['popular'] as List? ?? const []))
             if (p is num) p.toInt()
         ],
-        tileImage: (j['tile_image'] is String && (j['tile_image'] as String).isNotEmpty) ? j['tile_image'] as String : null,
+        tileImage: (j['tile_image'] is String && (j['tile_image'] as String).isNotEmpty) ? j['tile_image'] as String : null,        vendorId: j['vendor_id'] is num ? (j['vendor_id'] as num).toInt() : null,
       );
 }
 

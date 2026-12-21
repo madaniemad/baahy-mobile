@@ -15,6 +15,7 @@ import '../widgets/store_filters.dart';
 import '../../../shared/widgets/store_logo_placeholder.dart';
 import '../../campaign/widgets/campaign_widgets.dart';
 import '../../business/business_screens.dart' show BizSavePageChip;
+import '../../cards/cards_screens.dart' show CardsStoreGrid, cardsCatalogProvider;
 
 class VendorStoreScreen extends ConsumerStatefulWidget {
   final int vendorId;
@@ -234,12 +235,18 @@ class _VendorStoreScreenState extends ConsumerState<VendorStoreScreen> {
     _gridColW =
         productColumnWidth(maxWidth: gridW, columns: _gridCols, spacing: 12);
 
+    // The cards store (Solo Card) shows the card types, not a product grid (Emad 21 Dec 2026).
+    final cardsCat = ref.watch(cardsCatalogProvider).valueOrNull;
+    final cardsStore =
+        (cardsCat != null && cardsCat.enabled && cardsCat.vendorId == widget.vendorId) ? cardsCat : null;
+
     return Scaffold(
       backgroundColor: context.col.bg,
       body: NotificationListener<ScrollNotification>(
         onNotification: (n) {
           // Infinite scroll — auto-load the next page as the user nears the bottom
-          if (n.depth == 0 &&
+          if (cardsStore == null &&
+              n.depth == 0 &&
               n.metrics.pixels >= n.metrics.maxScrollExtent - 600 &&
               _hasMore &&
               !_loadingMore &&
@@ -287,6 +294,9 @@ class _VendorStoreScreenState extends ConsumerState<VendorStoreScreen> {
               ),
             ),
 
+            if (cardsStore != null)
+              SliverToBoxAdapter(child: CardsStoreGrid(catalog: cardsStore))
+            else ...[
             // ── «مشارك في …»: the store has products in the running campaign ──
             SliverToBoxAdapter(child: CampaignStoreStrip(vendorId: widget.vendorId)),
 
@@ -516,6 +526,7 @@ class _VendorStoreScreenState extends ConsumerState<VendorStoreScreen> {
               )
             else
               const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            ],
           ],
         ),
       ),

@@ -142,7 +142,8 @@ class _CardsDepartmentScreenState extends ConsumerState<CardsDepartmentScreen> {
     } else if (!cat.enabled) {
       body = _message(context, context.tr('هذا القسم غير متاح حالياً', 'This section is not available right now'));
     } else {
-      final tab = cat.tabs.isEmpty ? null : cat.tabs[_tab.clamp(0, cat.tabs.length - 1)];
+      // Tab 0 is «الكل», the default (Emad 21 Dec 2026); the server's tabs follow.
+      final tab = _tab <= 0 || cat.tabs.isEmpty ? null : cat.tabs[(_tab - 1).clamp(0, cat.tabs.length - 1)];
       final brands = searching
           ? cat.brands.where((b) => _norm(b.name).contains(query) || _norm(b.nameEn).contains(query)).toList()
           : cat.brands.where((b) => tab == null || b.group == tab.key).toList();
@@ -151,7 +152,7 @@ class _CardsDepartmentScreenState extends ConsumerState<CardsDepartmentScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: _Pills(
-              labels: [for (final t in cat.tabs) context.isAr ? t.title : t.titleEn],
+              labels: [context.tr('الكل', 'All'), for (final t in cat.tabs) context.isAr ? t.title : t.titleEn],
               selected: searching ? null : _tab,
               onTap: (i) {
                 FocusManager.instance.primaryFocus?.unfocus();
@@ -234,6 +235,58 @@ class _CardsDepartmentScreenState extends ConsumerState<CardsDepartmentScreen> {
         Expanded(child: body),
       ]),
     );
+  }
+}
+
+/// Solo Card's store page (Emad 21 Dec 2026): the card types with the department's tabs under the store's
+/// banner, not the ordinary product grid. Sits inside the store page's scroll view, so it does not scroll.
+class CardsStoreGrid extends StatefulWidget {
+  final CardsCatalog catalog;
+  const CardsStoreGrid({super.key, required this.catalog});
+  @override
+  State<CardsStoreGrid> createState() => _CardsStoreGridState();
+}
+
+class _CardsStoreGridState extends State<CardsStoreGrid> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final cat = widget.catalog;
+    // Tab 0 is «الكل», the default, as on the «الكروت» screen.
+    final tab = _tab <= 0 || cat.tabs.isEmpty ? null : cat.tabs[(_tab - 1).clamp(0, cat.tabs.length - 1)];
+    final brands = cat.brands.where((b) => tab == null || b.group == tab.key).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (cat.tabs.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 14),
+          child: _Pills(
+            labels: [context.tr('الكل', 'All'), for (final t in cat.tabs) context.isAr ? t.title : t.titleEn],
+            selected: _tab,
+            onTap: (i) => setState(() => _tab = i),
+          ),
+        ),
+      if (brands.isEmpty)
+        SizedBox(height: 160, child: _message(context, context.tr('لا توجد كروت هنا حالياً', 'No cards here yet')))
+      else
+        LayoutBuilder(builder: (context, box) {
+          final w = (box.maxWidth - 32 - 20) / 3;
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 16,
+              mainAxisExtent: w / 1.58 + 7 + MediaQuery.textScalerOf(context).scale(22),
+            ),
+            itemCount: brands.length,
+            itemBuilder: (context, i) => _BrandCell(brands[i]),
+          );
+        }),
+      SizedBox(height: 60 + MediaQuery.paddingOf(context).bottom),
+    ]);
   }
 }
 
