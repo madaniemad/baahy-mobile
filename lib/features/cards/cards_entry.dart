@@ -57,10 +57,8 @@ class CardsCategoryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = _Cp(context);
     final img = ref.watch(cardsCatalogProvider).valueOrNull?.tileImage;
-    final iconTile = Stack(children: [
-      Center(child: _Ic(_I.cards, size: 54, color: p.i1, stroke: 1.6)),
-      PositionedDirectional(top: 8, start: 8, child: _Tag(context.tr('فوري', 'Instant'))),
-    ]);
+    // No «فوري» tag (Emad 21 Dec 2026): the tile is the picture and the name, like the other categories.
+    final iconTile = Center(child: _Ic(_I.cards, size: 54, color: p.i1, stroke: 1.6));
     return GestureDetector(
       onTap: () => safePush(context, '/cards'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
