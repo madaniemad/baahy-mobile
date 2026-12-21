@@ -1,5 +1,6 @@
 import 'dart:math' show min;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/api/api_client.dart';
@@ -68,8 +69,27 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
 
   void _selectCategory(int id, bool wasActive) {
     setState(() => _activeCategoryId = wasActive ? null : id);
-    // No auto-scroll — the selected row stays in place, subcategory panel
-    // expands below it and pushes down everything else.
+    // The selected row stays in place and the subcategory panel opens below it. When the panel opens
+    // below the bottom of the screen (the last rows), scroll just enough to show it, never moving the
+    // tapped row off the top (Emad 21 Dec 2026: the last category opened its list out of sight).
+    if (!wasActive) WidgetsBinding.instance.addPostFrameCallback((_) => _revealSubcats());
+  }
+
+  void _revealSubcats() {
+    final box = _subcatKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !_scrollCtrl.hasClients) return;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return;
+    final pos = _scrollCtrl.position;
+    final top = viewport.getOffsetToReveal(box, 0.0).offset;      // offset that puts the panel at the top
+    final bottom = viewport.getOffsetToReveal(box, 1.0).offset;   // offset that puts the panel at the bottom
+    if (pos.pixels >= bottom - 1) return;                          // already fully in view
+    // The tapped row sits just above the panel: never scroll the panel's top higher than 45% down the screen,
+    // so a long list scrolls into view only as far as the row can stay visible.
+    final cap = top - pos.viewportDimension * 0.45;
+    final target = min(bottom, cap < pos.pixels ? pos.pixels : cap).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if (target <= pos.pixels + 1) return;
+    _scrollCtrl.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
   }
 
   @override
