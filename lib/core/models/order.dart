@@ -71,6 +71,10 @@ class Order {
   final String? checkoutRef;
   final int? checkoutPart;
   final int? checkoutParts;
+  /// «بزنس مع باهي»: the product the order page's share prompt offers; null = none (a cards order, an excluded
+  /// product; Emad 22 Dec). Older servers do not send it.
+  final int? businessShareProductId;
+  final bool businessShareKnown;
   /// Every order of the checkout, this one included (`GET orders/{id}` only, when split).
   final List<CheckoutOrderRef> checkoutOrders;
 
@@ -105,6 +109,8 @@ class Order {
     this.checkoutRef,
     this.checkoutPart,
     this.checkoutParts,
+    this.businessShareProductId,
+    this.businessShareKnown = false,
     this.checkoutOrders = const [],
   });
 
@@ -156,6 +162,8 @@ class Order {
     checkoutRef: j['checkout_ref']?.toString(),
     checkoutPart: j['checkout_part'] == null ? null : _i(j['checkout_part']),
     checkoutParts: j['checkout_parts'] == null ? null : _i(j['checkout_parts']),
+    businessShareProductId: j['business_share_product_id'] == null ? null : _i(j['business_share_product_id']),
+    businessShareKnown: j.containsKey('business_share_product_id'),
     checkoutOrders: (j['checkout_orders'] is List)
         ? (j['checkout_orders'] as List).whereType<Map>()
             .map((o) => CheckoutOrderRef.fromJson(Map<String, dynamic>.from(o)))

@@ -347,8 +347,8 @@ class AppStrings {
   String get requestFailed     => isAr ? 'تعذّر تسجيل الطلب، حاول مجدداً' : 'Failed to register request, try again';
   String get loadProductFailed => isAr ? 'تعذر تحميل المنتج'      : 'Failed to load product';
   // A product that is not on sale (404, or `purchasable: false`).
-  String get productUnavailable     => isAr ? 'هذا المنتج غير متوفر حالياً' : 'This product is currently unavailable';
-  String get productUnavailableShort => isAr ? 'غير متوفر حالياً' : 'Currently unavailable';
+  String get productUnavailable     => isAr ? 'نفدت كمية هذا المنتج' : 'This product is out of stock';
+  String get productUnavailableShort => isAr ? 'نفدت الكمية' : 'Out of stock';
   String get productUnavailableBody => isAr
       ? 'نعتذر، هذا المنتج غير معروض للبيع في الوقت الحالي. يمكنك تصفّح منتجات أخرى في باهي.'
       : 'Sorry, this product is not on sale at the moment. You can browse other products on Baahy.';
@@ -424,7 +424,7 @@ class AppStrings {
   String get startShopping     => isAr ? 'ابدأ التسوق'            : 'Start Shopping';
   String versionN(String v)    => isAr ? 'الإصدار $v'             : 'Version $v';
   String get addingToCart      => isAr ? 'جارٍ إضافة المنتجات إلى السلة...' : 'Adding items to cart...';
-  String get noItemsInStock    => isAr ? 'المنتجات غير متوفرة حالياً' : 'Items are currently out of stock';
+  String get noItemsInStock    => isAr ? 'نفدت كمية المنتجات' : 'Items are out of stock';
   String get reorder           => isAr ? 'إعادة الطلب'            : 'Reorder';
   String get downloadInvoice   => isAr ? 'تنزيل الفاتورة'         : 'Download Invoice';
   String get pleaseSelectPayment => isAr ? 'يرجى اختيار طريقة الدفع' : 'Please select a payment method';

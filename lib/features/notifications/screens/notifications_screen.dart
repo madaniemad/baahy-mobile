@@ -268,6 +268,8 @@ class _NotifCard extends ConsumerWidget {
     return GestureDetector(
       onTap: () async {
         ref.read(notificationsProvider.notifier).markRead(n.id);
+        // A come-back offer goes on her cart from its notification only (FIRST15, 22 Dec 2026).
+        PushNotificationService.instance.applyOfferFrom(n.data);
         // A notification carrying a link (refund choice, a staff alert's admin page) opens it in
         // the browser, exactly like tapping the push.
         final link = NotificationTarget.link(n.data ?? const <String, dynamic>{});

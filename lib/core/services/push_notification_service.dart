@@ -6,10 +6,13 @@ import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api/api_client.dart';
+import '../providers/auth_provider.dart';
+import '../providers/cart_provider.dart';
 import '../models/campaign.dart' show campaignSlugFromPath;
 import '../models/campaign.dart' as campaign_model;
 
@@ -195,6 +198,24 @@ class PushNotificationService {
   final _fcm = FirebaseMessaging.instance;
   final _localNotifications = FlutterLocalNotificationsPlugin();
   GoRouter? _router;
+  ProviderContainer? _container;
+
+  void setContainer(ProviderContainer container) => _container = container;
+
+  /// A come-back notification's offer (`apply_coupon`, FIRST15) goes on her cart when she taps it, from the push or
+  /// from the bell (Emad 22 Dec 2026): it is never applied by itself, so opening the app directly gives none. A code
+  /// she already has on the cart stays; a refusal (e.g. a cart of cards only) changes nothing.
+  Future<void> applyOfferFrom(Map<String, dynamic>? data) async {
+    final code = (data?['apply_coupon'] ?? '').toString().trim();
+    final c = _container;
+    if (code.isEmpty || c == null || !c.read(authProvider).isLoggedIn) return;
+    if ((c.read(cartProvider).couponCode ?? '').isNotEmpty) return;
+    try {
+      await c.read(cartProvider.notifier).applyCoupon(code);
+    } catch (e, st) {
+      Sentry.captureException(e, stackTrace: st);
+    }
+  }
 
   static const _androidChannel = AndroidNotificationChannel(
     'baahy_high',
@@ -459,12 +480,14 @@ class PushNotificationService {
         'route': _routeFromData(message.data),
         'link': NotificationTarget.link(message.data)?.toString(),
         'log_id': message.data['log_id']?.toString(),
+        'apply_coupon': message.data['apply_coupon']?.toString(),
       }),
     );
   }
 
   void _onMessageOpened(RemoteMessage message) {
     _reportOpened(message.data['log_id']?.toString());
+    applyOfferFrom(message.data);
     _open(route: _routeFromData(message.data), link: NotificationTarget.link(message.data));
   }
 
@@ -504,6 +527,7 @@ class PushNotificationService {
       try {
         final decoded = jsonDecode(payload) as Map<String, dynamic>;
         _reportOpened(decoded['log_id']?.toString());
+        applyOfferFrom(decoded);
         route = decoded['route'] as String?;
         link = NotificationTarget.link(decoded);
       } catch (_) {

@@ -71,6 +71,7 @@ Future<void> main() async {
       DeepLinkService.instance.init();
       final container = ProviderContainer();
       DeepLinkService.instance.setContainer(container);
+      PushNotificationService.instance.setContainer(container);
       runApp(UncontrolledProviderScope(container: container, child: const BaahyApp()));
     },
   );

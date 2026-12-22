@@ -885,7 +885,7 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
           child: Text(
             'اضغط على المنتج لتحديد ربحه أو إظهاره في واجهة المتجر (حتى ${me.store!.featuredMax})، واضغط مطولاً واسحبه لترتيب متجرك.'
-            '${_unavailable == 1 ? ' منتج واحد غير متوفر حالياً ومخفي، ويظهر تلقائياً إذا توفر من جديد.' : _unavailable == 2 ? ' منتجان غير متوفرين حالياً ومخفيان، ويظهران تلقائياً إذا توفرا من جديد.' : _unavailable > 10 ? ' $_unavailable منتجاً غير متوفرة حالياً ومخفية، وتظهر تلقائياً إذا توفرت من جديد.' : _unavailable > 2 ? ' $_unavailable منتجات غير متوفرة حالياً ومخفية، وتظهر تلقائياً إذا توفرت من جديد.' : ''}',
+            '${_unavailable == 1 ? ' منتج واحد نفدت كميته ومخفي، ويظهر تلقائياً إذا توفر من جديد.' : _unavailable == 2 ? ' منتجان نفدت كميتهما ومخفيان، ويظهران تلقائياً إذا توفرا من جديد.' : _unavailable > 10 ? ' $_unavailable منتجاً نفدت كميتها ومخفية، وتظهر تلقائياً إذا توفرت من جديد.' : _unavailable > 2 ? ' $_unavailable منتجات نفدت كميتها ومخفية، وتظهر تلقائياً إذا توفرت من جديد.' : ''}',
             style: _t(12, FontWeight.w500, context.col.ink3, h: 1.5),
           ),
         ),
@@ -1012,7 +1012,7 @@ class _PickCard extends StatelessWidget {
                       // «ربحك» = ink on a light-tiffany chip, as in the add-products rows; no green (studio 17 Dec).
                       child: _money(context, p.profit, 19, context.col.ink0)),
                   ]),
-                  if (!p.inStock) Text('غير متوفر', style: _t(11.5, FontWeight.w700, AppColors.danger)),
+                  if (!p.inStock) Text('نفدت الكمية', style: _t(11.5, FontWeight.w700, AppColors.danger)),
                 ]),
               ]),
             ),

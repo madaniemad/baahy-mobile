@@ -58,6 +58,7 @@ void _kitSnack(ScaffoldMessengerState m, String text, {SnackBarAction? action}) 
       Expanded(child: Text(text, style: _t(13.5, FontWeight.w600, Colors.white))),
     ]),
     action: action,
+    persist: false, // with a button it would otherwise stay until closed
   ));
 }
 
@@ -1323,7 +1324,7 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                             const SizedBox(height: 3),
                             p.available
                                 ? Text(_kitLyd(context, p), style: _t(15, FontWeight.w900, context.col.ink0))
-                                : Text('غير متوفر حالياً، لن يظهر في المنشور', style: _t(12, FontWeight.w600, AppColors.danger)),
+                                : Text('نفدت الكمية، لن يظهر في المنشور', style: _t(12, FontWeight.w600, AppColors.danger)),
                           ]),
                         ),
                         IconButton(

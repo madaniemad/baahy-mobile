@@ -7,7 +7,6 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +14,9 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/order.dart';
+import '../../core/providers/auth_provider.dart';
 import '../../core/providers/cart_provider.dart';
+import '../../core/providers/reorder_provider.dart';
 import '../../core/services/analytics_service.dart';
 import '../../core/utils/l10n.dart';
 import '../../core/utils/navigation.dart';
@@ -371,10 +372,14 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
         'Up to ${d.maxCards} cards per order; $inCart are already in your cart');
   }
 
-  /// Both buttons add each picked value as its own cart line; «اشترِ الآن» then opens the cart, like the
-  /// product page's buy-now.
+  /// Both buttons add each picked value as its own cart line. «اشترِ الآن» then goes straight to checkout for only
+  /// those cards, never the rest of the cart (Emad 22 Dec 2026); leaving checkout takes them back out of the cart.
   Future<void> _add(CardDetail d, {required bool buy}) async {
     if (_count == 0 || _busy) return;
+    if (buy && !ref.read(authProvider).isLoggedIn) {
+      safePush(context, '/signin');
+      return;
+    }
     // The department was switched off (or this is an old link): nothing goes into the cart.
     if (!ref.read(cardsEnabledProvider)) {
       _snack(context, context.tr('الكروت غير متاحة حالياً', 'Cards are not available right now'));
@@ -388,22 +393,29 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
     try {
       final product = await CardsApi.cartProduct(d);
       final cart = ref.read(cartProvider.notifier);
+      final lines = <BuyNowLine>[];
       for (final v in d.values) {
         final q = _picked[v.variationId] ?? 0;
         if (q <= 0) continue;
         final variation = product.variations.where((x) => x.id == v.variationId).firstOrNull;
         await cart.add(product, variation: variation, qty: q);
+        lines.add((productId: product.id, variationId: variation?.id, quantity: q));
         Analytics.instance.addToCart(id: '${product.id}', name: product.name, price: v.price, quantity: q);
       }
       if (!mounted) return;
       setState(() => _picked.clear());
       if (buy) {
-        safePush(context, '/cart');
+        ref.read(reorderSessionProvider.notifier).state = null;
+        ref.read(buyNowLinesProvider.notifier).state = lines;
+        safePush(context, '/checkout');
       } else {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(
             content: Text(context.s.addedToCart),
+            // A bar with a button stays until closed unless told otherwise (Flutter 3.3x+): Emad 22 Dec, it followed
+            // him across every screen. It leaves after the usual 4 seconds.
+            persist: false,
             action: SnackBarAction(label: context.s.viewCart, onPressed: () => context.go('/cart')),
           ));
       }
@@ -671,7 +683,7 @@ class _ValueTile extends StatelessWidget {
         if (soldOut)
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Text(context.tr('غير متوفر', 'Sold out'),
+            child: Text(context.tr('نفدت الكمية', 'Sold out'),
                 textAlign: TextAlign.center, style: _t(11.5, FontWeight.w400, p.i3)),
           ),
       ]),
@@ -747,7 +759,24 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
     }
   }
 
-  void _close() => context.canPop() ? context.pop() : context.go('/home');
+  // Right after paying, the page under this one is the cart she just emptied (Emad 22 Dec: «closed it, it opened
+  // my cart and it was empty»): leaving goes home. From a link or a notification it goes back where she was.
+  void _close() => widget.checkout == null && context.canPop() ? context.pop() : context.go('/home');
+
+  /// The way on, as on every order confirmation: the order (its cards are there too) or more shopping.
+  Widget _bar(BuildContext context) {
+    final p = _Cp(context);
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + MediaQuery.paddingOf(context).bottom),
+      decoration: BoxDecoration(color: p.bg, border: Border(top: BorderSide(color: p.bd))),
+      child: Row(children: [
+        Expanded(child: _Btn(context.tr('عرض الطلب', 'View order'), primary: true,
+            onTap: () => context.go('/orders/${widget.orderId}'))),
+        const SizedBox(width: 10),
+        Expanded(child: _Btn(context.tr('متابعة التسوق', 'Continue shopping'), onTap: () => context.go('/home'))),
+      ]),
+    );
+  }
 
   String get _number {
     final n = _order?.orderNumber ?? '#${widget.orderId}';
@@ -757,7 +786,15 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
   @override
   Widget build(BuildContext context) {
     final d = _data;
-    return _frame(context, _waiting(d) ? _issuing(context, d) : _ready(context, d!));
+    final waiting = _waiting(d);
+    return PopScope(
+      canPop: widget.checkout == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: _frame(context, waiting ? _issuing(context, d) : _ready(context, d!),
+          bar: waiting && !_timedOut ? null : _bar(context)),
+    );
   }
 
   // 7A
@@ -803,10 +840,6 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
               _state(context, c),
             ]),
           ),
-        if (_timedOut) ...[
-          const SizedBox(height: 24),
-          _Btn(context.tr('كروتي', 'My cards'), onTap: () => context.go('/my-cards')),
-        ],
       ],
     );
   }

@@ -182,10 +182,10 @@ class _WishlistCard extends ConsumerWidget {
       stockLabel = context.s.productUnavailableShort;
     } else if (!product.inStock) {
       stockColor = AppColors.danger;
-      stockLabel = isAr ? 'غير متوفر' : 'Out of stock';
+      stockLabel = isAr ? 'نفدت الكمية' : 'Out of stock';
     } else if (product.stockQuantity != null && product.stockQuantity! > 0 && product.stockQuantity! <= 5) {
       stockColor = AppColors.warn;
-      stockLabel = isAr ? 'يبقى ${product.stockQuantity} فقط' : 'Only ${product.stockQuantity} left';
+      stockLabel = isAr ? 'تبقّى ${product.stockQuantity} فقط' : 'Only ${product.stockQuantity} left';
     } else {
       stockColor = AppColors.success;
       stockLabel = isAr ? 'متوفر' : 'Available';
@@ -284,7 +284,7 @@ class _WishlistCard extends ConsumerWidget {
                         ]),
                         if (!forSale)
                           _WishBtn(
-                            label: isAr ? 'غير متوفر' : 'Unavailable',
+                            label: isAr ? 'نفدت الكمية' : 'Out of stock',
                             isVariable: false,
                             disabled: true,
                             onTap: () {},
@@ -309,7 +309,7 @@ class _WishlistCard extends ConsumerWidget {
                           )
                         else
                           _WishBtn(
-                            label: isAr ? 'غير متوفر' : 'Unavailable',
+                            label: isAr ? 'نفدت الكمية' : 'Out of stock',
                             isVariable: false,
                             disabled: true,
                             onTap: () {},

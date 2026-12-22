@@ -66,6 +66,18 @@ final _orderDetailProvider = FutureProvider.autoDispose.family<Order, int>((ref,
   return Order.fromJson(res.data['data']);
 });
 
+/// The line the «بزنس مع باهي» prompt shares: the server's pick (null on a cards order or an excluded product);
+/// an older server that does not say falls back to the first line.
+OrderItem? _shareItem(Order o) {
+  if (!o.businessShareKnown) return o.allItems.isEmpty ? null : o.allItems.first;
+  final id = o.businessShareProductId;
+  if (id == null) return null;
+  for (final i in o.allItems) {
+    if (i.productId == id) return i;
+  }
+  return null;
+}
+
 class OrderTrackingScreen extends ConsumerStatefulWidget {
   final int id;
   const OrderTrackingScreen({required this.id, super.key});
@@ -754,12 +766,13 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
 
         // «بزنس مع باهي» (S2): she just received it, the moment she is happiest with us. Hidden while the
         // programme is off for her.
-        if (order.status == 'delivered' && order.allItems.isNotEmpty)
+        // Only for a product the programme covers: never a cards order or an excluded product (server decides, Emad 22 Dec).
+        if (order.status == 'delivered' && _shareItem(order) != null)
           BizDeliveredPrompt(
-            productId: order.allItems.first.productId,
-            productName: context.isAr ? order.allItems.first.productNameAr : order.allItems.first.productName,
-            image: order.allItems.first.productImage,
-            price: order.allItems.first.price.round(),
+            productId: _shareItem(order)!.productId,
+            productName: context.isAr ? _shareItem(order)!.productNameAr : _shareItem(order)!.productName,
+            image: _shareItem(order)!.productImage,
+            price: _shareItem(order)!.price.round(),
           ),
 
         // Actions

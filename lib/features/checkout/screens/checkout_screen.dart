@@ -467,6 +467,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final rs = watch ? ref.watch(reorderSessionProvider) : ref.read(reorderSessionProvider);
     final real = watch ? ref.watch(cartProvider) : ref.read(cartProvider);
     final isReorder = rs != null;
+    // «اشترِ الآن» on cards: only the cards just picked, priced as their own cart (no delivery, no coupon on cards).
+    final buyNow = isReorder ? null : (watch ? ref.watch(buyNowLinesProvider) : ref.read(buyNowLinesProvider));
+    if (buyNow != null) {
+      final picked = <CartItem>[];
+      for (final l in buyNow) {
+        for (final c in real.items) {
+          if (c.productId == l.productId && c.variationId == l.variationId) {
+            picked.add(c.quantity <= l.quantity ? c : c.copyWith(quantity: l.quantity));
+            break;
+          }
+        }
+      }
+      if (picked.isNotEmpty) return _subsetSel(real, picked, watch: watch);
+    }
     final allItems = isReorder ? rs.items : real.items;
     final fullQ = _splitQueryFor(allItems, isReorder ? null : real.couponCode);
     final fullSt = _splitStateFor(fullQ, watch: watch);
@@ -505,6 +519,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (items.isEmpty) return whole();
     // Prepaid cards are in no delivery: they always go with what she orders.
     items.addAll(real.items.where((c) => c.product.isCard));
+    return _subsetSel(real, items, full: full, fullQ: fullQ, watch: watch);
+  }
+
+  /// The checkout of [items] only, a part of the cart [real]: its own coupon answer and fee. [full]/[fullQ] = the
+  /// whole cart's split (a delivery unselected); null = these lines alone («اشترِ الآن» on cards).
+  _CheckoutSel _subsetSel(CartState real, List<CartItem> items,
+      {CartSplitPlan? full, CartSplitQuery? fullQ, required bool watch}) {
     final lines = [for (final i in items) (productId: i.productId, variationId: i.variationId, quantity: i.quantity)];
     var sub = real.copyWith(items: items, clearCoupon: true);
     var pending = false;
@@ -527,11 +548,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final subQ = _splitQueryFor(items, sub.couponCode);
     final st = _splitStateFor(subQ, watch: watch);
     return _CheckoutSel(
-      fullPlan: full,
+      fullPlan: full ?? st.plan,
       cart: sub,
       orderPlan: st.plan,
       orderQuery: subQ,
-      fullQuery: fullQ,
+      fullQuery: fullQ ?? subQ,
       subset: true,
       orderedLines: lines,
       pending: pending || st.loading,
@@ -557,6 +578,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (pendingRef != null) await PendingCheckoutService.instance.clear(pendingRef);
     if (clearCart) await _emptyCart();
     ref.read(reorderSessionProvider.notifier).state = null;
+    ref.read(buyNowLinesProvider.notifier).state = null;
     ref.invalidate(welcomeCouponProvider);
     if (!mounted) return;
     setState(() => _loading = false);
@@ -687,6 +709,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           await PendingCheckoutService.instance.clear(pendingRef);
           if (clearCart) await _emptyCart();
           ref.read(reorderSessionProvider.notifier).state = null;
+          ref.read(buyNowLinesProvider.notifier).state = null;
           ref.invalidate(welcomeCouponProvider);
           await _goConfirmed(st.orderId, st.orderNumber, st.data);
           return;
@@ -938,6 +961,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(context.tr('اختر المقاس/اللون لـ: $names',
                 'Choose size/colour for: $names')),
+            persist: false, // with a button it would otherwise stay until closed
             action: SnackBarAction(
                 label: context.tr('مراجعة السلة', 'Review cart'),
                 onPressed: () => goBack(context, '/cart')),
@@ -1178,6 +1202,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ..._splitExtra(resData),
         };
         ref.read(reorderSessionProvider.notifier).state = null;
+        ref.read(buyNowLinesProvider.notifier).state = null;
         ref.invalidate(welcomeCouponProvider);
         if (!isReorder) await _emptyCart();
         if (mounted)
@@ -1291,6 +1316,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         await PendingCheckoutService.instance.clear(pendingRef);
         if (clearCart) await _emptyCart();
         ref.read(reorderSessionProvider.notifier).state = null;
+        ref.read(buyNowLinesProvider.notifier).state = null;
         ref.invalidate(welcomeCouponProvider);
         if (mounted) {
           setState(() => _loading = false);
@@ -1444,6 +1470,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       await PendingCheckoutService.instance.clear(pendingRef);
       if (clearCart) await _emptyCart();
       ref.read(reorderSessionProvider.notifier).state = null;
+      ref.read(buyNowLinesProvider.notifier).state = null;
       ref.invalidate(welcomeCouponProvider);
       if (mounted) {
         setState(() => _loading = false);
@@ -1779,6 +1806,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     if (clearCart) await _emptyCart();
     ref.read(reorderSessionProvider.notifier).state = null;
+    ref.read(buyNowLinesProvider.notifier).state = null;
     ref.invalidate(welcomeCouponProvider);
     if (mounted) context.pushReplacement('/order-confirmed', extra: orderData);
   }
@@ -2078,6 +2106,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     if (clearCart) await _emptyCart();
     ref.read(reorderSessionProvider.notifier).state = null;
+    ref.read(buyNowLinesProvider.notifier).state = null;
     ref.invalidate(welcomeCouponProvider);
     if (mounted) context.pushReplacement('/order-confirmed', extra: orderData);
   }
@@ -2259,7 +2288,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       // Android back / iOS swipe-back left a reorder session behind, so the next checkout from the cart
       // showed (and ordered) the old reorder items. Always clear it when this screen is left.
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) ref.read(reorderSessionProvider.notifier).state = null;
+        if (!didPop) return;
+        ref.read(reorderSessionProvider.notifier).state = null;
+        // «اشترِ الآن» left without ordering: the picked cards go back out of the cart, which stays as it was.
+        final buyNow = ref.read(buyNowLinesProvider);
+        if (buyNow != null) {
+          ref.read(buyNowLinesProvider.notifier).state = null;
+          ref.read(cartProvider.notifier).removeOrdered(buyNow);
+        }
       },
       child: _buildScaffold(context),
     );

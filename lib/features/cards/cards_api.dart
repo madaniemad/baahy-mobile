@@ -436,9 +436,10 @@ Map<String, dynamic> _demoDetail(int id) {
         {'variation_id': id * 10 + i, 'value': v, 'price': v, 'in_stock': v != 40},
     ],
     'max_cards': 5,
+    // How to USE the code (shown after purchase too): never a «pay» step (Emad 22 Dec).
     'how_to_use': tel
-        ? 'ادفع، ويظهر الرمز على الشاشة خلال ثوانٍ.\nاضغط «اشحن الآن»، أو اطلب كود الشحن وأدخل الرمز.\nتصلك رسالة من ${b['name']} بإضافة الرصيد.'
-        : 'ادفع، ويظهر الرمز على الشاشة خلال ثوانٍ.\nأدخل الرمز في صفحة الشحن لدى ${b['name']}.',
+        ? 'اضغط «اشحن الآن»، أو اطلب كود الشحن وأدخل الرمز.\nتصلك رسالة من ${b['name']} بإضافة الرصيد.'
+        : 'أدخل الرمز في صفحة الشحن لدى ${b['name']}.',
     'can_dial': tel,
   };
 }
