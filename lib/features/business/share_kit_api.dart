@@ -26,6 +26,9 @@ class KitProduct {
   final String? image;
   final List<String> images;
   final bool available;
+
+  /// Sizes at different prices: [price] is the lowest one and every post / caption says «من» before it (audit 22 Dec).
+  final bool hasSizes;
   const KitProduct(
       {required this.id,
       required this.price,
@@ -33,16 +36,25 @@ class KitProduct {
       required this.name,
       this.image,
       this.images = const [],
-      this.available = true});
-  factory KitProduct.fromJson(Map j) => KitProduct(
-        id: _i(j['id']),
-        price: _i(j['price']),
-        oldPrice: j['old_price'] == null ? null : _i(j['old_price']),
-        name: bizCleanName('${j['name'] ?? ''}'),
-        image: _s(j['image']),
-        images: ((j['images'] as List?) ?? const []).map((e) => '$e').where((e) => e.isNotEmpty).toList(),
-        available: j['available'] != false,
-      );
+      this.available = true,
+      this.hasSizes = false});
+  factory KitProduct.fromJson(Map j) {
+    // `has_sizes` / `from_price` (lowest size price) come with the server's kit rows once it sends them; without
+    // them the row reads as before.
+    final from = j['from_price'] == null ? 0 : _r(j['from_price']);
+    final sizes = j['has_sizes'] == true;
+    return KitProduct(
+      id: _i(j['id']),
+      price: sizes && from > 0 ? from : _i(j['price']),
+      // The struck price belongs to one size: with several prices it would compare unlike things.
+      oldPrice: sizes || j['old_price'] == null ? null : _i(j['old_price']),
+      name: bizCleanName('${j['name'] ?? ''}'),
+      image: _s(j['image']),
+      images: ((j['images'] as List?) ?? const []).map((e) => '$e').where((e) => e.isNotEmpty).toList(),
+      available: j['available'] != false,
+      hasSizes: sizes,
+    );
+  }
 }
 
 class KitList {
@@ -52,7 +64,8 @@ class KitList {
   const KitList({required this.id, required this.name, required this.items});
   factory KitList.fromJson(Map j) => KitList(
         id: _i(j['id']),
-        name: '${j['name'] ?? ''}',
+        // Emoji draw as «?» boxes on the posts (no emoji font): a list name is cleaned like a product name.
+        name: bizCleanName('${j['name'] ?? ''}'),
         items: ((j['items'] as List?) ?? const []).map((e) => KitProduct.fromJson(e as Map)).toList(),
       );
   bool has(int productId) => items.any((p) => p.id == productId);
@@ -103,6 +116,12 @@ class KitMine {
       if (l.id == id) return l;
     }
     return null;
+  }
+
+  /// Another list (not [except]) already has this name, emoji and case aside.
+  bool nameTaken(String name, {int? except}) {
+    final n = bizCleanName(name).toLowerCase();
+    return lists.any((l) => l.id != except && bizCleanName(l.name).toLowerCase() == n);
   }
 }
 
@@ -160,7 +179,7 @@ class KitData {
       this.categories = const []});
   factory KitData.fromJson(Map j) => KitData(
         kind: '${j['kind'] ?? ''}',
-        title: '${j['title'] ?? ''}',
+        title: bizCleanName('${j['title'] ?? ''}'),
         link: '${j['link'] ?? ''}',
         code: '${j['code'] ?? ''}',
         firstName: '${j['first_name'] ?? ''}',
@@ -177,6 +196,23 @@ class KitData {
             .where((c) => c.name.isNotEmpty)
             .toList(),
       );
+
+  /// The same post data with other products (the ones a picture really shows) and, optionally, no subtitle.
+  KitData withProducts(List<KitProduct> ps, {bool keepSubtitle = true}) => KitData(
+      kind: kind,
+      title: title,
+      link: link,
+      code: code,
+      firstName: firstName,
+      ref: ref,
+      label: label,
+      subtitle: keepSubtitle ? subtitle : null,
+      products: ps,
+      hashtags: hashtags,
+      discount: discount,
+      discountCap: discountCap,
+      deals: deals,
+      categories: categories);
 
   bool get isSet => kind == 'list';
   bool get isCollection => const ['category', 'brand', 'store', 'app', 'offer'].contains(kind);
@@ -327,6 +363,8 @@ class KitMineNotifier extends StateNotifier<AsyncValue<KitMine>> {
   }
 
   Future<void> load() async {
+    // A retry after a failed first load shows the spinner again instead of the old error.
+    if (state.hasError && state.valueOrNull == null) state = const AsyncValue.loading();
     try {
       if (bizDemoOn) {
         state = AsyncValue.data(await _demo());
@@ -347,6 +385,7 @@ class KitMineNotifier extends StateNotifier<AsyncValue<KitMine>> {
 
   /// New list; returns its id.
   Future<int> create(String name) async {
+    name = bizCleanName(name);
     if (bizDemoOn) {
       final m = await _demo();
       final id = DateTime.now().millisecondsSinceEpoch % 100000;
@@ -380,6 +419,7 @@ class KitMineNotifier extends StateNotifier<AsyncValue<KitMine>> {
   }
 
   Future<void> updateList(int id, {String? name, List<int>? order, List<int>? remove}) async {
+    if (name != null) name = bizCleanName(name);
     if (bizDemoOn) {
       final m = await _demo();
       _demoMine = KitMine(saved: m.saved, lists: [

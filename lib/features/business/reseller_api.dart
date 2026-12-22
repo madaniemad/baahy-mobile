@@ -95,6 +95,9 @@ class RsMe {
   final int maxMarkup, picks, orders, delivered, monthProfit, balance, pending, paidOut, bankMin, walletBonus;
   final List<String> colors;
   final String? suggestedSlug, ibanLast4;
+
+  /// The saved account's holder, when the server sends it (`bank_holder`).
+  final String? bankHolder;
   final bool hasBank;
   final num refusalRate;
   final int refusalWarn, refusalLimit, refusalOrders, refusalWindow;
@@ -118,6 +121,7 @@ class RsMe {
       this.colors = const [],
       this.suggestedSlug,
       this.ibanLast4,
+      this.bankHolder,
       this.hasBank = false,
       this.refusalRate = 0,
       this.refusalWarn = 20,
@@ -147,6 +151,7 @@ class RsMe {
       suggestedSlug: _s(j['suggested_slug']),
       hasBank: j['has_bank'] == true,
       ibanLast4: _s(j['iban_last4']),
+      bankHolder: _s(j['bank_holder']),
       refusalRate: (r['rate'] as num?) ?? 0,
       refusalWarn: r['warn_at'] == null ? 20 : _i(r['warn_at']),
       refusalLimit: r['limit'] == null ? 30 : _i(r['limit']),
@@ -380,9 +385,13 @@ final rsMeProvider = FutureProvider<RsMe>((ref) async {
     // what she was looking at, instead of swapping the dashboard for «غير متاح حالياً» (audit 2026-12-16).
     final code = e.response?.statusCode;
     if (code == 401 || code == 403 || code == 404) return _lastRsMe = RsMe.off;
-    return _lastRsMe ?? RsMe.off;
+    // Nothing seen yet (first open offline): an error the store screen offers to retry, not «غير متاح» (audit 22 Dec).
+    // The hub's entry points read valueOrNull, so they simply stay hidden meanwhile.
+    if (_lastRsMe == null) rethrow;
+    return _lastRsMe!;
   } catch (_) {
-    return _lastRsMe ?? RsMe.off;
+    if (_lastRsMe == null) rethrow;
+    return _lastRsMe!;
   }
 });
 RsMe? _lastRsMe;
@@ -448,6 +457,10 @@ class RsIssue {
   final DateTime? reportBy;
   final int? requestId;
   final String? status, reason, note, replacementNumber, replacementStatus;
+
+  /// Why a request was refused, written for her (server `reason_text`). [note] is the staff record: older servers
+  /// sent it in its place.
+  final String? reasonText;
   const RsIssue(
       {this.canReport = false,
       this.reportBy,
@@ -455,6 +468,7 @@ class RsIssue {
       this.status,
       this.reason,
       this.note,
+      this.reasonText,
       this.replacementNumber,
       this.replacementStatus});
   factory RsIssue.fromJson(Map? j) {
@@ -467,6 +481,7 @@ class RsIssue {
       status: _s(r?['status']),
       reason: _s(r?['reason']),
       note: _s(r?['note']),
+      reasonText: _s(r?['reason_text']),
       replacementNumber: _s(x?['number']),
       replacementStatus: _s(x?['status']),
     );
@@ -645,6 +660,11 @@ class RsApi {
     }
     await _dio.post('/reseller/orders/$orderId/issue', data: form);
   }
+
+  /// «حسابي المصرفي»: saves or changes her bank account without withdrawing (POST /business/bank, resellers and
+  /// promoters alike). A wrong IBAN answers 422 with the reason in Arabic.
+  static Future<void> saveBank({required String iban, required String holder, String? bank}) => _dio.post('/business/bank',
+      data: {'iban': iban, 'holder': holder, if (bank != null && bank.isNotEmpty) 'bank': bank});
 
   static Future<void> withdraw({required String method, String? iban, String? holder, String? bank}) => _dio.post('/reseller/withdraw',
       data: {'method': method, if (iban != null) 'iban': iban, if (holder != null) 'holder': holder, if (bank != null) 'bank': bank});

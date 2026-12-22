@@ -53,12 +53,102 @@ String _payLabel(String m) => switch (m) {
 
 String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-/// «منتجان» / «3 منتجات» / «11 منتجاً»: the counted noun agrees with the number (1 is phrased by the caller).
-String _products(int n) => n == 2
-    ? 'منتجان'
-    : (n >= 3 && n <= 10)
-        ? '$n منتجات'
-        : '$n منتجاً';
+/// «منتجان» / «3 منتجات» / «11 منتجاً» / «101 منتج»: the counted noun agrees with the number, by its last two
+/// digits (101–110 read «101 منتج», «105 منتجات»). 1 is phrased by the caller.
+String _products(int n) => kitCount(n);
+
+const _rsIbanFormatters = <TextInputFormatter>[_RsIbanFormatter()];
+
+/// Upper case, spaces and anything but letters/digits dropped (a pasted «LY12 3456 …» becomes one block).
+class _RsIbanFormatter extends TextInputFormatter {
+  const _RsIbanFormatter();
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue o, TextEditingValue n) {
+    final t = n.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final cut = t.length > 25 ? t.substring(0, 25) : t;
+    return TextEditingValue(text: cut, selection: TextSelection.collapsed(offset: cut.length));
+  }
+}
+
+/// The server's rule, checked before sending: «LY» and 23 digits (the check digits are the server's).
+String? _rsIbanProblem(String iban) =>
+    RegExp(r'^LY\d{23}$').hasMatch(iban) ? null : 'رقم الحساب (IBAN) يبدأ بـ LY ويليه 23 رقماً';
+
+/// «طلب واحد» / «طلبين» / «5 طلبات» / «11 طلباً», after a preposition (genitive).
+String _rsOrdersGen(int n) {
+  final t = n % 100;
+  if (n == 1) return 'طلب واحد';
+  if (n == 2) return 'طلبين';
+  if (t >= 3 && t <= 10) return '$n طلبات';
+  if (t >= 11) return '$n طلباً';
+  return '$n طلب';
+}
+
+/// The server's reason when it is Arabic; an English validation message (the server's default) becomes a plain
+/// Arabic line instead (audit 22 Dec).
+String _rsError(Object e) {
+  final m = _rsError(e);
+  return RegExp(r'[\u0600-\u06FF]').hasMatch(m) ? m : 'حدث خطأ، حاول مرة أخرى';
+}
+
+/// A signed amount for Arabic text: a real minus sign and the number kept left-to-right («−24», never «24-»).
+String _rsSigned(num v) => v < 0 ? '\u2066\u2212${(-v).toInt()}\u2069' : '\u2066${v.toInt()}\u2069';
+
+/// [_money] for an amount that can be below zero (a month with refusal fees).
+Widget _rsMoney(BuildContext c, num v, double size, Color color) => v >= 0
+    ? _money(c, v, size, color)
+    : Text.rich(
+        TextSpan(children: [
+          TextSpan(text: _rsSigned(v), style: _t(size, FontWeight.w900, color, h: 1.1)),
+          TextSpan(text: ' د.ل', style: _t(size * 0.5, FontWeight.w600, color)),
+        ]),
+        textDirection: TextDirection.rtl,
+      );
+
+/// A field with a length limit (the server's: store name 60, tagline 80) and its counter; also the IBAN and phone
+/// fields (keyboard, formatters, left-to-right).
+class _RsField extends StatelessWidget {
+  final TextEditingController ctrl;
+  final String label;
+  final int? maxLength;
+  final bool ltr;
+  final String? hint;
+  final TextInputType? keyboard;
+  final List<TextInputFormatter>? formatters;
+  const _RsField(
+      {required this.ctrl, required this.label, this.maxLength, this.ltr = false, this.hint, this.keyboard, this.formatters});
+
+  /// The IBAN: letters and digits only, upper case, 25 characters (LY + 23 digits).
+  const _RsField.iban({required this.ctrl})
+      : label = 'رقم الحساب الدولي (IBAN)',
+        maxLength = 25,
+        ltr = true,
+        hint = 'LY…',
+        keyboard = TextInputType.visiblePassword, // letters and digits, no autocorrect
+        formatters = _rsIbanFormatters;
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: ctrl,
+        maxLength: maxLength,
+        keyboardType: keyboard,
+        inputFormatters: formatters,
+        autocorrect: !ltr,
+        textDirection: ltr ? TextDirection.ltr : null,
+        textCapitalization: ltr ? TextCapitalization.characters : TextCapitalization.words,
+        style: _t(15, FontWeight.w600, context.col.ink0),
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          hintTextDirection: ltr ? TextDirection.ltr : null,
+          counterText: maxLength == null || ltr ? '' : null,
+          labelStyle: _t(13, FontWeight.w500, context.col.ink3),
+          filled: false,
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.col.border)),
+          focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+        ),
+      );
+}
 
 /// Back: pop, or (opened from a link, nothing under it) the «بزنس مع باهي» hub.
 class _RsBack extends StatelessWidget {
@@ -124,7 +214,7 @@ class ResellerHubCard extends ConsumerWidget {
                           ? 'طلبك قيد المراجعة'
                           : s.refused
                               ? 'لم يُقبل طلبك'
-                              : 'أرباحك هذا الشهر: ${me.monthProfit} د.ل',
+                              : 'أرباحك هذا الشهر: ${_rsSigned(me.monthProfit)} د.ل',
                   style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.4),
                 ),
               ]),
@@ -188,7 +278,7 @@ class ResellerHubRow extends ConsumerWidget {
                       ? Text(sub, style: _t(12.5, FontWeight.w500, context.col.ink3, h: 1.35))
                       : Text.rich(TextSpan(style: _t(12.5, FontWeight.w500, context.col.ink3), children: [
                           const TextSpan(text: 'أرباح هذا الشهر: '),
-                          TextSpan(text: '\u2066${me.monthProfit}\u2069', style: _t(12.5, FontWeight.w600, context.col.ink2)),
+                          TextSpan(text: _rsSigned(me.monthProfit), style: _t(12.5, FontWeight.w600, context.col.ink2)),
                           const TextSpan(text: ' د.ل'),
                         ])),
                 ]),
@@ -233,6 +323,15 @@ class _ResellerStoreScreenState extends ConsumerState<ResellerStoreScreen> {
     final Widget body;
     if (async.isLoading && me == null) {
       body = const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    } else if (me == null && async.hasError) {
+      // First open offline: not «غير متاح», which reads as if her store were closed.
+      body = _RsMessage(
+        icon: Icons.wifi_off_rounded,
+        title: 'تعذّر تحميل متجرك',
+        sub: 'تحقق من الاتصال وحاول مرة أخرى.',
+        action: 'إعادة المحاولة',
+        onTap: () => ref.invalidate(rsMeProvider),
+      );
     } else if (me == null || !me.enabled) {
       body = _RsMessage(icon: Icons.storefront_outlined, title: 'المتجر الإلكتروني غير متاح حالياً');
     } else if (me.store == null) {
@@ -261,8 +360,9 @@ class _ResellerStoreScreenState extends ConsumerState<ResellerStoreScreen> {
 class _RsMessage extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String? sub, link;
-  const _RsMessage({required this.icon, required this.title, this.sub, this.link});
+  final String? sub, link, action;
+  final VoidCallback? onTap;
+  const _RsMessage({required this.icon, required this.title, this.sub, this.link, this.action, this.onTap});
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Column(children: [
@@ -282,6 +382,14 @@ class _RsMessage extends StatelessWidget {
                   if (link != null) ...[
                     const SizedBox(height: 14),
                     Text(link!.replaceFirst('https://', ''), textDirection: TextDirection.ltr, style: _t(14, FontWeight.w700, _tealDeep)),
+                  ],
+                  if (action != null) ...[
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: onTap,
+                      style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: const BorderSide(color: AppColors.primary)),
+                      child: Text(action!, style: _t(14, FontWeight.w800, AppColors.teal700)),
+                    ),
                   ],
                 ]),
               ),
@@ -369,7 +477,7 @@ class _RsApplyViewState extends ConsumerState<_RsApplyView> {
       );
       ref.invalidate(rsMeProvider);
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted) setState(() => _error = _rsError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -391,8 +499,8 @@ class _RsApplyViewState extends ConsumerState<_RsApplyView> {
                 'عليك تأكيد كل طلب دفع عند الاستلام مع عميلك خلال 3 ساعات وإلا يُلغى، وإذا ارتفعت نسبة الطلبات المرفوضة عند التسليم تُخصم رسوم توصيلها من أرباحك.',
                 style: _t(14, FontWeight.w500, context.col.ink2, h: 1.6)),
             const SizedBox(height: 22),
-            _Field(ctrl: _name, label: 'اسم المتجر'),
-            const SizedBox(height: 12),
+            _RsField(ctrl: _name, label: 'اسم المتجر', maxLength: 60),
+            const SizedBox(height: 4),
             // The domain is a prefix (right side in RTL) and the name is typed left-to-right beside it: reads «noor.shopy.ly».
             TextField(
               textAlign: TextAlign.right,
@@ -531,7 +639,7 @@ class _RsDashboardState extends ConsumerState<_RsDashboard> {
               decoration: BoxDecoration(color: _navy2, borderRadius: BorderRadius.circular(16)),
               child: Row(children: [
                 Expanded(child: Text('أرباحك هذا الشهر', style: _t(15, FontWeight.w600, Colors.white))),
-                _money(context, me.monthProfit, 26, const Color(0xFF6FE3EA)),
+                _rsMoney(context, me.monthProfit, 26, const Color(0xFF6FE3EA)),
               ]),
             ),
           ),
@@ -657,7 +765,7 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
           _error = null;
         });
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted) setState(() => _error = _rsError(e));
     }
   }
 
@@ -675,7 +783,7 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
     } catch (e) {
       if (mounted) {
         setState(() => _markup = old);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
       }
     } finally {
       if (mounted) setState(() => _savingMarkup = false);
@@ -690,7 +798,7 @@ class _RsProductsTabState extends ConsumerState<_RsProductsTab> {
     try {
       await RsApi.arrange(order: list.map((p) => p.id).toList());
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
       _load();
     }
   }
@@ -945,7 +1053,7 @@ class _PickSheetState extends State<_PickSheet> {
       await f();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted) setState(() => _error = _rsError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1010,7 +1118,7 @@ class _PickSheetState extends State<_PickSheet> {
                 ? null
                 : () {
                     if (!isFeatured && widget.featured.length >= max) {
-                      setState(() => _error = 'يمكنك إظهار $max منتجات فقط في الواجهة، أزل منتجاً أولاً');
+                      setState(() => _error = 'يمكنك إظهار ${max == 2 ? 'منتجين' : kitCount(max)} فقط في الواجهة، أزل منتجاً أولاً');
                       return;
                     }
                     _run(() => RsApi.arrange(
@@ -1107,7 +1215,7 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
           _error = null;
         });
     } catch (e) {
-      if (mounted && gen == _gen) setState(() => _error = bizError(e, true));
+      if (mounted && gen == _gen) setState(() => _error = _rsError(e));
     } finally {
       if (mounted && gen == _gen) setState(() => _loading = false);
     }
@@ -1118,7 +1226,8 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('إلغاء الطلب ${o.number}؟', style: _t(17, FontWeight.w800, c.col.ink0)),
+          title: Text('إلغاء الطلب \u2066${o.shopOrderNumber != null ? '#${o.shopOrderNumber}' : o.number}\u2069؟',
+              style: _t(17, FontWeight.w800, c.col.ink0)),
           content: Text('يُلغى الطلب ولا يُرسل إلى العميل.', style: _t(14, FontWeight.w500, c.col.ink2)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رجوع')),
@@ -1138,7 +1247,7 @@ class _RsOrdersTabState extends ConsumerState<_RsOrdersTab> {
       ref.invalidate(rsMeProvider);
       _reload();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
     } finally {
       if (mounted) setState(() => _busy.remove(o.id));
     }
@@ -1205,8 +1314,14 @@ class _OrderCard extends StatelessWidget {
     // Past the deadline the server cancels it (sweep): the actions close here at once, not at the next refresh.
     final expired = o.needsConfirm && o.confirmBy != null && DateTime.now().isAfter(o.confirmBy!);
     // An approved/completed exchange sets the order to returned / partial_return: it WAS delivered (audit 16 Dec).
-    final exchanged = const ['approved', 'completed'].contains(o.issue.status);
-    final sc = exchanged ? AppColors.success : _orderStatusColor(o.needsConfirm ? 'awaiting_you' : o.status);
+    // «استُبدل منتج» only once the exchange is done; approved and on its way reads «قيد التنفيذ» (audit 22 Dec).
+    final exchanged = o.issue.status == 'completed';
+    final exchanging = const ['approved', 'collection_assigned', 'collected', 'collection_refused', 'dropped'].contains(o.issue.status);
+    final sc = exchanged
+        ? AppColors.success
+        : exchanging
+            ? _tealDeep
+            : _orderStatusColor(o.needsConfirm ? 'awaiting_you' : o.status);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1228,7 +1343,9 @@ class _OrderCard extends StatelessWidget {
                     ? 'بانتظار تأكيدك'
                     : exchanged
                         ? 'تم التسليم · استُبدل منتج'
-                        : _orderStatus(o.status),
+                        : exchanging
+                            ? 'الاستبدال قيد التنفيذ'
+                            : _orderStatus(o.status),
                 style: _t(12, FontWeight.w800, sc)),
           ),
         ]),
@@ -1237,6 +1354,9 @@ class _OrderCard extends StatelessWidget {
           [if (o.date != null) '${_dmy(o.date!)} · ${_hm(o.date!)}', _payLabel(o.paymentMethod)].join(' · '),
           style: _t(12, FontWeight.w500, context.col.ink3),
         ),
+        // Her notices quote Baahy's order number: both are on the card so she can match them.
+        if (o.shopOrderNumber != null && o.number.isNotEmpty)
+          Text('رقم الطلب في باهي \u2066${o.number}\u2069', style: _t(12, FontWeight.w500, context.col.ink3)),
         const SizedBox(height: 10),
         Row(children: [
           Icon(Icons.person_outline_rounded, size: 18, color: context.col.ink2),
@@ -1281,24 +1401,33 @@ class _OrderCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Row(children: [
-          Text('الإجمالي  ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
-          _money(context, o.total, 17, context.col.ink0),
-          const Spacer(),
-          // A cancelled / failed / undelivered order earns nothing: no «ربحك المتوقع» on it (audit 16 Dec).
-          if (o.profit < 0)
-            Text('خُصم ${_lyd(context, -o.profit)} (رسوم توصيل طلب مرفوض)', style: _t(12.5, FontWeight.w700, AppColors.danger))
-          else if (o.profitStatus != 'none' &&
-              !(o.profitStatus == 'expected' &&
-                  const ['cancelled', 'refunded', 'failed', 'returned', 'returned_to_vendor'].contains(o.status))) ...[
-            Text(o.profitStatus == 'expected' ? 'ربحك المتوقع  ' : 'ربحك  ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
-            Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(color: _Ap(context).tint, borderRadius: BorderRadius.circular(6)),
-                      // «ربحك» = ink on a light-tiffany chip, as in the add-products rows; no green (studio 17 Dec).
-                      child: _money(context, o.profit, 17, context.col.ink0)),
+        // A Wrap: on a 320-pt phone the profit part goes under the total instead of overflowing (audit 22 Dec).
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('الإجمالي  ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
+              _money(context, o.total, 17, context.col.ink0),
+            ]),
+            // A cancelled / failed / undelivered order earns nothing: no «ربحك المتوقع» on it (audit 16 Dec).
+            if (o.profit < 0)
+              Text('خُصم ${_lyd(context, -o.profit)} (رسوم توصيل طلب مرفوض)', style: _t(12.5, FontWeight.w700, AppColors.danger))
+            else if (o.profitStatus != 'none' &&
+                !(o.profitStatus == 'expected' &&
+                    const ['cancelled', 'refunded', 'failed', 'returned', 'returned_to_vendor'].contains(o.status)))
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(o.profitStatus == 'expected' ? 'ربحك المتوقع  ' : 'ربحك  ', style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: _Ap(context).tint, borderRadius: BorderRadius.circular(6)),
+                    // «ربحك» = ink on a light-tiffany chip, as in the add-products rows; no green (studio 17 Dec).
+                    child: _money(context, o.profit, 17, context.col.ink0)),
+              ]),
           ],
-        ]),
+        ),
         if (expired) ...[
           const SizedBox(height: 12),
           const _Notice(text: 'انتهت مهلة التأكيد، ويُلغى الطلب تلقائياً.'),
@@ -1384,15 +1513,21 @@ class _IssueStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = issue.status!;
+    final replacement = issue.replacementNumber != null ? '. رقم طلب البديل \u2066${issue.replacementNumber}\u2069' : '';
+    // The refusal reason written for her (server `reason_text`; older servers: the staff note). Anything that is not
+    // Arabic text (a staff record in English, or nothing) becomes the general line (audit 22 Dec).
+    final why = (issue.reasonText ?? issue.note ?? '').trim();
+    final arabic = RegExp(r'[\u0600-\u06FF]').hasMatch(why);
     final (String text, bool warn) = switch (st) {
       'pending' => ('طلب الاستبدال قيد المراجعة', true),
       'approved' || 'collection_assigned' || 'collected' || 'dropped' => (
-          'تمت الموافقة على الاستبدال: سيستلم المندوب المنتج من عميلك ويسلّمه البديل دون أي مبلغ'
-              '${issue.replacementNumber != null ? '. رقم طلب البديل \u2066${issue.replacementNumber}\u2069' : ''}',
+          'تمت الموافقة على الاستبدال: سيستلم المندوب المنتج من عميلك ويسلّمه البديل دون أي مبلغ$replacement',
           false
         ),
+      // Still open (staff follow it up): not «أُلغي».
+      'collection_refused' => ('الاستبدال قيد المتابعة: لم يستلم المندوب المنتج من عميلك بعد، وسيتواصل معك فريق باهي$replacement', true),
       'completed' => ('تم استبدال المنتج', false),
-      'rejected' => ('لم تتم الموافقة على طلب الاستبدال${issue.note != null ? ': ${issue.note}' : ''}', true),
+      'rejected' => (arabic ? 'لم يُقبل طلب الاستبدال: $why' : 'لم يُقبل طلب الاستبدال. تواصل مع خدمة العملاء', true),
       _ => ('أُلغي طلب الاستبدال', true),
     };
     return _Notice(text: text, warn: warn);
@@ -1457,7 +1592,7 @@ class _IssueSheetState extends State<_IssueSheet> {
       await RsApi.reportIssue(widget.o.id, reason: _reason!, note: _note.text.trim(), lines: _qty, photos: _photos);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted) setState(() => _error = _rsError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1649,6 +1784,8 @@ class _RsEarningsTab extends ConsumerWidget {
           ]),
         ),
         const SizedBox(height: 14),
+        _RsBankCard(me: me),
+        const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1663,8 +1800,9 @@ class _RsEarningsTab extends ConsumerWidget {
             ]),
             const SizedBox(height: 6),
             Text(
-              '${_rsLastOrders(me.refusalOrders < me.refusalWindow ? me.refusalOrders : me.refusalWindow)}، المرفوضة أو التي لم يُجب فيها العميل. '
-              'إذا تجاوزت ${pctL(me.refusalLimit)} بعد ${me.refusalMin} طلبات على الأقل، تُخصم رسوم توصيل الطلبات المرفوضة من أرباحك. '
+              // No orders yet: «لا توجد طلبات بعد.» on its own (it was glued to «، المرفوضة أو …», audit 22 Dec).
+              '${me.refusalOrders == 0 ? 'لا توجد طلبات بعد. ' : '${_rsLastOrders(me.refusalOrders < me.refusalWindow ? me.refusalOrders : me.refusalWindow)}، المرفوضة أو التي لم يُجب فيها العميل. '}'
+              'إذا تجاوزت ${pctL(me.refusalLimit)} بعد ${_rsOrdersGen(me.refusalMin)} على الأقل، تُخصم رسوم توصيل الطلبات المرفوضة من أرباحك. '
               'أكّد الطلبات مع عملائك قبل إرسالها لتجنّب الرفض.',
               style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.5),
             ),
@@ -1685,6 +1823,134 @@ class _RsEarningsTab extends ConsumerWidget {
             ]),
           ),
       ]),
+    );
+  }
+}
+
+/// «حسابي المصرفي»: the saved account (holder · •••• last 4) and a way to add or change it without withdrawing.
+class _RsBankCard extends ConsumerWidget {
+  final RsMe me;
+  const _RsBankCard({required this.me});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last4 = me.ibanLast4;
+    final sub = !me.hasBank || last4 == null
+        ? 'أضف حسابك المصرفي ليصلك السحب إليه يوم السبت'
+        : [if ((me.bankHolder ?? '').isNotEmpty) me.bankHolder!, '\u2066•••• $last4\u2069'].join(' · ');
+    return GestureDetector(
+      onTap: () => _showRsBank(context, ref, me),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: context.col.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: context.col.border, width: 1.2),
+        ),
+        child: Row(children: [
+          Icon(Icons.account_balance_outlined, size: 24, color: context.col.ink0),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('حسابي المصرفي', style: _t(14, FontWeight.w800, context.col.ink0)),
+              const SizedBox(height: 2),
+              Text(sub, style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.4)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Text(me.hasBank ? 'تغيير' : 'إضافة', style: _t(14, FontWeight.w800, AppColors.teal700)),
+        ]),
+      ),
+    );
+  }
+}
+
+Future<void> _showRsBank(BuildContext context, WidgetRef ref, RsMe me) async {
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.col.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (_) => _RsBankSheet(me: me),
+  );
+  if (saved != true || !context.mounted) return;
+  ref.invalidate(rsMeProvider);
+  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حُفظ حسابك المصرفي')));
+}
+
+class _RsBankSheet extends StatefulWidget {
+  final RsMe me;
+  const _RsBankSheet({required this.me});
+  @override
+  State<_RsBankSheet> createState() => _RsBankSheetState();
+}
+
+class _RsBankSheetState extends State<_RsBankSheet> {
+  late final _holder = TextEditingController(text: widget.me.bankHolder ?? '');
+  final _bank = TextEditingController(), _iban = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _holder.dispose();
+    _bank.dispose();
+    _iban.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final problem = _holder.text.trim().length < 3 ? 'أدخل اسم صاحب الحساب' : _rsIbanProblem(_iban.text);
+    if (problem != null) return setState(() => _error = problem);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await RsApi.saveBank(iban: _iban.text, holder: _holder.text.trim(), bank: _bank.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = _rsError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.me;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(
+                child: Container(
+                    width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+            const SizedBox(height: 18),
+            Text('حسابي المصرفي', style: _t(22, FontWeight.w900, context.col.ink0)),
+            const SizedBox(height: 4),
+            Text(
+                me.hasBank && me.ibanLast4 != null
+                    ? 'الحساب المحفوظ ينتهي بـ \u2066${me.ibanLast4}\u2069. أدخل بيانات الحساب الجديد لتغييره.'
+                    : 'يصلك السحب إلى هذا الحساب يوم السبت.',
+                style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
+            const SizedBox(height: 16),
+            _Field(ctrl: _holder, label: 'اسم صاحب الحساب'),
+            const SizedBox(height: 10),
+            _Field(ctrl: _bank, label: 'اسم المصرف'),
+            const SizedBox(height: 10),
+            _RsField.iban(ctrl: _iban),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: _t(13, FontWeight.w600, AppColors.danger)),
+            ],
+            const SizedBox(height: 22),
+            _PrimaryButton(label: 'حفظ الحساب', busy: _busy, onTap: _save),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -1747,6 +2013,10 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
     if (_method == 'bank') {
       if (me.balance < me.bankMin) return setState(() => _error = 'الحد الأدنى للسحب إلى الحساب المصرفي ${me.bankMin} د.ل');
       if (!me.hasBank && !_askBank) return setState(() => _askBank = true);
+      if (_askBank) {
+        final problem = _holder.text.trim().length < 3 ? 'أدخل اسم صاحب الحساب' : _rsIbanProblem(_iban.text);
+        if (problem != null) return setState(() => _error = problem);
+      }
     }
     setState(() {
       _busy = true;
@@ -1755,13 +2025,13 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
     try {
       await RsApi.withdraw(
         method: _method,
-        iban: _askBank ? _iban.text.replaceAll(' ', '').toUpperCase() : null,
+        iban: _askBank ? _iban.text : null,
         holder: _askBank ? _holder.text.trim() : null,
         bank: _askBank ? _bank.text.trim() : null,
       );
       if (mounted) Navigator.pop(context, _method);
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted) setState(() => _error = _rsError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1803,15 +2073,23 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
                 onTap: () => setState(() => _method = 'wallet'),
               ),
               const SizedBox(height: 12),
-              _Option(
-                selected: _method == 'bank',
-                title: 'إلى حسابي المصرفي',
-                sub: me.hasBank && me.ibanLast4 != null
-                    ? 'يوم السبت · الحد الأدنى ${me.bankMin} د.ل · ****${me.ibanLast4}'
-                    : 'يوم السبت · الحد الأدنى ${me.bankMin} د.ل',
-                icon: Icons.account_balance_outlined,
-                trailing: _money(context, me.balance, 24, context.col.ink0),
-                onTap: () => setState(() => _method = 'bank'),
+              // Under the minimum: greyed and not selectable, as in the promoter's sheet (it used to error after the tap).
+              Opacity(
+                opacity: me.balance < me.bankMin ? 0.5 : 1,
+                child: _Option(
+                  selected: _method == 'bank',
+                  title: 'إلى حسابي المصرفي',
+                  sub: me.balance < me.bankMin
+                      ? 'متاح عند بلوغ رصيدك ${me.bankMin} د.ل'
+                      : me.hasBank && me.ibanLast4 != null
+                          ? 'يوم السبت · الحد الأدنى ${me.bankMin} د.ل · ****${me.ibanLast4}'
+                          : 'يوم السبت · الحد الأدنى ${me.bankMin} د.ل',
+                  icon: Icons.account_balance_outlined,
+                  trailing: _money(context, me.balance, 24, context.col.ink0),
+                  onTap: () {
+                    if (me.balance >= me.bankMin) setState(() => _method = 'bank');
+                  },
+                ),
               ),
             ] else ...[
               Text('بيانات حسابك المصرفي', style: _t(16, FontWeight.w800, context.col.ink0)),
@@ -1820,7 +2098,7 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
               const SizedBox(height: 10),
               _Field(ctrl: _bank, label: 'اسم المصرف'),
               const SizedBox(height: 10),
-              _Field(ctrl: _iban, label: 'رقم الحساب الدولي IBAN', ltr: true),
+              _RsField.iban(ctrl: _iban),
             ],
             if (_error != null) ...[
               const SizedBox(height: 10),
@@ -2063,7 +2341,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
       // One message, then wait for her retry: no request (and snackbar) on every scroll event.
       if (mounted && gen == _gen) {
         setState(() => _failed = true);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
       }
     } finally {
       if (mounted && gen == _gen) setState(() => _loading = false);
@@ -2121,9 +2399,18 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
     _restart();
   }
 
+  /// The server adds at most 100 products per request.
+  static const _rsMaxAdd = 100;
+
   void _toggle(RsProduct p) {
     if (p.picked) return;
     if (_kit && !_chosen.containsKey(p.id) && _chosen.length >= _kitMax) return; // full: the empty circles are grey
+    if (!_kit && !_chosen.containsKey(p.id) && _chosen.length >= _rsMaxAdd) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('يمكنك إضافة 100 منتج في كل مرة. أضف المحدد الآن، ثم تابع الاختيار')));
+      return;
+    }
     if (_kit) {
       _kitPicked[p.id] = KitProduct(id: p.id, price: p.price, oldPrice: p.compareAt, name: p.name, image: p.image);
     }
@@ -2177,7 +2464,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
         await ref.read(kitMineProvider.notifier).setItems(widget.listId!, _chosen.keys.toList(), products: _kitPicked.values.toList());
         if (mounted) context.pop(true);
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
       } finally {
         if (mounted) setState(() => _saving = false);
       }
@@ -2188,11 +2475,15 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
     try {
       final n = await RsApi.addPicks(_chosen.keys.toList());
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(n == 1 ? 'أُضيف منتج واحد إلى متجرك' : 'أُضيف ${_products(n)} إلى متجرك')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(n == 0
+              ? 'لم يُضف أي منتج: المنتجات المختارة في متجرك من قبل أو لم تعد متاحة'
+              : n == 1
+                  ? 'أُضيف منتج واحد إلى متجرك'
+                  : 'أُضيف ${_products(n)} إلى متجرك')));
       context.pop(true);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2381,7 +2672,7 @@ class _ResellerAddProductsScreenState extends ConsumerState<ResellerAddProductsS
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
       child: Row(children: [
         Expanded(
-          child: Text(_page > 0 ? '$_total منتج' : '', style: _t(13, FontWeight.w400, ap.ink2)),
+          child: Text(_page > 0 ? kitCount(_total) : '', style: _t(13, FontWeight.w400, ap.ink2)),
         ),
         button(_icoSort(ap.ink), sortLabel, _pickSort),
         const SizedBox(width: 8),
@@ -2613,7 +2904,8 @@ class _KitPickRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: ColoredBox(
                     color: ap.soft,
-                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.cover, memCacheWidth: 220),
+                    // Fitted, never cropped, like every other product photo in «مختاراتي» (audit 22 Dec).
+                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.contain, memCacheWidth: 220),
                   ),
                 ),
               ),
@@ -2789,7 +3081,8 @@ class _AddRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: ColoredBox(
                     color: ap.soft,
-                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.cover, memCacheWidth: 220),
+                    // Fitted, never cropped, like the list picker and order rows.
+                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.contain, memCacheWidth: 220),
                   ),
                 ),
               ),
@@ -3209,7 +3502,7 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ متجرك')));
       context.pop();
     } catch (e) {
-      if (mounted) setState(() => _error = bizError(e, true));
+      if (mounted) setState(() => _error = _rsError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -3275,8 +3568,8 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                     ),
                   ]),
                   const SizedBox(height: 14),
-                  _Field(ctrl: _ctl('name'), label: 'اسم المتجر'),
-                  const SizedBox(height: 12),
+                  _RsField(ctrl: _ctl('name'), label: 'اسم المتجر', maxLength: 60),
+                  const SizedBox(height: 4),
                   // The domain is a prefix (right side in RTL) and the name is typed left-to-right beside it: reads «noor.shopy.ly».
                   TextField(
                     textAlign: TextAlign.right,
@@ -3306,8 +3599,8 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                       child: Text(_slugMsg!, style: _t(12.5, FontWeight.w600, _slugOk ? AppColors.success : AppColors.danger)),
                     ),
                   const SizedBox(height: 12),
-                  _Field(ctrl: _ctl('tagline'), label: 'وصف قصير يظهر تحت الاسم'),
-                  const SizedBox(height: 12),
+                  _RsField(ctrl: _ctl('tagline'), label: 'وصف قصير يظهر تحت الاسم', maxLength: 80),
+                  const SizedBox(height: 4),
                   TextField(
                     controller: _ctl('about'),
                     maxLines: 4,
@@ -3351,7 +3644,14 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                       _chip(context, _themeNames[t] ?? t, _theme == t, () => setState(() => _theme = t)),
                   ]),
                   _section('التواصل'),
-                  _Field(ctrl: _ctl('whatsapp_phone'), label: 'رقم واتساب للعملاء (اتركه فارغاً لاستخدام رقمك)', ltr: true),
+                  _RsField(
+                      ctrl: _ctl('whatsapp_phone'),
+                      label: 'رقم واتساب للعملاء (اتركه فارغاً لاستخدام رقمك)',
+                      ltr: true,
+                      hint: '0912345678',
+                      keyboard: TextInputType.phone,
+                      maxLength: 13,
+                      formatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+]'))]),
                   const SizedBox(height: 12),
                   _Field(ctrl: _ctl('ig_link'), label: 'رابط إنستغرام', ltr: true),
                   const SizedBox(height: 12),
@@ -3407,15 +3707,17 @@ Future<void> _openShopPosts(BuildContext context, RsStore store) async {
         KitProduct(
             id: p.id,
             price: p.price,
-            oldPrice: p.compareAt != null && p.compareAt! > p.price ? p.compareAt : null,
+            // With sizes the price is the lowest one: «يبدأ من», and no struck price from one size (audit 22 Dec).
+            oldPrice: !p.hasSizes && p.compareAt != null && p.compareAt! > p.price ? p.compareAt : null,
             name: p.name,
             image: p.image,
-            images: [if (p.image != null) p.image!]),
+            images: [if (p.image != null) p.image!],
+            hasSizes: p.hasSizes),
     ];
     await openKitShare(context, null,
         shop: KitShop(name: store.name, url: store.url, color: _hex(store.color), logo: store.logo), shopItems: items);
   } catch (e) {
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(bizError(e, true))));
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_rsError(e))));
   }
 }
 

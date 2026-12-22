@@ -102,9 +102,9 @@ class _KitBoard extends StatelessWidget {
         child: LayoutBuilder(builder: (context, c) {
           final k = c.maxWidth / 1080;
           double u(double px) => px * k;
-          // The post is a picture: her phone's text size must not reflow it.
+          // The post is a picture: her phone's text size and iOS «Bold Text» must not change it.
           return MediaQuery(
-            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling, boldText: false),
             child: Directionality(textDirection: TextDirection.rtl, child: ClipRect(child: builder(context, u))),
           );
         }),
@@ -153,12 +153,14 @@ class _KitTile extends StatelessWidget {
   }
 }
 
-/// «1217 د.ل» with the old price struck beside it (only when there is a live sale price).
+/// «1217 د.ل» with the old price struck beside it (only when there is a live sale price); «من 1217 د.ل» when its
+/// sizes cost different amounts.
 Widget _kitPrice(KitProduct p, double s, Color ink, Color mute, {Color? color}) => Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
+        if (p.hasSizes) Text('من ', style: _t(s * 0.5, FontWeight.w600, color ?? ink)),
         Text('${p.price}', style: _t(s, FontWeight.w800, color ?? ink, h: 1.1)),
         Text(' د.ل', style: _t(s * 0.5, FontWeight.w600, color ?? ink)),
         if (p.oldPrice != null && p.oldPrice! > p.price) ...[
@@ -192,7 +194,14 @@ Widget _kitQr(String link, double s) => Container(
       height: s,
       padding: EdgeInsets.all(s * 0.07),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(s * 0.1)),
-      child: QrImageView(data: link, padding: EdgeInsets.zero, backgroundColor: Colors.white),
+      // Drawn large, then scaled down (as the advert's QR): at ~42 pt on the 360-wide canvas qr_flutter's rounding
+      // ate the white quiet zone around the code (audit 22 Dec).
+      child: FittedBox(
+        child: SizedBox.square(
+          dimension: 1000,
+          child: QrImageView(data: link, padding: EdgeInsets.zero, backgroundColor: Colors.white),
+        ),
+      ),
     );
 
 Widget _kitBadges(double h) => Directionality(
@@ -437,7 +446,8 @@ class KitCarCover extends StatelessWidget {
               child: Row(children: [
                 Text('اسحب لمشاهدة المنتجات', style: _t(u(34), FontWeight.w500, _kMute)),
                 SizedBox(width: u(14)),
-                Icon(Icons.arrow_back_rounded, size: u(40), color: _kInk),
+                // Always «←» as on the studio board (Kit.tsx): arrow_back mirrors to «→» on the right-to-left post.
+                Icon(Icons.arrow_back_rounded, size: u(40), color: _kInk, textDirection: TextDirection.ltr),
               ]),
             ),
           ]);
@@ -493,6 +503,9 @@ class KitCarClose extends StatelessWidget {
                     TextSpan(text: ' على أول طلب بكود', style: _t(u(44), FontWeight.w500, _kInk)),
                   ]),
                   textAlign: TextAlign.center),
+              // «10%*» needs its footnote, as on every other post (audit 22 Dec).
+              SizedBox(height: u(6)),
+              Text('للعملاء الجدد · *تطبق الشروط', textAlign: TextAlign.center, style: _t(u(30), FontWeight.w500, const Color(0xB808122B))),
             ]),
           ),
           Positioned(
@@ -596,6 +609,11 @@ class KitPostCollection extends StatelessWidget {
                 width: u(960),
                 height: u(620),
                 child: Stack(children: [
+                  // Two products: side by side, centred (one on the left and a hole on the right read as lopsided).
+                  if (ps.length == 2) ...[
+                    Positioned(left: u(20), top: u(10), child: _KitTile(image: ps[1].image, w: u(450), h: u(590), r: u(34), u: u, shadow: mid)),
+                    Positioned(left: u(490), top: u(10), child: _KitTile(image: ps[0].image, w: u(450), h: u(590), r: u(34), u: u, shadow: mid)),
+                  ] else ...[
                   if (ps.length > 1)
                     Positioned(
                         left: 0, top: u(70), child: _KitTile(image: ps[1].image, w: u(330), h: u(480), r: u(30), u: u, shadow: side)),
@@ -603,6 +621,7 @@ class KitPostCollection extends StatelessWidget {
                     Positioned(
                         left: u(630), top: u(70), child: _KitTile(image: ps[2].image, w: u(330), h: u(480), r: u(30), u: u, shadow: side)),
                   Positioned(left: u(270), top: 0, child: _KitTile(image: ps[0].image, w: u(420), h: u(600), r: u(34), u: u, shadow: mid)),
+                  ],
                 ]),
               ),
             Positioned(left: u(60), top: u(1124), child: _kitCta(d, sk, u)),
