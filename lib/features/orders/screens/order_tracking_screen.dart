@@ -628,7 +628,10 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                (context.isAr && group.vendor.storeNameAr.isNotEmpty)
+                // Cards: the supplier's name is never shown (23 Dec), a plain «تفاصيل الطلب».
+                order.isVoucher
+                    ? context.tr('تفاصيل الطلب', 'Order details')
+                    : (context.isAr && group.vendor.storeNameAr.isNotEmpty)
                     ? group.vendor.storeNameAr
                     : group.vendor.storeName,
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14,
@@ -1077,6 +1080,20 @@ class _HeroCard extends StatelessWidget {
         title: str.isAr ? 'تم تأكيد طلبك' : 'Order Confirmed',
         subtitle: str.isAr ? 'سيبدأ تجهيز طلبك قريباً' : 'Preparing soon');
     }
+    // A cards order (23 Dec): no parcel, no driver, no «delivered» — the cards are issued or being issued.
+    if (order.isVoucher && s == 'delivered') {
+      final at = _reachedAt('delivered');
+      return _HeroInfo(icon: Icons.check_circle_outline_rounded, iconColor: AppColors.success,
+        badge: str.isAr ? 'تم إصدار الكروت' : 'Cards issued',
+        title: str.isAr ? 'كروتك جاهزة' : 'Your cards are ready',
+        subtitle: at != null ? str.dayDateTime(at.toLocal()) : '');
+    }
+    if (order.isVoucher && !_Timeline._endedStatuses.contains(s) &&
+        (s == 'confirmed' || s == 'pending' || s == 'processing' || s == 'fulfilled' || s == 'shipped' || s == 'out_for_delivery')) {
+      return _HeroInfo(icon: Icons.hourglass_empty_rounded, badge: str.stepConfirmed,
+        title: str.isAr ? 'جارٍ إصدار كروتك' : 'Issuing your cards',
+        subtitle: str.isAr ? 'تظهر هنا خلال ثوانٍ' : 'They appear here within seconds');
+    }
     if (s == 'delivered') {
       final at = _reachedAt('delivered');
       return _HeroInfo(icon: Icons.check_circle_outline_rounded, iconColor: AppColors.success,
@@ -1147,7 +1164,7 @@ class _HeroCard extends StatelessWidget {
           ])),
         ]),
         const SizedBox(height: 16),
-        _StatusLine(status: order.status, history: order.statusHistory, orderCreatedAt: order.createdAt),
+        _StatusLine(status: order.status, history: order.statusHistory, orderCreatedAt: order.createdAt, isVoucher: order.isVoucher),
         const SizedBox(height: 12),
         Divider(height: 1, thickness: 1, color: context.col.border),
         // «عرض سجل الحالة»: the dated history (the old stacked list) stays one tap away.
@@ -1172,7 +1189,7 @@ class _HeroCard extends StatelessWidget {
           child: historyOpen
               ? Padding(
                   padding: const EdgeInsets.only(top: 14),
-                  child: _Timeline(status: order.status, history: order.statusHistory, orderCreatedAt: order.createdAt),
+                  child: _Timeline(status: order.status, history: order.statusHistory, orderCreatedAt: order.createdAt, isVoucher: order.isVoucher),
                 )
               : const SizedBox(width: double.infinity),
         ),
@@ -1200,11 +1217,12 @@ class _StatusLine extends StatelessWidget {
   final String status;
   final List<OrderStatusEntry> history;
   final DateTime orderCreatedAt;
-  const _StatusLine({required this.status, required this.history, required this.orderCreatedAt});
+  final bool isVoucher;
+  const _StatusLine({required this.status, required this.history, required this.orderCreatedAt, this.isVoucher = false});
 
   @override
   Widget build(BuildContext context) {
-    final t = _Timeline(status: status, history: history, orderCreatedAt: orderCreatedAt);
+    final t = _Timeline(status: status, history: history, orderCreatedAt: orderCreatedAt, isVoucher: isVoucher);
     final steps = t._steps(context);
     final current = t._currentIdx(steps);
     final ended = _Timeline._endedStatuses.contains(status);
@@ -1329,7 +1347,9 @@ class _Timeline extends StatelessWidget {
   final String status;
   final List<OrderStatusEntry> history;
   final DateTime orderCreatedAt;
-  const _Timeline({required this.status, this.history = const [], required this.orderCreatedAt});
+  /// A cards order has no parcel: three steps only (received → confirmed → cards issued), 23 Dec.
+  final bool isVoucher;
+  const _Timeline({required this.status, this.history = const [], required this.orderCreatedAt, this.isVoucher = false});
 
   static const _extraMap = {
     // Not confirmed yet: waiting for payment, for us, or for the seller → the first step.
@@ -1365,6 +1385,11 @@ class _Timeline extends StatelessWidget {
   };
 
   int _currentIdx(List<(String, String)> steps) {
+    if (isVoucher && !_endedStatuses.contains(status)) {
+      if (status == 'delivered') return steps.length - 1;
+      final i = _extraMap[status] ?? (status == 'pending' ? 0 : 1);
+      return i == 0 ? 0 : 1;
+    }
     if (_endedStatuses.contains(status)) {
       final reached = _reachedIdx(steps);
       return _afterDelivery.contains(status) ? steps.length - 1 : reached;
@@ -1395,7 +1420,13 @@ class _Timeline extends StatelessWidget {
     return null;
   }
 
-  List<(String, String)> _steps(BuildContext context) => [
+  List<(String, String)> _steps(BuildContext context) => isVoucher
+      ? [
+          ('pending',   status == 'pending_payment' ? context.s.statusLabel(status) : context.s.stepPending),
+          ('confirmed', context.s.stepConfirmed),
+          ('delivered', context.tr('تم إصدار الكروت', 'Cards issued')),
+        ]
+      : [
       // Waiting for payment is not "received" yet — say what it is waiting for.
       ('pending',     status == 'pending_payment' ? context.s.statusLabel(status) : context.s.stepPending),
       ('confirmed',   context.s.stepConfirmed),

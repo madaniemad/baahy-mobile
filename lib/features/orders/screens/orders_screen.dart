@@ -452,7 +452,7 @@ class _OrderCard extends StatelessWidget {
                       color: statusBg,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text(_statusLabel(context, order.status),
+                    child: Text(order.isVoucher && order.status == 'delivered' ? context.tr('تم إصدار الكروت', 'Cards issued') : _statusLabel(context, order.status),
                       style: TextStyle(color: statusColor,
                         fontWeight: FontWeight.w700, fontSize: 11)),
                   ),

@@ -60,13 +60,13 @@ BizHub _demoHub() => BizHub.fromJson({
         },
         'month': kBizDemo == 'levelup'
             ? {
-                'count': 30,
+                'count': 50,
                 'pending': 4,
                 'level': 2,
                 'level_name': 'مؤثر',
                 'rate': 15,
                 'next_level_at': 100,
-                'left': 70,
+                'left': 50,
                 'next_level_name': 'شريك',
                 'next_rate': 15,
                 'rerate_added': 412
@@ -78,7 +78,7 @@ BizHub _demoHub() => BizHub.fromJson({
                 'level_name': 'مسوّق',
                 'rate': 10,
                 'next_level_at': 50,
-                'left': 27,
+                'left': 47,
                 'next_level_name': 'مؤثر',
                 'next_rate': 15
               },

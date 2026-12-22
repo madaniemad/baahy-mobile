@@ -555,8 +555,8 @@ class _CartBodyState extends ConsumerState<_CartBody> {
 
             const SizedBox(height: 16),
 
-            // ── Trust badges ──────────────────────────────────────────────
-            _TrustBadges(),
+            // ── Trust badges (not for a cart of cards only: no delivery, no returns, 23 Dec) ──
+            if (!cart.items.every((i) => i.product.isCard)) _TrustBadges(),
 
             const SizedBox(height: 20),
 
@@ -1065,7 +1065,16 @@ class _CartItemCard extends ConsumerWidget {
                     child: Row(mainAxisSize: MainAxisSize.min, children: _stepperOrder(context, [
                       _QtyBtn(
                         icon: Icons.add,
-                        onTap: (() {
+                        onTap: (item.product.isCard &&
+                                ref.read(cartProvider).cardCount >= CartState.maxCards)
+                            // Card cap reached: say why + does nothing (23 Dec), never a silent button.
+                            ? () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                  content: Text(context.tr(
+                                      'حتى ${CartState.maxCards} كروت في الطلب الواحد',
+                                      'Up to ${CartState.maxCards} cards per order')),
+                                  duration: const Duration(seconds: 2),
+                                ))
+                            : (() {
                           if (item.variationId != null) {
                             final v = item.variation;
                             if (v == null) return item.quantity >= 10;

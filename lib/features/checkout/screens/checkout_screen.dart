@@ -2730,11 +2730,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                   // combine: say so here, where the customer decides, instead of
                                   // only inside the wallet sheet. A customer topped up 65 on
                                   // 2026-10-16 believing her 20 bonus would cover the rest.
-                                  if (autoOfferBlocks &&
+                                  // Cards are bought with topped-up money only: say why the wallet shows less (23 Dec).
+                                  if ((autoOfferBlocks || hasCardsOrder) &&
                                       _walletBalance - _walletSpendable > 0.009) ...[
                                     const SizedBox(height: 3),
                                     Text(
-                                        isAr
+                                        hasCardsOrder && !autoOfferBlocks
+                                            ? (isAr
+                                                ? 'رصيد المكافأة (${fmtPrice(_walletBalance - _walletSpendable)} د.ل) لا يُستخدم لشراء الكروت — يبقى لطلباتك الأخرى'
+                                                : 'Bonus credit (${fmtPrice(_walletBalance - _walletSpendable)} LD) cannot buy cards — it stays for your other orders')
+                                            : isAr
                                             ? 'رصيد المكافأة (${fmtPrice(_walletBalance - _walletSpendable)} د.ل) لا يُجمع مع خصم أول طلب — يبقى لطلبك القادم'
                                             : 'Bonus credit (${fmtPrice(_walletBalance - _walletSpendable)} LD) cannot be combined with the first-order discount — it stays for your next order',
                                         style: const TextStyle(
@@ -3125,6 +3130,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   const SizedBox(height: 24),
 
                   // ── Trust badges ───────────────────────────────────────
+                  // Cards only: no delivery and no returns, so no «توصيل سريع» / «إرجاع واستبدال» (Emad 23 Dec).
+                  if (!cart.items.every((i) => i.product.isCard)) ...[
                   Container(
                     padding: const EdgeInsets.symmetric(
                         vertical: 16, horizontal: 12),
@@ -3136,6 +3143,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     child: const _TrustRow(),
                   ),
                   const SizedBox(height: 24),
+                  ],
 
                   // ── Notes ─────────────────────────────────────────────
                   _SectionLabel(context.s.notesOptional),
