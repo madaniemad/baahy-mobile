@@ -1214,7 +1214,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           behavior: HitTestBehavior.opaque,
                           // «شارك واربح» for a member with a reward on it; the plain share otherwise.
                           onTap: () async {
-                            if (await bizShareProduct(context, ref, product)) return;
+                            if (await bizShareProduct(context, ref, product, variationId: _selectedVariation?.id)) return;
                             if (!context.mounted) return;
                             await SharePlus.instance.share(ShareParams(
                                 text:

@@ -435,7 +435,9 @@ class BizProductRewardLine extends ConsumerWidget {
     // Slim for members (Emad 17 Dec: «more subtle, not take over the product page»): one tiffany strip with the
     // amount and a small «شارك». The big «شارك واربح» button is gone (the top share icon opens the same sheet) and
     // «احفظ» is a bookmark icon in the top bar (BizSaveProductIcon). No green (brand rule).
-    void share() => product != null ? bizShareProduct(context, ref, product!) : showBizShareSheet(context, productId: productId, url: r.url);
+    void share() => product != null
+        ? bizShareProduct(context, ref, product!, variationId: variationId)
+        : showBizShareSheet(context, productId: productId, url: r.url);
     // Approved board A (studio, 17 Dec): 42 pt strip, radius 12, #E9FBFC, gift icon, only the amount bold, a 32 pt
     // solid-tiffany «شارك» pill at the end. Tapping anywhere opens sharing.
     return Padding(
@@ -491,8 +493,12 @@ class BizProductRewardLine extends ConsumerWidget {
 
 /// The share icon on the product page: «شارك واربح» for members with a reward on it. Returns false when the
 /// caller should fall back to the plain share.
-Future<bool> bizShareProduct(BuildContext context, WidgetRef ref, Product p) async {
-  final r = ref.read(bizProductRewardProvider((id: p.id, variationId: null))).valueOrNull;
+///
+/// [variationId] must be the size the page shows: the reward line watches the reward under that key, and reading
+/// any other key (it was always «no size») found nothing loaded on products with sizes, so the strip's «شارك» did
+/// nothing and the top icon fell back to the plain share (22 Dec).
+Future<bool> bizShareProduct(BuildContext context, WidgetRef ref, Product p, {int? variationId}) async {
+  final r = ref.read(bizProductRewardProvider((id: p.id, variationId: variationId))).valueOrNull;
   if (r == null || r.reward <= 0) return false;
   await showBizShareSheet(context,
       productId: p.id,
