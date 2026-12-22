@@ -131,7 +131,7 @@ class CardDetail {
     required this.brand,
     this.subtitle,
     required this.values,
-    this.maxCards = 5,
+    this.maxCards = 10,
     this.howToUse,
     this.canDial = false,
   });
@@ -143,7 +143,7 @@ class CardDetail {
           for (final v in (j['values'] as List? ?? const []))
             if (v is Map) CardValue.fromJson(v)
         ],
-        maxCards: (j['max_cards'] as num?)?.toInt() ?? 5,
+        maxCards: (j['max_cards'] as num?)?.toInt() ?? 10,
         howToUse: j['how_to_use']?.toString().trim(),
         canDial: j['can_dial'] == true,
       );
@@ -435,7 +435,7 @@ Map<String, dynamic> _demoDetail(int id) {
       for (final (i, v) in [3, 5, 10, 20, 40, 100].indexed)
         {'variation_id': id * 10 + i, 'value': v, 'price': v, 'in_stock': v != 40},
     ],
-    'max_cards': 5,
+    'max_cards': 10,
     // How to USE the code (shown after purchase too): never a «pay» step (Emad 22 Dec).
     'how_to_use': tel
         ? 'اضغط «اشحن الآن»، أو اطلب كود الشحن وأدخل الرمز.\nتصلك رسالة من ${b['name']} بإضافة الرصيد.'

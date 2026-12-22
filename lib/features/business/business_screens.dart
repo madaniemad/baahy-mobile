@@ -67,6 +67,9 @@ String pctS(num v) => '\u2066${pct(v)}%\u2069*';
 String _isoPct(String s) => s.replaceAllMapped(RegExp(r'\d+(?:\.\d+)?%'), (m) => '\u2066${m[0]}\u2069');
 
 /// A level name after «لتصبح»: the accusative (مؤثر → مؤثراً) for a one-word name that can take it.
+String _levelName(BizProgramme p, int level) =>
+    p.levels.where((l) => l.level == level).firstOrNull?.name ?? const {2: 'مؤثر', 3: 'شريك'}[level] ?? '';
+
 String _asPredicate(String name) {
   final n = name.trim();
   if (n.contains(' ') || n.isEmpty || RegExp(r'[ةاىءًٌٍ]$').hasMatch(n)) return n;
@@ -1316,7 +1319,8 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
   final p = hub.programme!;
   final active = hub.member?.active ?? false;
   final now = DateTime.now();
-  final reset = DateTime(now.year, now.month + 1, 1);
+  // The server says when her cycle ends (a short first month runs to the end of the next one, Emad 22 Dec).
+  final reset = month.resetsOn ?? DateTime(now.year, now.month + 1, 1);
   const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   final next = month.nextAt;
   final near = next != null && month.left > 0 && month.left <= 5;
@@ -1376,6 +1380,19 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
             const SizedBox(width: 6),
             Text('يبدأ العدّ من جديد في ${reset.day} ${months[reset.month - 1]}', style: _t(12.5, FontWeight.w500, ctx.col.ink3)),
           ]),
+          if (month.firstMonth && month.t2 != null && month.t3 != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                  color: _tealSoft.withValues(alpha: ctx.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(12)),
+              child: Text(
+                'شهرك الأول: الأهداف على قدر الأيام المتبقية منه. تصبح ${_asPredicate(_levelName(p, 2))} '
+                'عند ${_countedNewCustomers(month.t2!)}، و${_asPredicate(_levelName(p, 3))} عند ${month.t3}.',
+                style: _t(12.5, FontWeight.w500, ctx.col.ink0, h: 1.45),
+              ),
+            ),
+          ],
           const SizedBox(height: 22),
           Text('المستويات', style: _t(13, FontWeight.w700, ctx.col.ink2)),
           const SizedBox(height: 8),

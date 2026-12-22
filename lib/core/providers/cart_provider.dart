@@ -55,7 +55,7 @@ class CartState {
   double get productSubtotal => subtotal - cardsSubtotal;
   int get cardCount => items.where((i) => i.product.isCard).fold(0, (s, i) => s + i.quantity);
   /// The most cards one order may hold (the server refuses more).
-  static const maxCards = 5;
+  static const maxCards = 10; // Emad 22 Dec (was 5); the server checks it too (Vouchers::MAX_CARDS)
 
   bool get hasVendorFulfilledItems => items.any((i) => !i.product.fulfilledByBaahy);
 
