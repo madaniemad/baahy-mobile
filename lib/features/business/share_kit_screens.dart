@@ -16,6 +16,14 @@ String kitCount(int n) {
   return '$n منتج';
 }
 
+/// «صفحة واحدة» / «صفحتان» / «5 صفحات» / «11 صفحة»: saved categories, brands and stores.
+String _kitPagesCount(int n) => switch (n) {
+      1 => 'صفحة واحدة',
+      2 => 'صفحتان',
+      _ when n % 100 >= 3 && n % 100 <= 10 => '$n صفحات',
+      _ => '$n صفحة',
+    };
+
 /// «صورة واحدة» / «صورتان» / «5 صور» / «11 صورة».
 String kitImages(int n) => switch (n) {
       1 => 'صورة واحدة',
@@ -33,6 +41,12 @@ void _kitToast(BuildContext context, String text, {bool view = false}) {
   }
   final m = ScaffoldMessenger.maybeOf(context);
   if (m == null) return;
+  _kitSnack(m, text,
+      action: view ? SnackBarAction(label: 'عرض', textColor: AppColors.primary, onPressed: () => safePush(context, '/business/picks')) : null);
+}
+
+/// The toast on a messenger taken before an await (the widget that asked may be gone by then, e.g. a removed row).
+void _kitSnack(ScaffoldMessengerState m, String text, {SnackBarAction? action}) {
   m.hideCurrentSnackBar();
   m.showSnackBar(SnackBar(
     behavior: SnackBarBehavior.floating,
@@ -43,7 +57,7 @@ void _kitToast(BuildContext context, String text, {bool view = false}) {
       const SizedBox(width: 8),
       Expanded(child: Text(text, style: _t(13.5, FontWeight.w600, Colors.white))),
     ]),
-    action: view ? SnackBarAction(label: 'عرض', textColor: AppColors.primary, onPressed: () => safePush(context, '/business/picks')) : null,
+    action: action,
   ));
 }
 
@@ -98,8 +112,12 @@ KitProduct kitProductOf(Product p, {bool ar = true}) {
       oldPrice: sale != null ? p.price.round() : null,
       name: bizCleanName(ar ? p.nameAr : p.name),
       image: p.images.isNotEmpty ? p.images.first : null,
-      images: p.images.take(4).toList());
+      images: p.images.take(4).toList(),
+      hasSizes: p.variations.map((v) => (v.salePrice ?? v.price).round()).toSet().length > 1);
 }
+
+/// «120 د.ل», or «من 120 د.ل» when its sizes cost different amounts.
+String _kitLyd(BuildContext c, KitProduct p) => p.hasSizes ? 'من ${_lyd(c, p.price)}' : _lyd(c, p.price);
 
 // ── Save a product («احفظ في مختاراتي», kit-1 #1) ───────────────────────────────────────────────────────────
 
@@ -124,7 +142,8 @@ class _KitSaveSheetState extends ConsumerState<_KitSaveSheet> {
   String? _error;
 
   Future<void> _newList() async {
-    final name = await _askName(context, title: 'قائمة جديدة');
+    final name = await _askName(context,
+        title: 'قائمة جديدة', taken: (v) => ref.read(kitMineProvider).valueOrNull?.nameTaken(v) ?? false);
     if (name == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -296,30 +315,40 @@ class _Thumbs extends StatelessWidget {
   }
 }
 
-Future<String?> _askName(BuildContext context, {required String title, String initial = ''}) {
+/// A list's name, emoji removed (they draw as «?» boxes on the posts). [taken] refuses a name another list has.
+Future<String?> _askName(BuildContext context, {required String title, String initial = '', bool Function(String name)? taken}) {
   final c = TextEditingController(text: initial);
+  String? error;
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: ctx.col.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Text(title, style: _t(18, FontWeight.w800, ctx.col.ink0)),
-      content: TextField(
-        controller: c,
-        autofocus: true,
-        maxLength: 40,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim().isEmpty ? null : v.trim()),
-        decoration: const InputDecoration(hintText: 'مثل: هدايا مميزة', counterText: ''),
-        style: _t(15, FontWeight.w600, ctx.col.ink0),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: Text('إلغاء', style: _t(14, FontWeight.w700, ctx.col.ink2))),
-        TextButton(
-            onPressed: () => Navigator.pop(ctx, c.text.trim().isEmpty ? null : c.text.trim()),
-            child: Text('حفظ', style: _t(14, FontWeight.w800, AppColors.teal700))),
-      ],
-    ),
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+      void done() {
+        final v = bizCleanName(c.text);
+        if (v.isEmpty) return setD(() => error = 'اكتب اسم القائمة');
+        if (taken?.call(v) ?? false) return setD(() => error = 'لديك قائمة بهذا الاسم');
+        Navigator.pop(ctx, v);
+      }
+
+      return AlertDialog(
+        backgroundColor: ctx.col.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title, style: _t(18, FontWeight.w800, ctx.col.ink0)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 40,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => error == null ? null : setD(() => error = null),
+          onSubmitted: (_) => done(),
+          decoration: InputDecoration(hintText: 'مثل: هدايا مميزة', counterText: '', errorText: error),
+          style: _t(15, FontWeight.w600, ctx.col.ink0),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('إلغاء', style: _t(14, FontWeight.w700, ctx.col.ink2))),
+          TextButton(onPressed: done, child: Text('حفظ', style: _t(14, FontWeight.w800, AppColors.teal700))),
+        ],
+      );
+    }),
   );
 }
 
@@ -609,6 +638,7 @@ class _NewListSheet extends ConsumerStatefulWidget {
 class _NewListSheetState extends ConsumerState<_NewListSheet> {
   final _c = TextEditingController();
   bool _busy = false;
+  String? _error;
   static const _ideas = ['هدايا', 'عطور', 'للأطفال', 'عروض', 'للمنزل'];
 
   @override
@@ -618,9 +648,11 @@ class _NewListSheetState extends ConsumerState<_NewListSheet> {
   }
 
   Future<void> _next() async {
+    final name = bizCleanName(_c.text);
+    if (ref.read(kitMineProvider).valueOrNull?.nameTaken(name) ?? false) return setState(() => _error = 'لديك قائمة بهذا الاسم');
     setState(() => _busy = true);
     try {
-      final id = await ref.read(kitMineProvider.notifier).create(_c.text.trim());
+      final id = await ref.read(kitMineProvider.notifier).create(name);
       if (mounted) Navigator.pop(context, id);
     } catch (e) {
       if (mounted) {
@@ -632,7 +664,7 @@ class _NewListSheetState extends ConsumerState<_NewListSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final ok = _c.text.trim().length >= 2;
+    final ok = bizCleanName(_c.text).length >= 2;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
@@ -657,12 +689,13 @@ class _NewListSheetState extends ConsumerState<_NewListSheet> {
               autofocus: true,
               maxLength: 40,
               textInputAction: TextInputAction.next,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => _error = null),
               onSubmitted: (_) => ok && !_busy ? _next() : null,
               style: _t(15, FontWeight.w600, context.col.ink0),
               decoration: InputDecoration(
                 hintText: 'مثل: عطور للهدايا',
                 counterText: '',
+                errorText: _error,
                 suffixIcon: _c.text.isEmpty
                     ? null
                     : IconButton(
@@ -677,9 +710,12 @@ class _NewListSheetState extends ConsumerState<_NewListSheet> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final w in _ideas)
                 GestureDetector(
-                  onTap: () => setState(() => _c
-                    ..text = w
-                    ..selection = TextSelection.collapsed(offset: w.length)),
+                  onTap: () => setState(() {
+                    _error = null;
+                    _c
+                      ..text = w
+                      ..selection = TextSelection.collapsed(offset: w.length);
+                  }),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration:
@@ -817,12 +853,17 @@ class _SavedRow extends ConsumerWidget {
   final KitSaved s;
   const _SavedRow({required this.s});
 
-  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+  /// True once the server removed it. Refused or offline: the row stays (it is still saved) and she is told why.
+  Future<bool> _remove(BuildContext context, WidgetRef ref) async {
+    // The row leaves the tree as soon as the list updates, so the toast goes through the page's messenger.
+    final m = ScaffoldMessenger.maybeOf(context);
     try {
       await ref.read(kitMineProvider.notifier).unsavePage(s.id);
-      if (context.mounted) _kitToast(context, 'أُزيلت ${s.label} من مختاراتي');
+      if (m != null) _kitSnack(m, 'أُزيلت ${s.label} من مختاراتي');
+      return true;
     } catch (e) {
-      if (context.mounted) _kitToast(context, bizError(e, true));
+      if (m != null) _kitSnack(m, bizError(e, true));
+      return false;
     }
   }
 
@@ -835,7 +876,8 @@ class _SavedRow extends ConsumerWidget {
           color: AppColors.danger.withValues(alpha: 0.12),
           child: Text('إزالة', style: _t(14, FontWeight.w800, AppColors.danger)),
         ),
-        onDismissed: (_) => _remove(context, ref),
+        // Removed only when the server says so; otherwise the row slides back (offline it was hidden though still saved).
+        confirmDismiss: (_) => _remove(context, ref),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onLongPress: () async {
@@ -1045,8 +1087,16 @@ class _KitPagesPickerScreenState extends ConsumerState<KitPagesPickerScreen> {
                   : ListView.builder(
                       key: PageStorageKey('kit-pages-$_kind'),
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: rows.length,
+                      // The server sends the first 80 (KitPages limit): say how to reach the rest.
+                      itemCount: rows.length + (rows.length >= 80 ? 1 : 0),
                       itemBuilder: (_, i) {
+                        if (i >= rows.length) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Text('تظهر أول ${rows.length} نتيجة. ابحث بالاسم لعرض المزيد',
+                                textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink3)),
+                          );
+                        }
                         final p = rows[i];
                         final s = m?.savedPage(_kind, p.ref);
                         return _PickPageRow(
@@ -1059,7 +1109,7 @@ class _KitPagesPickerScreenState extends ConsumerState<KitPagesPickerScreen> {
             if (count > 0)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text('حُفظت $count في «الأقسام والعلامات»',
+                child: Text('حُفظت ${_kitPagesCount(count)} في «الأقسام والعلامات»',
                     textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink2)),
               ),
             _PrimaryButton(label: 'تم', onTap: () => context.canPop() ? context.pop() : context.go('/business/picks')),
@@ -1156,13 +1206,28 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final m = ref.watch(kitMineProvider).valueOrNull;
+    final mine = ref.watch(kitMineProvider);
+    final m = mine.valueOrNull;
     final l = m?.list(widget.id);
     if (m != null && l == null) {
       return Scaffold(
           appBar: AppBar(), body: Center(child: Text('لم تعد هذه القائمة موجودة', style: _t(15, FontWeight.w700, context.col.ink2))));
     }
-    if (l == null) return const Scaffold(body: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+    if (l == null) {
+      // «مختاراتي» did not load (offline): a way back and a retry, not a spinner for ever.
+      return Scaffold(
+        backgroundColor: context.col.bg,
+        appBar: _kitBar(context, 'مختاراتي'),
+        body: Center(
+          child: mine.hasError
+              ? Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(bizError(mine.error!, true), textAlign: TextAlign.center, style: _t(14, FontWeight.w600, context.col.ink2)),
+                  TextButton(onPressed: () => ref.read(kitMineProvider.notifier).load(), child: const Text('إعادة المحاولة')),
+                ])
+              : const CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
     final items = _items ?? l.items;
     final max = m!.maxItems;
     final n = ref.read(kitMineProvider.notifier);
@@ -1173,7 +1238,7 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
           icon: Icon(Icons.more_horiz_rounded, color: context.col.ink0),
           onSelected: (v) async {
             if (v == 'rename') {
-              final name = await _askName(context, title: 'اسم القائمة', initial: l.name);
+              final name = await _askName(context, title: 'اسم القائمة', initial: l.name, taken: (v) => ref.read(kitMineProvider).valueOrNull?.nameTaken(v, except: l.id) ?? false);
               if (name != null) await _do(() => n.updateList(l.id, name: name));
             } else if (v == 'delete') {
               final ok = await showDialog<bool>(
@@ -1189,9 +1254,13 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                   ],
                 ),
               );
-              if (ok == true) {
-                await _do(() => n.deleteList(l.id));
+              if (ok != true) return;
+              // The screen closes only once the list is really deleted; refused or offline, she stays on it and is told.
+              try {
+                await n.deleteList(l.id);
                 if (context.mounted) Navigator.of(context).maybePop();
+              } catch (e) {
+                if (context.mounted) _kitToast(context, bizError(e, true));
               }
             }
           },
@@ -1253,7 +1322,7 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
                             Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w600, context.col.ink0, h: 1.35)),
                             const SizedBox(height: 3),
                             p.available
-                                ? Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0))
+                                ? Text(_kitLyd(context, p), style: _t(15, FontWeight.w900, context.col.ink0))
                                 : Text('غير متوفر حالياً، لن يظهر في المنشور', style: _t(12, FontWeight.w600, AppColors.danger)),
                           ]),
                         ),
@@ -1289,6 +1358,11 @@ class _KitListScreenState extends ConsumerState<KitListScreen> {
 Future<void> openKitShare(BuildContext context, KitWhat? what, {KitShop? shop, List<KitProduct>? shopItems}) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => KitShareScreen(what: what, shop: shop, shopItems: shopItems)));
 
+/// A single product's photo did not load: no post is made (it would be a blank tile).
+class _KitPhotoMissing implements Exception {
+  const _KitPhotoMissing();
+}
+
 class _Fmt {
   final String id, title, sub;
   final IconData icon;
@@ -1301,6 +1375,7 @@ const _fmtPost11 = _Fmt('post11', 'منشور مربع 1:1', 'منتج واحد 
 const _fmtGrid = _Fmt('grid', 'شبكة منتجات', '2 أو 4 أو 6 منتجات في صورة واحدة', Icons.grid_view_rounded);
 const _fmtCarousel = _Fmt('carousel', 'عرض شرائح', 'غلاف، ثم منتج في كل شريحة، ثم الكود', Icons.view_carousel_outlined);
 const _fmtStory = _Fmt('story', 'ستوري وحالة واتساب 9:16', 'صورة طولية', Icons.smartphone_rounded);
+const _fmtStoryEach = _Fmt('story', 'ستوري وحالة واتساب 9:16', 'قصة طولية لكل منتج', Icons.smartphone_rounded);
 const _fmtPhotos = _Fmt('photos', 'صور المنتجات والنص فقط', 'لمن يصمم منشوراته بنفسه', Icons.photo_library_outlined);
 
 class KitShareScreen extends ConsumerStatefulWidget {
@@ -1365,7 +1440,9 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     final n = d.products.length;
     if (_reseller) return [_fmtPost45, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtPhotos];
     if (d.kind == 'product') return [_fmtPost45, _fmtPost11, _fmtStory, _fmtPhotos];
-    if (d.kind == 'list') return [_fmtPost45, _fmtPost11, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, _fmtStory, _fmtPhotos];
+    if (d.kind == 'list') {
+      return [_fmtPost45, _fmtPost11, if (n >= 2) _fmtGrid, if (n >= 2) _fmtCarousel, n >= 2 ? _fmtStoryEach : _fmtStory, _fmtPhotos];
+    }
     // The «download Baahy» advert (spec v2): a 4:5 post or a 9:16 story, in the style she picks.
     if (d.kind == 'app') return const [_fmtPostPage, _fmtStory];
     // Category / brand / store / app / offer: the 4:5 post is one picture of the whole thing, not one per product.
@@ -1391,7 +1468,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     final shop = widget.shop;
     if (shop != null) {
       return switch (_fmt) {
-        'grid' => [KitShopGrid(shop: shop, items: ps.take(_gridN).toList(), title: d.title, showPrice: _showPrice)],
+        'grid' => [KitShopGrid(shop: shop, items: ps.take(_gridCount(ps.length)).toList(), title: d.title, showPrice: _showPrice)],
         'carousel' => [for (final p in ps) KitShopOne(shop: shop, p: p, showPrice: _showPrice), KitShopClose(shop: shop)],
         _ => [for (final p in ps) KitShopOne(shop: shop, p: p, showPrice: _showPrice)],
       };
@@ -1405,7 +1482,9 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
         }
         return [for (final p in ps) KitPostOne(d: d, p: p, style: _style, square: _fmt == 'post11', showName: name, showPrice: _showPrice)];
       case 'grid':
-        return [KitPostGrid(d: d, items: ps.take(_gridN).toList(), title: d.title, style: _style, showName: name, showPrice: _showPrice)];
+        return [
+          KitPostGrid(d: d, items: ps.take(_gridCount(ps.length)).toList(), title: d.title, style: _style, showName: name, showPrice: _showPrice)
+        ];
       case 'carousel':
         return [
           KitCarCover(d: d, title: d.title, subtitle: d.subtitle, showName: name),
@@ -1426,18 +1505,59 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   String _key() =>
       '$_fmt|$_gridN|$_style|$_showPrice|$_showName|${_title.text}|${_what?.kind}:${_what?.ref}|${ref.read(advStyleProvider).name}';
 
+  /// The post data the saved pictures were drawn from (products whose photo did not load are left out) and what was
+  /// left out, for the caption sheet.
+  KitData? _drawn;
+  String? _dropNote;
+
+  /// Loads the photos; answers the ones that failed twice (one retry: a blip should not cost a product).
+  Future<Set<String>> _precachePhotos(Set<String> urls) async {
+    Future<Set<String>> pass(Iterable<String> us) async {
+      final bad = <String>{};
+      await Future.wait([
+        for (final u in us) precacheImage(CachedNetworkImageProvider(u), context, onError: (_, __) => bad.add(u)),
+      ]);
+      return bad;
+    }
+
+    final first = await pass(urls);
+    if (first.isEmpty || !mounted) return first;
+    return pass(first);
+  }
+
   /// Draws every slide and saves it (1080 px wide). Cached until something on the post changes.
+  /// A product whose photo does not load is never exported as a blank tile: it is left out of the post (and the
+  /// caption); a single product without its photo throws [_KitPhotoMissing].
   Future<List<String>> _render(KitData d) async {
     final key = _key();
     if (_files != null && _filesKey == key) return _files!;
-    final slides = _slides(d);
     // Photos first, so every slide is drawn with its pictures (a slide drawn before its photo arrives is blank).
     final urls = <String>{
       for (final p in d.products.take(10)) Product.resolveImageUrl(p.image) ?? '',
       Product.resolveImageUrl(widget.shop?.logo) ?? '',
     }..remove('');
+    final failed = await _precachePhotos(urls);
+    if (!mounted) return const [];
+    var drawn = d;
+    String? note;
+    if (d.kind != 'app') {
+      bool ok(KitProduct p) {
+        final u = Product.resolveImageUrl(p.image);
+        return u != null && !failed.contains(u);
+      }
+
+      final all = d.products.take(10).toList();
+      final kept = all.where(ok).toList();
+      final lost = all.length - kept.length;
+      if (lost > 0) {
+        if (kept.isEmpty || d.kind == 'product') throw const _KitPhotoMissing();
+        // A list's subtitle counts all its products: not true of this post any more.
+        drawn = d.withProducts(kept, keepSubtitle: d.kind != 'list');
+        note = 'تعذّر تحميل بعض الصور، فلم يُضف إلى المنشور: ${kitCount(lost)}';
+      }
+    }
+    final slides = _slides(drawn);
     await Future.wait([
-      for (final u in urls) precacheImage(CachedNetworkImageProvider(u), context).catchError((_) {}),
       for (final a in const [
         'assets/images/badge_appstore.png',
         'assets/images/badge_googleplay.png',
@@ -1462,14 +1582,32 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       final data = await img.toByteData(format: ui.ImageByteFormat.png);
       img.dispose();
       if (data == null) continue;
-      final f = File('${dir.path}/baahy-post-$stamp-${i + 1}.png');
+      // A neutral name: a reseller's posts are white-label, and the name shows when the file is shared.
+      final f = File('${dir.path}/post-$stamp-${i + 1}.png');
       await f.writeAsBytes(data.buffer.asUint8List());
       out.add(f.path);
     }
     if (mounted) setState(() => _capSlide = null);
     _files = out;
     _filesKey = key;
+    _drawn = drawn;
+    _dropNote = note;
     return out;
+  }
+
+  /// What the caption describes: the products the pictures show (a grid shows 2 / 4 / 6 of them).
+  KitData _captionData(KitData d) {
+    final drawn = _drawn ?? d;
+    final n = _gridCount(drawn.products.length);
+    if (_fmt != 'grid' || drawn.products.length <= n) return drawn;
+    return drawn.withProducts(drawn.products.take(n).toList(), keepSubtitle: drawn.kind != 'list');
+  }
+
+  /// How many the grid shows: the chosen 2 / 4 / 6, or fewer (an even number) when products were left out because
+  /// their photo did not load, so the grid never has a hole.
+  int _gridCount(int available) {
+    if (available >= _gridN) return _gridN;
+    return available > 1 && available.isOdd ? available - 1 : available;
   }
 
   void _pickWhat(String kind) async {
@@ -1525,13 +1663,17 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   Future<void> _openCaption(KitData d) async {
     setState(() => _busy = true);
     List<String> files = const [];
+    var missing = false;
     try {
       files = await _render(d);
+    } on _KitPhotoMissing {
+      missing = true;
     } catch (_) {}
     if (!mounted) return;
     setState(() => _busy = false);
     if (files.isEmpty) {
-      _kitToast(context, 'تعذّر تجهيز الصور، حاول مرة أخرى');
+      _kitToast(context,
+          missing ? 'تعذّر تحميل صورة المنتج، تحقق من الاتصال وحاول مرة أخرى' : 'تعذّر تجهيز الصور، حاول مرة أخرى');
       return;
     }
     await showModalBottomSheet(
@@ -1539,7 +1681,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       isScrollControlled: true,
       backgroundColor: context.col.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => _CaptionSheet(d: d, files: files, showPrice: _showPrice, shop: widget.shop, format: _fmt, what: _what),
+      builder: (_) => _CaptionSheet(
+          d: _captionData(d), files: files, showPrice: _showPrice, shop: widget.shop, format: _fmt, what: _what, note: _dropNote),
     );
   }
 
@@ -1775,6 +1918,13 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
         const SizedBox(height: 2),
         Center(child: Text(kitImages(slides.length), style: _t(12, FontWeight.w600, context.col.ink3))),
       ],
+      // The grid shows 2 / 4 / 6 of the list: say so (the caption names only those).
+      if (_fmt == 'grid' && d.products.take(10).length > _gridN) ...[
+        const SizedBox(height: 8),
+        Center(
+            child: Text('تعرض الشبكة $_gridN من ${kitCount(d.products.take(10).length)}',
+                style: _t(12.5, FontWeight.w600, context.col.ink2))),
+      ],
       if (d.kind == 'app') ...[
         const SizedBox(height: 16),
         AdvStylePicker(
@@ -1842,7 +1992,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       ],
       if (!_reseller) ...[
         const SizedBox(height: 10),
-        Text('كودك $code ورمز QR يظهران دائماً على المنشور',
+        // The carousel prints them on its closing slide only.
+        Text(_fmt == 'carousel' ? 'كودك $code ورمز QR في الشريحة الأخيرة' : 'كودك $code ورمز QR يظهران دائماً على المنشور',
             textAlign: TextAlign.center, style: _t(12.5, FontWeight.w500, context.col.ink3)),
       ],
     ]);
@@ -1942,7 +2093,7 @@ class _WhatPicker extends StatelessWidget {
       for (final l in mine.lists) {
         for (final p in l.available) {
           if (!seen.add(p.id)) continue;
-          rows.add(_row(context, _Thumbs(items: [p], size: 48), p.name, _lyd(context, p.price),
+          rows.add(_row(context, _Thumbs(items: [p], size: 48), p.name, _kitLyd(context, p),
               (w: (kind: 'product', ref: '${p.id}'), label: p.name)));
         }
       }
@@ -2032,26 +2183,37 @@ class _WhatPicker extends StatelessWidget {
 
 // ── Captions (kit-2 #4): three tones, copy, share to ──────────────────────────────────────────────────────────
 
+/// A name inside Arabic text, isolated: «Caterpillar» or «adidas» at the start of a line no longer pulls the line
+/// left-to-right and jumbles it once pasted into WhatsApp / Facebook (audit 22 Dec).
+String _kitIso(String s) => '\u2068$s\u2069';
+
+/// Every line starts right-to-left (RLM), whatever its first word, for plain-text apps that guess per line.
+String _kitRtl(String text) => text.split('\n').map((l) => l.isEmpty ? l : '\u200F$l').join('\n');
+
+/// «120 د.ل», or «من 120 د.ل» for a product with sizes at different prices.
+String _kitMoney(KitProduct p) => '${p.hasSizes ? 'من ' : ''}${p.price} د.ل';
+
 /// The post text in one of three tones: short · detailed · with hashtags. Her code first, then the link.
 String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
   final link = d.link.replaceFirst(RegExp(r'^https?://'), '');
   final ps = d.products.take(10).toList();
-  String line(KitProduct p) => '• ${p.name}${price ? ': ${p.price} د.ل' : ''}';
+  String line(KitProduct p) => '• ${_kitIso(p.name)}${price ? ': ${_kitMoney(p)}' : ''}';
+  String priced(KitProduct p) => price ? ' بسعر ${p.hasSizes ? 'يبدأ ' : ''}${_kitMoney(p)}' : '';
   final String head;
   final String cta;
   if (shop != null) {
-    head = d.kind == 'product' ? '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}' : d.title;
-    cta = 'اطلب الآن من ${shop.name}: ${shop.host}\nالدفع عند الاستلام';
+    head = d.kind == 'product' ? '${_kitIso(ps.first.name)}${priced(ps.first)}' : _kitIso(d.title);
+    cta = 'اطلب الآن من ${_kitIso(shop.name)}: ${shop.host}\nالدفع عند الاستلام';
   } else {
     // «\u200E» keeps «10%» in that order once pasted into Facebook / WhatsApp (plain text, no isolation there).
     final dd = '\u200E${pct(d.discount)}';
     head = switch (d.kind) {
-      'product' => '${ps.first.name}${price ? ' بسعر ${ps.first.price} د.ل' : ''}، من تطبيق باهي.',
-      'list' => '${d.title}: ${d.subtitle ?? 'منتجات مختارة من تطبيق باهي'}.',
+      'product' => '${_kitIso(ps.first.name)}${priced(ps.first)}، من تطبيق باهي.',
+      'list' => '${_kitIso(d.title)}: ${d.subtitle ?? 'منتجات مختارة من تطبيق باهي'}.',
       // No counts and no delivery time (Emad, advert v2): the server's subtitle is not used here.
       'app' => 'تطبيق باهي: كل الأقسام من متاجر متعددة في تطبيق واحد.',
       'offer' => 'عرض الطلب الأول من تطبيق باهي.',
-      _ => '${d.title}: ${d.subtitle ?? 'في تطبيق باهي'}.',
+      _ => '${_kitIso(d.title)}: ${d.subtitle ?? 'في تطبيق باهي'}.',
     };
     cta = 'حمّل تطبيق باهي واستخدم كود الخصم ${d.code} لتحصل على خصم $dd%* على أول طلب: $link\n*تطبق الشروط';
   }
@@ -2059,11 +2221,11 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
       d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
   final short = '$head\n$cta';
   final tags = shop == null ? d.hashtags : d.hashtags.where((t) => t != '#باهي').toList();
-  return switch (tone) {
+  return _kitRtl(switch (tone) {
     'detailed' => '$head$detailedBody\n\n$cta',
     'tags' => tags.isEmpty ? short : '$short\n\n${tags.join(' ')}',
     _ => short,
-  };
+  });
 }
 
 /// Saves the files to the phone's Photos. False = no permission (or it failed).
@@ -2086,7 +2248,11 @@ class _CaptionSheet extends StatefulWidget {
   final KitShop? shop;
   final String format;
   final KitWhat? what;
-  const _CaptionSheet({required this.d, required this.files, required this.showPrice, this.shop, required this.format, this.what});
+
+  /// What was left out of the pictures (a photo that did not load), shown under the title.
+  final String? note;
+  const _CaptionSheet(
+      {required this.d, required this.files, required this.showPrice, this.shop, required this.format, this.what, this.note});
   @override
   State<_CaptionSheet> createState() => _CaptionSheetState();
 }
@@ -2115,9 +2281,13 @@ class _CaptionSheetState extends State<_CaptionSheet> {
       // Whatever a phone cannot do directly falls back to the share window (or, for Instagram / TikTok, to
       // «saved to Photos + open the app»).
       final story = widget.format == 'story' && widget.files.isNotEmpty;
+      // The story editors take one picture: a list's stories (one per product) go to Photos with the steps instead of
+      // silently sharing the first one only (audit 22 Dec).
+      final stories = story && widget.files.length > 1;
       final share = ShareParams(files: files, text: text, sharePositionOrigin: origin);
       switch (target) {
         case 'instagram':
+          if (stories) return await _storiesToPhotos('instagram');
           if (story && await DirectShare.story('instagram', widget.files.first, text: text)) return;
           if (!story && await DirectShare.send('instagram', widget.files, text)) {
             if (mounted) _kitToast(context, 'تم نسخ النص، الصقه في الوصف');
@@ -2136,12 +2306,15 @@ class _CaptionSheetState extends State<_CaptionSheet> {
                     : 'اسمح لباهي بحفظ الصور من إعدادات الهاتف');
           }
         case 'facebook':
+          if (stories) return await _storiesToPhotos('facebook');
           if (story && await DirectShare.story('facebook', widget.files.first, text: text)) return;
           if (mounted) _kitToast(context, 'تم نسخ النص، الصقه في المنشور');
           if (await DirectShare.facebookPost(widget.files) || await DirectShare.send('facebook', widget.files, text)) return;
           await SharePlus.instance.share(share);
         default: // whatsapp, other
           if (target == 'whatsapp' && await DirectShare.send('whatsapp', widget.files, text)) return;
+          // iPhone: WhatsApp keeps the pictures but drops the text, which is on the clipboard (as for Facebook).
+          if (target == 'whatsapp' && Platform.isIOS && mounted) _kitToast(context, 'النص منسوخ، الصقه في واتساب');
           await SharePlus.instance.share(share);
       }
     } catch (_) {
@@ -2165,8 +2338,15 @@ class _CaptionSheetState extends State<_CaptionSheet> {
               count: 1,
               direct: () async {
                 if (await DirectShare.instagramPost(file)) return true;
-                await _kitToPhotos([file]);
-                return false;
+                // In Photos: Instagram opens and she picks it there.
+                if (await _kitToPhotos([file])) return false;
+                // Nothing saved (Photos not allowed): never open Instagram empty; the share window instead.
+                if (mounted) {
+                  _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
+                  await SharePlus.instance.share(ShareParams(
+                      files: [XFile(file, mimeType: 'image/png')], text: _text, sharePositionOrigin: _kitOrigin(context)));
+                }
+                return true;
               }));
       return;
     }
@@ -2181,6 +2361,19 @@ class _CaptionSheetState extends State<_CaptionSheet> {
     await showDialog(context: context, builder: (_) => _AppStep(app: app, count: widget.files.length));
   }
 
+  /// A list's stories (one picture each) for Instagram / Facebook: all saved to Photos, then the steps.
+  Future<void> _storiesToPhotos(String app) async {
+    final saved = await _kitToPhotos(widget.files);
+    if (!mounted) return;
+    if (!saved) {
+      _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
+      await SharePlus.instance.share(ShareParams(
+          files: [for (final f in widget.files) XFile(f, mimeType: 'image/png')], text: _text, sharePositionOrigin: _kitOrigin(context)));
+      return;
+    }
+    await showDialog(context: context, builder: (_) => _AppStep(app: app, count: widget.files.length, stories: true));
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Padding(
@@ -2191,6 +2384,10 @@ class _CaptionSheetState extends State<_CaptionSheet> {
                     width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
             const SizedBox(height: 14),
             Text('نص المنشور', style: _t(21, FontWeight.w900, context.col.ink0)),
+            if (widget.note != null) ...[
+              const SizedBox(height: 6),
+              Text(widget.note!, style: _t(13, FontWeight.w600, AppColors.danger, h: 1.5)),
+            ],
             const SizedBox(height: 12),
             Row(children: [
               for (final (k, label) in const [('short', 'قصير'), ('detailed', 'مفصّل'), ('tags', 'مع وسوم')])
@@ -2297,15 +2494,19 @@ class _Target extends StatelessWidget {
 /// Instagram (iPhone posts) and TikTok take no text from other apps: the caption is copied, the pictures are in
 /// Photos (kit-2 #5; TikTok 16 Dec).
 class _AppStep extends StatelessWidget {
-  final String app; // instagram | tiktok
+  final String app; // instagram | tiktok | facebook (stories only)
   final int count;
   /// Saves the picture and opens Instagram's post screen with it; true when done (iPhone, one picture).
   final Future<bool> Function()? direct;
-  const _AppStep({required this.app, required this.count, this.direct});
+
+  /// A list's stories, saved to Photos: one story per picture, posted from the app's story screen.
+  final bool stories;
+  const _AppStep({required this.app, required this.count, this.direct, this.stories = false});
   @override
   Widget build(BuildContext context) {
     final tiktok = app == 'tiktok';
-    final name = tiktok ? 'تيك توك' : 'إنستغرام';
+    final facebook = app == 'facebook';
+    final name = tiktok ? 'تيك توك' : (facebook ? 'فيسبوك' : 'إنستغرام');
     Widget step(int n, String text) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2333,12 +2534,17 @@ class _AppStep extends StatelessWidget {
             child: const Icon(Icons.check_rounded, color: Colors.white, size: 32),
           ),
           const SizedBox(height: 14),
-          Text('تم نسخ النص، الصقه في $name', textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
+          Text(stories ? 'حُفظت ${kitImages(count)} في صورك' : 'تم نسخ النص، الصقه في $name',
+              textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
           const SizedBox(height: 6),
-          Text('$name لا يستقبل النص من التطبيقات الأخرى',
-              textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2)),
+          Text(stories ? '$name يستقبل قصة واحدة من التطبيقات الأخرى، فانشر القصص من صورك' : '$name لا يستقبل النص من التطبيقات الأخرى',
+              textAlign: TextAlign.center, style: _t(13, FontWeight.w500, context.col.ink2, h: 1.5)),
           const SizedBox(height: 16),
-          if (direct != null) ...[
+          if (stories) ...[
+            step(1, 'افتح $name وابدأ قصة جديدة'),
+            step(2, 'اختر الصور من صورك بالترتيب، صورة لكل قصة'),
+            step(3, 'النص منسوخ: الصقه في القصة إن أردت'),
+          ] else if (direct != null) ...[
             step(1, 'اضغط «افتح إنستغرام»، وستظهر الصورة جاهزة للنشر'),
             step(2, 'اضغط «التالي»، ثم اضغط مطولاً في خانة الوصف'),
             step(3, 'اختر «لصق»'),
@@ -2355,7 +2561,11 @@ class _AppStep extends StatelessWidget {
             onTap: () async {
               Navigator.pop(context);
               if (direct != null && await direct!()) return;
-              final tries = tiktok ? ['tiktok://', 'snssdk1233://', 'https://www.tiktok.com/'] : ['instagram://app', 'https://www.instagram.com/'];
+              final tries = tiktok
+                  ? ['tiktok://', 'snssdk1233://', 'https://www.tiktok.com/']
+                  : facebook
+                      ? ['fb://', 'https://www.facebook.com/']
+                      : ['instagram://app', 'https://www.instagram.com/'];
               for (final u in tries) {
                 try {
                   if (await launchUrl(Uri.parse(u), mode: LaunchMode.externalApplication)) return;
@@ -2390,38 +2600,55 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
 
   String get _text {
     final d = widget.d;
-    final lines = d.products.take(10).map((p) => '${p.name}: ${p.price} د.ل').join('\n');
-    if (widget.shop != null) return '$lines\n\nاطلب الآن من ${widget.shop!.name}: ${widget.shop!.host}';
-    return '$lines\n\nكود الخصم: ${d.code} (خصم \u200E${pct(d.discount)}%* على أول طلب في تطبيق باهي، تطبق الشروط)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}';
+    final lines = d.products.take(10).map((p) => '${_kitIso(p.name)}: ${_kitMoney(p)}').join('\n');
+    if (widget.shop != null) return _kitRtl('$lines\n\nاطلب الآن من ${_kitIso(widget.shop!.name)}: ${widget.shop!.host}');
+    return _kitRtl(
+        '$lines\n\nكود الخصم: ${d.code} (خصم \u200E${pct(d.discount)}%* على أول طلب في تطبيق باهي، تطبق الشروط)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}');
   }
 
   Future<void> _save() async {
     if (_on.isEmpty || _busy) return;
     setState(() => _busy = true);
     final paths = <String>[];
+    var failed = 0;
     try {
       final dir = await getTemporaryDirectory();
       final dio = Dio();
       var i = 0;
       for (final img in _all.where(_on.contains)) {
-        final url = Product.resolveImageUrl(img);
-        if (url == null) continue;
-        final res = await dio.get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
-        final bytes = res.data;
-        if (bytes == null) continue;
-        // Photos does not take every format (WebP on older phones): saved as JPEG.
-        final jpg = await compute(_toJpeg, Uint8List.fromList(bytes));
-        if (jpg == null) continue;
-        final f = File('${dir.path}/baahy-photo-${DateTime.now().millisecondsSinceEpoch}-${++i}.jpg');
-        await f.writeAsBytes(jpg);
-        paths.add(f.path);
+        // One photo that does not download is skipped and counted: it no longer stops the others.
+        try {
+          final url = Product.resolveImageUrl(img);
+          if (url == null) throw const FormatException();
+          final res = await dio.get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
+          final bytes = res.data;
+          if (bytes == null) throw const FormatException();
+          // Photos does not take every format (WebP on older phones): saved as JPEG.
+          final jpg = await compute(_toJpeg, Uint8List.fromList(bytes));
+          if (jpg == null) throw const FormatException();
+          // A neutral name (a reseller's photos are white-label).
+          final f = File('${dir.path}/photo-${DateTime.now().millisecondsSinceEpoch}-${++i}.jpg');
+          await f.writeAsBytes(jpg);
+          paths.add(f.path);
+        } catch (_) {
+          failed++;
+        }
       }
       await Clipboard.setData(ClipboardData(text: _text));
-      final ok = paths.isNotEmpty && await _kitToPhotos(paths);
+      if (paths.isEmpty) {
+        if (mounted) _kitToast(context, 'تعذّر تنزيل الصور، تحقق من الاتصال وحاول مرة أخرى');
+        return;
+      }
+      final ok = await _kitToPhotos(paths);
       if (widget.what != null) kitShared('photos', widget.what!);
       if (mounted) {
-        _kitToast(context,
-            ok ? 'حُفظت ${kitImages(paths.length)} في صورك، ونُسخ النص' : 'تعذّر حفظ الصور. اسمح لباهي بحفظ الصور من إعدادات الهاتف');
+        _kitToast(
+            context,
+            !ok
+                ? 'تعذّر حفظ الصور. اسمح لباهي بحفظ الصور من إعدادات الهاتف'
+                : failed == 0
+                    ? 'حُفظت ${kitImages(paths.length)} في صورك، ونُسخ النص'
+                    : 'حُفظت ${kitImages(paths.length)} في صورك، ولم تُنزَّل ${kitImages(failed)} لتعذّر الاتصال. نُسخ النص');
       }
     } catch (_) {
       if (mounted) _kitToast(context, 'تعذّر تنزيل الصور، تحقق من الاتصال وحاول مرة أخرى');
@@ -2622,7 +2849,7 @@ class KitSetScreen extends ConsumerWidget {
                                     style: _t(13, FontWeight.w700, context.col.ink0, h: 1.35)),
                                 const SizedBox(height: 4),
                                 Row(children: [
-                                  Text(_lyd(context, p.price), style: _t(15, FontWeight.w900, context.col.ink0)),
+                                  Text(_kitLyd(context, p), style: _t(15, FontWeight.w900, context.col.ink0)),
                                   if (p.oldPrice != null) ...[
                                     const SizedBox(width: 6),
                                     Text('${p.oldPrice}',

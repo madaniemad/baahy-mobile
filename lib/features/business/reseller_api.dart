@@ -380,9 +380,13 @@ final rsMeProvider = FutureProvider<RsMe>((ref) async {
     // what she was looking at, instead of swapping the dashboard for «غير متاح حالياً» (audit 2026-12-16).
     final code = e.response?.statusCode;
     if (code == 401 || code == 403 || code == 404) return _lastRsMe = RsMe.off;
-    return _lastRsMe ?? RsMe.off;
+    // Nothing seen yet (first open offline): an error the store screen offers to retry, not «غير متاح» (audit 22 Dec).
+    // The hub's entry points read valueOrNull, so they simply stay hidden meanwhile.
+    if (_lastRsMe == null) rethrow;
+    return _lastRsMe!;
   } catch (_) {
-    return _lastRsMe ?? RsMe.off;
+    if (_lastRsMe == null) rethrow;
+    return _lastRsMe!;
   }
 });
 RsMe? _lastRsMe;
@@ -448,6 +452,10 @@ class RsIssue {
   final DateTime? reportBy;
   final int? requestId;
   final String? status, reason, note, replacementNumber, replacementStatus;
+
+  /// Why a request was refused, written for her (server `reason_text`). [note] is the staff record: older servers
+  /// sent it in its place.
+  final String? reasonText;
   const RsIssue(
       {this.canReport = false,
       this.reportBy,
@@ -455,6 +463,7 @@ class RsIssue {
       this.status,
       this.reason,
       this.note,
+      this.reasonText,
       this.replacementNumber,
       this.replacementStatus});
   factory RsIssue.fromJson(Map? j) {
@@ -467,6 +476,7 @@ class RsIssue {
       status: _s(r?['status']),
       reason: _s(r?['reason']),
       note: _s(r?['note']),
+      reasonText: _s(r?['reason_text']),
       replacementNumber: _s(x?['number']),
       replacementStatus: _s(x?['status']),
     );

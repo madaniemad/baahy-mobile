@@ -126,7 +126,10 @@ class KitStoryCollection extends StatelessWidget {
               switch (d.kind) { 'category' => const Color(0xFFFBF3F1), 'brand' => const Color(0xFFF6F3EC), _ => const Color(0xFFF3F1FA) };
           final ps = d.products.take(4).toList();
           final lead = _sharedLead(ps);
-          final tileH = showPrice ? 266.0 : 340.0;
+          // One product: one large tile in the middle, not a half-width tile on one side (audit 22 Dec).
+          final one = ps.length == 1;
+          final tileW = one ? 640.0 : 466.0;
+          final tileH = one ? (showPrice ? 560.0 : 660.0) : (showPrice ? 266.0 : 340.0);
           return Stack(children: [
             ..._storyGround(style, sk, u,
                 whiteGrad: LinearGradient(
@@ -136,16 +139,18 @@ class KitStoryCollection extends StatelessWidget {
               left: u(60),
               top: u(showName ? 660 : 600),
               width: u(960),
-              child: Wrap(spacing: u(28), runSpacing: u(28), children: [
+              // Centred rows: three products put the third in the middle, not under one side.
+              child: Wrap(alignment: WrapAlignment.center, spacing: u(28), runSpacing: u(28), children: [
                 for (final p in ps)
                   SizedBox(
-                    width: u(466),
+                    width: u(tileW),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      _KitTile(image: p.image, w: u(466), h: u(tileH), r: u(30), pad: 0.05, u: u, shadow: _storyTileShadow(sk, u)),
+                      _KitTile(image: p.image, w: u(tileW), h: u(tileH), r: u(30), pad: 0.05, u: u, shadow: _storyTileShadow(sk, u)),
                       if (showPrice) ...[
                         SizedBox(height: u(10)),
-                        Text(_storyCaption(p.name, lead), maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(26), FontWeight.w500, sk.mute)),
-                        _kitPrice(p, u(38), sk.ink, sk.mute),
+                        Text(_storyCaption(p.name, lead),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(u(one ? 32 : 26), FontWeight.w500, sk.mute)),
+                        _kitPrice(p, u(one ? 48 : 38), sk.ink, sk.mute),
                       ],
                     ]),
                   ),
@@ -197,7 +202,7 @@ class KitStoryOffer extends StatelessWidget {
                 ),
                 Transform.translate(
                   offset: Offset(0, -u(66)),
-                  child: Text('للعملاء الجدد · من تطبيق باهي', textAlign: TextAlign.center, style: _t(u(44), FontWeight.w500, sk.ink)),
+                  child: Text('للعملاء الجدد · *تطبق الشروط', textAlign: TextAlign.center, style: _t(u(44), FontWeight.w500, sk.ink)),
                 ),
               ]),
             ),
@@ -300,15 +305,31 @@ class KitStoryCode extends StatelessWidget {
                 ],
               ]),
             ),
-            Positioned(
-              left: u(60),
-              top: u(showName ? 820 : 760),
-              width: u(960),
-              child: Wrap(spacing: u(24), runSpacing: u(24), children: [
-                for (final p in d.products.take(6))
-                  _KitTile(image: p.image, w: u(304), h: u(250), r: u(26), pad: 0.08, u: u, shadow: _storyTileShadow(sk, u)),
-              ]),
-            ),
+            if (d.products.isNotEmpty)
+              Positioned(
+                left: u(60),
+                top: u(showName ? 820 : 760),
+                width: u(960),
+                child: Wrap(spacing: u(24), runSpacing: u(24), children: [
+                  for (final p in d.products.take(6))
+                    _KitTile(image: p.image, w: u(304), h: u(250), r: u(26), pad: 0.08, u: u, shadow: _storyTileShadow(sk, u)),
+                ]),
+              )
+            else
+              // No products (the advert's offline fallback): the offer fills the middle instead of an empty band.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: u(showName ? 820 : 760),
+                child: Column(children: [
+                  Text('خصم على طلبك الأول', textAlign: TextAlign.center, style: _t(u(64), FontWeight.w700, sk.ink)),
+                  Text(pctS(d.discount),
+                      textAlign: TextAlign.center,
+                      style: _t(u(240), FontWeight.w800, light ? (sk.dark ? _kTiffany : Colors.white) : _kTealDark, h: 1.1)
+                          .copyWith(letterSpacing: -u(8))),
+                  Text('للعملاء الجدد · *تطبق الشروط', textAlign: TextAlign.center, style: _t(u(40), FontWeight.w500, sk.ink)),
+                ]),
+              ),
             Positioned(
                 left: u(60), top: u(1330), child: _storyCta(d, style == KitStyle.tiffany ? _skOf(KitStyle.white, u) : sk, u)),
           ]);
