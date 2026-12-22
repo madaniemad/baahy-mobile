@@ -218,6 +218,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
               label: context.tr('الإرجاعات والاسترداد', 'Returns & Refunds'),
               onTap: () => safePush(context, '/return-policy'),
             ),
+            // Every request and our replies; the only way to write to us (Emad 2026-12-22).
+            _MenuRow(
+              icon: Icons.forum_outlined,
+              label: context.tr('طلبات المساعدة', 'Help requests'),
+              onTap: () => safePush(context, '/help-requests'),
+            ),
           ]),
 
           // ── Birthday row ──────────────────────────────────────────────────

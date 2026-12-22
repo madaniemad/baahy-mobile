@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../../../core/providers/app_pages_provider.dart';
+import '../../../core/providers/auth_provider.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -9,21 +8,10 @@ import '../../../shared/theme/app_theme.dart';
 class ContactScreen extends ConsumerWidget {
   const ContactScreen({super.key});
 
-  Future<void> _openWhatsapp(String number) async {
-    final clean = number.replaceAll(RegExp(r'\D'), '');
-    final uri = Uri.parse('https://wa.me/$clean');
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
-  Future<void> _openEmail(String email) async {
-    final uri = Uri.parse('mailto:$email');
-    await launchUrl(uri);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pages = ref.watch(appPagesProvider);
     final isAr = context.isAr;
+    final signedIn = ref.watch(authProvider).isLoggedIn;
 
     return Scaffold(
       backgroundColor: context.col.bg,
@@ -70,8 +58,19 @@ class ContactScreen extends ConsumerWidget {
           ),
 
           // ── Self-service first (Emad, 2026-10-18) ─────────────────────────
-          // Order problems are filed on the order itself, then the assistant; WhatsApp and
-          // email come last, as buttons only — the number is never printed.
+          // Customers write to us ONLY through help requests (Emad 2026-12-22): no WhatsApp, no email.
+          _ContactCard(
+            icon: Icons.forum_outlined,
+            color: AppColors.primary,
+            bgColor: AppColors.primary.withValues(alpha: 0.10),
+            darkBgColor: AppColors.primary.withValues(alpha: 0.18),
+            label: isAr ? 'طلبات المساعدة' : 'Help requests',
+            subtitle: isAr
+                ? 'طلباتك وردودنا عليها، وأرسل طلباً جديداً أو تابع طلباً سابقاً'
+                : 'Your requests and our replies; send a new one or follow up',
+            onTap: () => safePush(context, signedIn ? '/help-requests' : '/signin'),
+          ),
+          const SizedBox(height: 10),
           _ContactCard(
             icon: Icons.receipt_long_rounded,
             color: AppColors.primary,
@@ -104,46 +103,6 @@ class ContactScreen extends ConsumerWidget {
             onTap: () => safePush(context, '/faq'),
           ),
 
-          // ── Last resort ───────────────────────────────────────────────────
-          if (pages.contactWhatsapp.isNotEmpty || pages.contactEmail.isNotEmpty) ...[
-            const SizedBox(height: 26),
-            Text(isAr ? 'ما زلت تحتاج مساعدة؟' : 'Still need help?',
-                style: TextStyle(
-                    fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontWeight: FontWeight.w700,
-                    fontSize: 13, color: context.col.ink3)),
-            const SizedBox(height: 10),
-            Row(children: [
-              if (pages.contactWhatsapp.isNotEmpty)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openWhatsapp(pages.contactWhatsapp),
-                    icon: const Icon(Icons.chat_rounded, size: 18, color: Color(0xFF25D366)),
-                    label: Text(context.s.whatsappLabel,
-                        style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
-                            fontWeight: FontWeight.w700, color: context.col.ink0)),
-                    style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        side: BorderSide(color: context.col.border),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                  ),
-                ),
-              if (pages.contactWhatsapp.isNotEmpty && pages.contactEmail.isNotEmpty) const SizedBox(width: 10),
-              if (pages.contactEmail.isNotEmpty)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openEmail(pages.contactEmail),
-                    icon: const Icon(Icons.email_rounded, size: 18, color: Color(0xFF6366F1)),
-                    label: Text(context.s.emailLabel,
-                        style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'],
-                            fontWeight: FontWeight.w700, color: context.col.ink0)),
-                    style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        side: BorderSide(color: context.col.border),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                  ),
-                ),
-            ]),
-          ],
         ],
       ),
     );

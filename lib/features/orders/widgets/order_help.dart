@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
 import '../../map/map_location_picker.dart';
 import '../../../core/utils/l10n.dart';
+import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
 
 /// "Need help?" on an order (Emad, 2026-10-18): self-service first, the assistant second,
@@ -516,31 +517,55 @@ class HelpRequestsCard extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Text(r['details'].toString(), style: TextStyle(fontSize: 12.5, color: context.col.ink2)),
                 ],
-                // Every message from Baahy, oldest first (2026-11-10); older servers send only staff_reply.
-                for (final body in (r['messages'] is List && (r['messages'] as List).isNotEmpty)
-                    ? [for (final m in r['messages'] as List) if (m is Map && (m['body'] ?? '').toString().isNotEmpty) m['body'].toString()]
-                    : [if ((r['staff_reply'] ?? '').toString().isNotEmpty) r['staff_reply'].toString()]) ...[
+                // The whole conversation, oldest first: theirs and ours (5.0.52 «thread»); older servers send only our messages.
+                for (final m in (r['thread'] is List
+                    ? [for (final x in r['thread'] as List) if (x is Map && (x['body'] ?? '').toString().isNotEmpty) x]
+                    : (r['messages'] is List && (r['messages'] as List).isNotEmpty)
+                        ? [for (final x in r['messages'] as List) if (x is Map && (x['body'] ?? '').toString().isNotEmpty) {'from': 'baahy', 'body': x['body']}]
+                        : [if ((r['staff_reply'] ?? '').toString().isNotEmpty) {'from': 'baahy', 'body': r['staff_reply']}])) ...[
                   const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(10)),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${context.tr('ردّ باهي', 'Baahy')}: $body',
-                          style: TextStyle(fontSize: 12.5, height: 1.45, color: context.col.ink0)),
-                      for (final link in RegExp(r'https?://[^\s]+').allMatches(body).map((m) => m.group(0)!))
-                        TextButton.icon(
-                          onPressed: () => launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                          label: Text(link.contains('/pay/')
-                              ? context.tr('افتح صفحة الدفع', 'Open the payment page')
-                              : context.tr('افتح الرابط', 'Open the link')),
-                          style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: AppColors.primary),
-                        ),
-                    ]),
-                  ),
+                  Builder(builder: (context) {
+                    final mine = m['from'] == 'customer';
+                    final body = m['body'].toString();
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          color: mine ? context.col.surfaceSoft : AppColors.primary.withValues(alpha: 0.07),
+                          borderRadius: BorderRadius.circular(10)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${mine ? context.tr('أنت', 'You') : context.tr('ردّ باهي', 'Baahy')}: $body',
+                            style: TextStyle(fontSize: 12.5, height: 1.45, color: context.col.ink0)),
+                        if (!mine)
+                          for (final link in RegExp(r'https?://[^\s]+').allMatches(body).map((m) => m.group(0)!))
+                            TextButton.icon(
+                              onPressed: () => launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication),
+                              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                              label: Text(link.contains('/pay/')
+                                  ? context.tr('افتح صفحة الدفع', 'Open the payment page')
+                                  : context.tr('افتح الرابط', 'Open the link')),
+                              style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: AppColors.primary),
+                            ),
+                      ]),
+                    );
+                  }),
                 ],
+                // Follow up on the same request (Emad 2026-12-22), never a new one or WhatsApp.
+                if (r['thread'] is List)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        await safePush(context, '/help-requests/${r['id']}');
+                        ref.invalidate(orderHelpProvider(orderId));
+                      },
+                      icon: const Icon(Icons.forum_outlined, size: 17),
+                      label: Text(r['can_reply'] == true
+                          ? context.tr('المحادثة والرد', 'Conversation & reply')
+                          : context.tr('عرض المحادثة', 'View conversation')),
+                      style: TextButton.styleFrom(foregroundColor: AppColors.primary, padding: const EdgeInsets.only(top: 6)),
+                    ),
+                  ),
               ]);
             }),
           ],

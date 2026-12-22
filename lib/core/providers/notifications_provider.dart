@@ -28,7 +28,7 @@ class AppNotification {
     type: j['type'],
     data: j['data'] is Map ? Map<String, dynamic>.from(j['data']) : null,
     isRead: j['is_read'] == true || j['is_read'] == 1,
-    createdAt: DateTime.tryParse(j['created_at'] ?? '') ?? DateTime.now(),
+    createdAt: DateTime.tryParse(j['created_at'] ?? '')?.toLocal() ?? DateTime.now(), // the server sends UTC: show phone time (it read 2 h early)
   );
 }
 

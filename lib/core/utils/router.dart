@@ -40,6 +40,7 @@ import '../../features/account/screens/policy_screen.dart';
 import '../../features/account/screens/return_policy_screen.dart';
 import '../../features/account/screens/faq_screen.dart';
 import '../../features/account/screens/contact_screen.dart';
+import '../../features/support/help_requests_screens.dart';
 import '../../features/vendor/screens/vendor_store_screen.dart';
 import '../../features/campaign/screens/campaign_screen.dart';
 import '../models/campaign.dart';
@@ -314,6 +315,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/terms',         builder: (_, __) => const PolicyScreen(type: PolicyType.terms)),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/faq',           builder: (_, __) => const FaqScreen()),
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/contact',       builder: (_, __) => const ContactScreen()),
+      // «طلبات المساعدة» (Emad 2026-12-22): the only way customers write to us. 'new' before ':id'.
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/help-requests', builder: (_, __) => const HelpRequestsScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/help-requests/new', builder: (_, __) => const NewGeneralHelpRequestScreen()),
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/help-requests/:id', builder: (ctx, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        return id == null ? const HelpRequestsScreen() : HelpRequestThreadScreen(id: id);
+      }),
       // Campaign page (Baahy Friday and later ones): ?vendor= / ?category= pre-filter the grid.
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/campaign/:slug', builder: (ctx, state) {
         final slug = state.pathParameters['slug'] ?? '';

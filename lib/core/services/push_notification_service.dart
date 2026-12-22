@@ -133,6 +133,12 @@ class NotificationTarget {
     final app = appRoute(d);
     if (app != null) return app;
     switch (type) {
+      // A reply on her help request opens the conversation, from a push and from the bell (5.0.52).
+      case 'help_request':
+        final hid = _val(d, 'help_request_id');
+        if (hid != null) return '/help-requests/$hid';
+        final oid = _val(d, 'order_id');
+        return oid != null ? '/orders/$oid' : '/help-requests';
       // Cart / checkout abandonment reminders. abandoned_offer carries a coupon; the server has
       // never sent `abandoned_cart` (the bell looked for it), it sends cart_abandoned.
       case 'abandoned_offer':
@@ -600,8 +606,11 @@ class PushNotificationService {
       // Staff answered her "Need help?" request on an order (2026-10-18).
       // (delivery_attempt_failed / delivery_postponed are in typedRoute.)
       case 'help_request':
+        // The conversation itself (5.0.52, where she can reply); a general request has no order.
+        final hid = data['help_request_id']?.toString();
+        if (hid != null && hid.isNotEmpty) return '/help-requests/$hid';
         final oid = data['order_id']?.toString();
-        return oid != null ? '/orders/$oid' : '/orders';
+        return (oid != null && oid.isNotEmpty) ? '/orders/$oid' : '/help-requests';
       // Deal of the day → open the featured product (backend sends product_id)
       case 'deal_of_the_day':
         final pid = data['product_id']?.toString();

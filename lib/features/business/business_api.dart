@@ -36,8 +36,8 @@ BizHub _demoHub() => BizHub.fromJson({
       ],
       'programme': {
         'levels': [
-          {'level': 1, 'name': 'مسوّق', 'from': 1, 'to': 29, 'rate': 10, 'repeat_rate': null},
-          {'level': 2, 'name': 'مؤثر', 'from': 30, 'to': 99, 'rate': 15, 'repeat_rate': null},
+          {'level': 1, 'name': 'مسوّق', 'from': 1, 'to': 49, 'rate': 10, 'repeat_rate': null},
+          {'level': 2, 'name': 'مؤثر', 'from': 50, 'to': 99, 'rate': 15, 'repeat_rate': null},
           {'level': 3, 'name': 'شريك', 'from': 100, 'to': null, 'rate': 15, 'repeat_rate': 5},
         ],
         'customer_discount': 10,
@@ -77,7 +77,7 @@ BizHub _demoHub() => BizHub.fromJson({
                 'level': 1,
                 'level_name': 'مسوّق',
                 'rate': 10,
-                'next_level_at': 30,
+                'next_level_at': 50,
                 'left': 27,
                 'next_level_name': 'مؤثر',
                 'next_rate': 15

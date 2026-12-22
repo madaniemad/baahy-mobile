@@ -949,26 +949,29 @@ class _LevelsCard extends StatelessWidget {
           if (i > 0) Divider(height: 1, color: context.col.border),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(p.levels[i].name, style: _t(16, FontWeight.w800, context.col.ink0)),
-                  const SizedBox(height: 2),
-                  Text(_levelRange(p.levels[i]), style: _t(12.5, FontWeight.w500, context.col.ink3)),
-                ]),
-              ),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p.levels[i].name, style: _t(16, FontWeight.w800, context.col.ink0)),
+                    const SizedBox(height: 2),
+                    Text(_levelRange(p.levels[i]), style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                  ]),
+                ),
                 Text.rich(TextSpan(children: [
                   TextSpan(text: 'حتى ', style: _t(15, FontWeight.w700, i == 0 ? context.col.ink0 : _tealDeep)),
                   TextSpan(text: pctL(p.levels[i].rate), style: _t(22, FontWeight.w900, i == 0 ? context.col.ink0 : _tealDeep)),
                 ])),
-                if (p.levels[i].repeatRate != null && p.levels[i].repeatRate! > 0)
-                  Text.rich(TextSpan(style: _t(11.5, FontWeight.w500, context.col.ink3), children: [
-                    const TextSpan(text: '+ حتى '),
-                    TextSpan(text: pctL(p.levels[i].repeatRate!), style: _t(11.5, FontWeight.w800, context.col.ink0)),
-                    TextSpan(text: ' من الطلبات التالية لعملائك لمدة ${_daysAr(p.repeatDays)}'),
-                  ])),
               ]),
+              // The partner extra on its own full-width line: with its condition (Emad 22 Dec) it no longer fits beside the rate.
+              if (p.levels[i].repeatRate != null && p.levels[i].repeatRate! > 0) ...[
+                const SizedBox(height: 6),
+                Text.rich(TextSpan(style: _t(11.5, FontWeight.w500, context.col.ink3, h: 1.4), children: [
+                  const TextSpan(text: '+ حتى '),
+                  TextSpan(text: pctL(p.levels[i].repeatRate!), style: _t(11.5, FontWeight.w800, context.col.ink0)),
+                  TextSpan(text: ' من الطلبات التالية لعملائك لمدة ${_daysAr(p.repeatDays)}، ما دمت في هذا المستوى كل شهر'),
+                ])),
+              ],
             ]),
           ),
         ],
@@ -1360,7 +1363,7 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
                 : sameRate
                     ? (nextRepeat != null && nextRepeat > 0
                         ? 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}، وتربح أيضاً ${pctL(nextRepeat)} '
-                            'من الطلبات التالية لعملائك الجدد لمدة ${_daysAr(p.repeatDays)} من أول طلب لكل منهم'
+                            'من الطلبات التالية لعملائك الجدد لمدة ${_daysAr(p.repeatDays)} من أول طلب لكل منهم، ما دمت في هذا المستوى كل شهر'
                         : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}')
                     : near
                         ? 'تبقّى لك ${_newCustomersNom(month.left)} وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
@@ -1428,11 +1431,13 @@ class _SheetLevels extends StatelessWidget {
             final mine = l.level == current;
             final last = i == p.levels.length - 1;
             final rateColor = mine ? context.col.ink0 : _tealDeep;
+            final repeat = l.repeatRate != null && l.repeatRate! > 0;
             return Container(
               color: mine ? (context.isDark ? _tealSoft.withValues(alpha: 0.06) : const Color(0xFFF2FCFD)) : null,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               constraints: BoxConstraints(minHeight: last ? 64 : 60),
-              child: Row(children: [
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1456,18 +1461,21 @@ class _SheetLevels extends StatelessWidget {
                     ]),
                   ),
                 ),
-                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text.rich(TextSpan(children: [
-                    TextSpan(text: 'حتى ', style: _t(13, FontWeight.w700, rateColor)),
-                    TextSpan(text: pctL(l.rate), style: _t(18, FontWeight.w800, rateColor)),
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: 'حتى ', style: _t(13, FontWeight.w700, rateColor)),
+                  TextSpan(text: pctL(l.rate), style: _t(18, FontWeight.w800, rateColor)),
+                ])),
+              ]),
+              // The partner extra on its own full-width line, with its condition (Emad 22 Dec).
+              if (repeat)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text.rich(TextSpan(style: _t(11, FontWeight.w500, context.col.ink3, h: 1.4), children: [
+                    const TextSpan(text: '+ حتى '),
+                    TextSpan(text: pctL(l.repeatRate!), style: _t(11, FontWeight.w700, context.col.ink0)),
+                    const TextSpan(text: ' من الطلبات التالية لعملائك، ما دمت في هذا المستوى كل شهر'),
                   ])),
-                  if (l.repeatRate != null && l.repeatRate! > 0)
-                    Text.rich(TextSpan(style: _t(11, FontWeight.w500, context.col.ink3), children: [
-                      const TextSpan(text: '+ حتى '),
-                      TextSpan(text: pctL(l.repeatRate!), style: _t(11, FontWeight.w700, context.col.ink0)),
-                      const TextSpan(text: ' من الطلبات التالية لعملائك'),
-                    ])),
-                ]),
+                ),
               ]),
             );
           }),
@@ -3347,7 +3355,7 @@ Future<void> showBizLevelUp(BuildContext context, BizHub hub) {
                           TextSpan(children: [
                             const TextSpan(text: 'تربح الآن أيضاً '),
                             TextSpan(text: pctL(repeat), style: _t(16, FontWeight.w900, ctx.col.ink0)),
-                            TextSpan(text: ' من الطلبات التالية لعملائك الجدد، لمدة ${_daysAr(days)} من أول طلب لكل منهم'),
+                            TextSpan(text: ' من الطلبات التالية لعملائك الجدد، لمدة ${_daysAr(days)} من أول طلب لكل منهم، ما دمت في هذا المستوى كل شهر'),
                           ]),
                           textAlign: TextAlign.center,
                           style: _t(15.5, FontWeight.w600, ctx.col.ink0, h: 1.5),

@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/utils/l10n.dart';
@@ -543,7 +542,7 @@ class _EmptyStateState extends ConsumerState<_EmptyState> {
     _SuggestionData(
         Icons.support_agent_outlined,
         context.tr('تواصل معنا', 'Contact us'),
-        context.tr('دعم سريع عبر واتساب', 'Fast support on WhatsApp'),
+        context.tr('طلبات المساعدة والرد عليها', 'Help requests and replies'),
         AppColors.primary.withValues(alpha: 0.08),
         AppColors.primary,
         context.tr('كيف أتواصل مع خدمة العملاء؟', 'How can I contact customer service?')),
@@ -1201,7 +1200,7 @@ class _LimitHitBubble extends StatelessWidget {
                 ),
               ],
             ),
-            if (msg.whatsappData != null) ...[
+            if (msg.isLimitHit || msg.whatsappData != null) ...[
               const SizedBox(height: 10),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
@@ -1213,20 +1212,14 @@ class _LimitHitBubble extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),
-                icon: const Icon(Icons.chat_rounded, size: 16),
-                label: Text(context.s.assistantWhatsapp,
+                icon: const Icon(Icons.support_agent_rounded, size: 16),
+                label: Text(context.tr('أرسل طلب مساعدة', 'Send a help request'),
                     style: const TextStyle(
                         fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'],
                         fontSize: 13,
                         fontWeight: FontWeight.w600)),
-                onPressed: () async {
-                  final wa = msg.whatsappData ?? {};
-                  final number = wa['number']?.toString() ?? '';
-                  final text = wa['text']?.toString() ?? '';
-                  final url = Uri.parse(
-                      'https://wa.me/$number?text=${Uri.encodeComponent(text)}');
-                  if (await canLaunchUrl(url)) await launchUrl(url);
-                },
+                // No WhatsApp for customers (Emad 2026-12-22): the team through a help request.
+                onPressed: () => safePush(context, '/help-requests'),
               ),
             ],
           ],

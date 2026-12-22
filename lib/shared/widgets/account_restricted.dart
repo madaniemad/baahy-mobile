@@ -1,14 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../../core/providers/app_pages_provider.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/utils/l10n.dart';
 import '../../core/utils/navigation.dart';
 import '../theme/app_theme.dart';
-
-const _waGreen = Color(0xFF25D366);
 
 /// The server's `403 {code: 'account_restricted', reason, message, message_en}` answer to
 /// POST /orders and every payment/*/initiate: staff restricted this account from ordering.
@@ -43,20 +39,10 @@ class AccountRestriction {
 }
 
 /// Support for a restricted account. Self-service (the order's «تحتاج مساعدة؟», the assistant)
-/// cannot lift a restriction, so this opens the team on WhatsApp — a button only, the number is
-/// never shown. Falls back to the Contact us page when no WhatsApp number is configured.
+/// cannot lift a restriction, so this opens a help request to the team (Emad 2026-12-22: customers
+/// write to us only through help requests — no WhatsApp).
 Future<void> openRestrictedSupport(BuildContext context, WidgetRef ref) async {
-  final number = ref.read(appPagesProvider).contactWhatsapp.replaceAll(RegExp(r'\D'), '');
-  if (number.isNotEmpty) {
-    final text = Uri.encodeComponent(context.s.orderingBlockedSupportText);
-    try {
-      if (await launchUrl(Uri.parse('https://wa.me/$number?text=$text'),
-          mode: LaunchMode.externalApplication)) {
-        return;
-      }
-    } catch (_) {}
-  }
-  if (context.mounted) await safePush(context, '/contact');
+  await safePush(context, '/help-requests/new');
 }
 
 /// The body text: the server's message when there is one (it already carries the reason and the
@@ -73,7 +59,7 @@ Widget _supportButton(BuildContext context, VoidCallback onPressed) => SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
         onPressed: onPressed,
-        icon: const Icon(Icons.chat_rounded, size: 18, color: _waGreen),
+        icon: const Icon(Icons.support_agent_rounded, size: 18, color: AppColors.primary),
         label: Text(context.s.contactSupport,
             style: TextStyle(
                 fontFamily: 'Manrope',
