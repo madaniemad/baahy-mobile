@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers/app_config_provider.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/services/deep_link_service.dart';
+import '../../business/business_api.dart' show bizOfferProvider;
 import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -237,6 +238,9 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
                             tooltip: context.isAr ? 'إزالة' : 'Remove',
                             onPressed: () async {
                               await DeepLinkService.consumePendingCode();
+                              // A promoter's offer («عرض من نور: خصم 10%…») came with this code: removing the
+                              // code removes the offer too, or the bar kept promising a discount (audit 22 Dec).
+                              await ref.read(bizOfferProvider.notifier).clear();
                               if (mounted) setState(() {
                                 _refCtrl.clear();
                                 _refLocked = false;
