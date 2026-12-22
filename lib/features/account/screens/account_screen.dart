@@ -19,6 +19,7 @@ import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../../business/business_api.dart' show bizHubProvider;
 import '../../business/business_screens.dart';
 import '../../cards/cards_screens.dart' show cardsEnabledProvider;
 
@@ -73,7 +74,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.invalidate(_freshWalletBalanceProvider);
+      if (!mounted) return;
+      ref.invalidate(_freshWalletBalanceProvider);
+      // «بزنس مع باهي» card: balances and status move with deliveries (the hub also re-reads on resume).
+      ref.invalidate(bizHubProvider);
     });
   }
 
