@@ -77,13 +77,10 @@ BizHub _demoHub() => BizHub.fromJson({
                 'level': 1,
                 'level_name': 'مسوّق',
                 'rate': 10,
-                'next_level_at': 28,
-                'left': 25,
+                'next_level_at': 50,
+                'left': 27,
                 'next_level_name': 'مؤثر',
-                'next_rate': 15,
-                'first_month': true,
-                'targets': {'2': 28, '3': 55},
-                'resets_on': '2027-01-01'
+                'next_rate': 15
               },
         'first_payout': true,
         'customers': [
@@ -279,11 +276,6 @@ class BizMonth {
 
   /// What reaching this month's level added to the pending balance (S12 «+N د.ل»).
   final int rerateAdded;
-
-  /// Her first month (Emad 22 Dec): targets for the days left ([t2], [t3]), and the day the count starts again.
-  final bool firstMonth;
-  final int? t2, t3;
-  final DateTime? resetsOn;
   const BizMonth(
       {required this.count,
       required this.pending,
@@ -294,11 +286,7 @@ class BizMonth {
       this.nextAt,
       this.nextName,
       this.nextRate,
-      this.rerateAdded = 0,
-      this.firstMonth = false,
-      this.t2,
-      this.t3,
-      this.resetsOn});
+      this.rerateAdded = 0});
   factory BizMonth.fromJson(Map j) => BizMonth(
         count: _int(j['count']),
         pending: _int(j['pending']),
@@ -309,10 +297,6 @@ class BizMonth {
         nextAt: j['next_level_at'] == null ? null : _int(j['next_level_at']),
         nextName: j['next_level_name'] as String?,
         nextRate: j['next_rate'] == null ? null : _num(j['next_rate']),
-        firstMonth: j['first_month'] == true,
-        t2: j['targets'] is Map ? _int((j['targets'] as Map)['2']) : null,
-        t3: j['targets'] is Map ? _int((j['targets'] as Map)['3']) : null,
-        resetsOn: DateTime.tryParse('${j['resets_on'] ?? ''}'),
         rerateAdded: _int(j['rerate_added']),
       );
 }
