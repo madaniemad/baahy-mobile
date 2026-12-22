@@ -900,7 +900,8 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
       final data = await img.toByteData(format: ui.ImageByteFormat.png);
       img.dispose();
       final dir = await getTemporaryDirectory();
-      final f = File('${dir.path}/baahy-${w.code}-${DateTime.now().millisecondsSinceEpoch}.png');
+      // A neutral name (it shows when the file is shared).
+      final f = File('${dir.path}/advert-${w.code}-${DateTime.now().millisecondsSinceEpoch}.png');
       await f.writeAsBytes(data!.buffer.asUint8List());
       await Clipboard.setData(ClipboardData(text: w.caption));
       final direct = switch (w.target) {

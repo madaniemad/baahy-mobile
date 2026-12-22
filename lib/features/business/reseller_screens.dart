@@ -57,6 +57,23 @@ String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toStr
 /// digits (101–110 read «101 منتج», «105 منتجات»). 1 is phrased by the caller.
 String _products(int n) => kitCount(n);
 
+const _rsIbanFormatters = <TextInputFormatter>[_RsIbanFormatter()];
+
+/// Upper case, spaces and anything but letters/digits dropped (a pasted «LY12 3456 …» becomes one block).
+class _RsIbanFormatter extends TextInputFormatter {
+  const _RsIbanFormatter();
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue o, TextEditingValue n) {
+    final t = n.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final cut = t.length > 25 ? t.substring(0, 25) : t;
+    return TextEditingValue(text: cut, selection: TextSelection.collapsed(offset: cut.length));
+  }
+}
+
+/// The server's rule, checked before sending: «LY» and 23 digits (the check digits are the server's).
+String? _rsIbanProblem(String iban) =>
+    RegExp(r'^LY\d{23}$').hasMatch(iban) ? null : 'رقم الحساب (IBAN) يبدأ بـ LY ويليه 23 رقماً';
+
 /// «طلب واحد» / «طلبين» / «5 طلبات» / «11 طلباً», after a preposition (genitive).
 String _rsOrdersGen(int n) {
   final t = n % 100;
@@ -88,20 +105,42 @@ Widget _rsMoney(BuildContext c, num v, double size, Color color) => v >= 0
         textDirection: TextDirection.rtl,
       );
 
-/// A field with a length limit (the server's: store name 60, tagline 80) and its counter.
+/// A field with a length limit (the server's: store name 60, tagline 80) and its counter; also the IBAN and phone
+/// fields (keyboard, formatters, left-to-right).
 class _RsField extends StatelessWidget {
   final TextEditingController ctrl;
   final String label;
-  final int maxLength;
-  const _RsField({required this.ctrl, required this.label, required this.maxLength});
+  final int? maxLength;
+  final bool ltr;
+  final String? hint;
+  final TextInputType? keyboard;
+  final List<TextInputFormatter>? formatters;
+  const _RsField(
+      {required this.ctrl, required this.label, this.maxLength, this.ltr = false, this.hint, this.keyboard, this.formatters});
+
+  /// The IBAN: letters and digits only, upper case, 25 characters (LY + 23 digits).
+  const _RsField.iban({required this.ctrl})
+      : label = 'رقم الحساب الدولي (IBAN)',
+        maxLength = 25,
+        ltr = true,
+        hint = 'LY…',
+        keyboard = TextInputType.visiblePassword, // letters and digits, no autocorrect
+        formatters = _rsIbanFormatters;
   @override
   Widget build(BuildContext context) => TextField(
         controller: ctrl,
         maxLength: maxLength,
-        textCapitalization: TextCapitalization.words,
+        keyboardType: keyboard,
+        inputFormatters: formatters,
+        autocorrect: !ltr,
+        textDirection: ltr ? TextDirection.ltr : null,
+        textCapitalization: ltr ? TextCapitalization.characters : TextCapitalization.words,
         style: _t(15, FontWeight.w600, context.col.ink0),
         decoration: InputDecoration(
           labelText: label,
+          hintText: hint,
+          hintTextDirection: ltr ? TextDirection.ltr : null,
+          counterText: maxLength == null || ltr ? '' : null,
           labelStyle: _t(13, FontWeight.w500, context.col.ink3),
           filled: false,
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.col.border)),
@@ -1745,6 +1784,8 @@ class _RsEarningsTab extends ConsumerWidget {
           ]),
         ),
         const SizedBox(height: 14),
+        _RsBankCard(me: me),
+        const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1782,6 +1823,134 @@ class _RsEarningsTab extends ConsumerWidget {
             ]),
           ),
       ]),
+    );
+  }
+}
+
+/// «حسابي المصرفي»: the saved account (holder · •••• last 4) and a way to add or change it without withdrawing.
+class _RsBankCard extends ConsumerWidget {
+  final RsMe me;
+  const _RsBankCard({required this.me});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last4 = me.ibanLast4;
+    final sub = !me.hasBank || last4 == null
+        ? 'أضف حسابك المصرفي ليصلك السحب إليه يوم السبت'
+        : [if ((me.bankHolder ?? '').isNotEmpty) me.bankHolder!, '\u2066•••• $last4\u2069'].join(' · ');
+    return GestureDetector(
+      onTap: () => _showRsBank(context, ref, me),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: context.col.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: context.col.border, width: 1.2),
+        ),
+        child: Row(children: [
+          Icon(Icons.account_balance_outlined, size: 24, color: context.col.ink0),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('حسابي المصرفي', style: _t(14, FontWeight.w800, context.col.ink0)),
+              const SizedBox(height: 2),
+              Text(sub, style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.4)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Text(me.hasBank ? 'تغيير' : 'إضافة', style: _t(14, FontWeight.w800, AppColors.teal700)),
+        ]),
+      ),
+    );
+  }
+}
+
+Future<void> _showRsBank(BuildContext context, WidgetRef ref, RsMe me) async {
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.col.surface,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (_) => _RsBankSheet(me: me),
+  );
+  if (saved != true || !context.mounted) return;
+  ref.invalidate(rsMeProvider);
+  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حُفظ حسابك المصرفي')));
+}
+
+class _RsBankSheet extends StatefulWidget {
+  final RsMe me;
+  const _RsBankSheet({required this.me});
+  @override
+  State<_RsBankSheet> createState() => _RsBankSheetState();
+}
+
+class _RsBankSheetState extends State<_RsBankSheet> {
+  late final _holder = TextEditingController(text: widget.me.bankHolder ?? '');
+  final _bank = TextEditingController(), _iban = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _holder.dispose();
+    _bank.dispose();
+    _iban.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final problem = _holder.text.trim().length < 3 ? 'أدخل اسم صاحب الحساب' : _rsIbanProblem(_iban.text);
+    if (problem != null) return setState(() => _error = problem);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await RsApi.saveBank(iban: _iban.text, holder: _holder.text.trim(), bank: _bank.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = _rsError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.me;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(
+                child: Container(
+                    width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+            const SizedBox(height: 18),
+            Text('حسابي المصرفي', style: _t(22, FontWeight.w900, context.col.ink0)),
+            const SizedBox(height: 4),
+            Text(
+                me.hasBank && me.ibanLast4 != null
+                    ? 'الحساب المحفوظ ينتهي بـ \u2066${me.ibanLast4}\u2069. أدخل بيانات الحساب الجديد لتغييره.'
+                    : 'يصلك السحب إلى هذا الحساب يوم السبت.',
+                style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
+            const SizedBox(height: 16),
+            _Field(ctrl: _holder, label: 'اسم صاحب الحساب'),
+            const SizedBox(height: 10),
+            _Field(ctrl: _bank, label: 'اسم المصرف'),
+            const SizedBox(height: 10),
+            _RsField.iban(ctrl: _iban),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: _t(13, FontWeight.w600, AppColors.danger)),
+            ],
+            const SizedBox(height: 22),
+            _PrimaryButton(label: 'حفظ الحساب', busy: _busy, onTap: _save),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -1844,6 +2013,10 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
     if (_method == 'bank') {
       if (me.balance < me.bankMin) return setState(() => _error = 'الحد الأدنى للسحب إلى الحساب المصرفي ${me.bankMin} د.ل');
       if (!me.hasBank && !_askBank) return setState(() => _askBank = true);
+      if (_askBank) {
+        final problem = _holder.text.trim().length < 3 ? 'أدخل اسم صاحب الحساب' : _rsIbanProblem(_iban.text);
+        if (problem != null) return setState(() => _error = problem);
+      }
     }
     setState(() {
       _busy = true;
@@ -1852,7 +2025,7 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
     try {
       await RsApi.withdraw(
         method: _method,
-        iban: _askBank ? _iban.text.replaceAll(' ', '').toUpperCase() : null,
+        iban: _askBank ? _iban.text : null,
         holder: _askBank ? _holder.text.trim() : null,
         bank: _askBank ? _bank.text.trim() : null,
       );
@@ -1925,7 +2098,7 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
               const SizedBox(height: 10),
               _Field(ctrl: _bank, label: 'اسم المصرف'),
               const SizedBox(height: 10),
-              _Field(ctrl: _iban, label: 'رقم الحساب الدولي IBAN', ltr: true),
+              _RsField.iban(ctrl: _iban),
             ],
             if (_error != null) ...[
               const SizedBox(height: 10),
@@ -2908,7 +3081,8 @@ class _AddRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: ColoredBox(
                     color: ap.soft,
-                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.cover, memCacheWidth: 220),
+                    // Fitted, never cropped, like the list picker and order rows.
+                    child: p.image == null ? null : CachedNetworkImage(imageUrl: p.image!, fit: BoxFit.contain, memCacheWidth: 220),
                   ),
                 ),
               ),
@@ -3470,7 +3644,14 @@ class _ResellerSettingsScreenState extends ConsumerState<ResellerSettingsScreen>
                       _chip(context, _themeNames[t] ?? t, _theme == t, () => setState(() => _theme = t)),
                   ]),
                   _section('التواصل'),
-                  _Field(ctrl: _ctl('whatsapp_phone'), label: 'رقم واتساب للعملاء (اتركه فارغاً لاستخدام رقمك)', ltr: true),
+                  _RsField(
+                      ctrl: _ctl('whatsapp_phone'),
+                      label: 'رقم واتساب للعملاء (اتركه فارغاً لاستخدام رقمك)',
+                      ltr: true,
+                      hint: '0912345678',
+                      keyboard: TextInputType.phone,
+                      maxLength: 13,
+                      formatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+]'))]),
                   const SizedBox(height: 12),
                   _Field(ctrl: _ctl('ig_link'), label: 'رابط إنستغرام', ltr: true),
                   const SizedBox(height: 12),

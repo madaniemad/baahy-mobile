@@ -95,6 +95,9 @@ class RsMe {
   final int maxMarkup, picks, orders, delivered, monthProfit, balance, pending, paidOut, bankMin, walletBonus;
   final List<String> colors;
   final String? suggestedSlug, ibanLast4;
+
+  /// The saved account's holder, when the server sends it (`bank_holder`).
+  final String? bankHolder;
   final bool hasBank;
   final num refusalRate;
   final int refusalWarn, refusalLimit, refusalOrders, refusalWindow;
@@ -118,6 +121,7 @@ class RsMe {
       this.colors = const [],
       this.suggestedSlug,
       this.ibanLast4,
+      this.bankHolder,
       this.hasBank = false,
       this.refusalRate = 0,
       this.refusalWarn = 20,
@@ -147,6 +151,7 @@ class RsMe {
       suggestedSlug: _s(j['suggested_slug']),
       hasBank: j['has_bank'] == true,
       ibanLast4: _s(j['iban_last4']),
+      bankHolder: _s(j['bank_holder']),
       refusalRate: (r['rate'] as num?) ?? 0,
       refusalWarn: r['warn_at'] == null ? 20 : _i(r['warn_at']),
       refusalLimit: r['limit'] == null ? 30 : _i(r['limit']),
@@ -655,6 +660,11 @@ class RsApi {
     }
     await _dio.post('/reseller/orders/$orderId/issue', data: form);
   }
+
+  /// «حسابي المصرفي»: saves or changes her bank account without withdrawing (POST /business/bank, resellers and
+  /// promoters alike). A wrong IBAN answers 422 with the reason in Arabic.
+  static Future<void> saveBank({required String iban, required String holder, String? bank}) => _dio.post('/business/bank',
+      data: {'iban': iban, 'holder': holder, if (bank != null && bank.isNotEmpty) 'bank': bank});
 
   static Future<void> withdraw({required String method, String? iban, String? holder, String? bank}) => _dio.post('/reseller/withdraw',
       data: {'method': method, if (iban != null) 'iban': iban, if (holder != null) 'holder': holder, if (bank != null) 'bank': bank});
