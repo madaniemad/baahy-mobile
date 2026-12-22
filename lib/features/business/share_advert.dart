@@ -326,7 +326,9 @@ class _Adv {
         child: Container(
           padding: EdgeInsets.fromLTRB(u(s * 0.38), u(s * 0.1), u(s * 0.38), u(s * 0.04)),
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(u(s * 0.28))),
-          child: Text(d.code, textDirection: TextDirection.ltr, style: _lat(s, c, h: 1.3, ls: s * 0.08)),
+          // Shrinks to fit where the box is bounded: a 12-character code is twice AUDIT's width (22 Dec).
+          child: FittedBox(
+              fit: BoxFit.scaleDown, child: Text(d.code, textDirection: TextDirection.ltr, style: _lat(s, c, h: 1.3, ls: s * 0.08))),
         ),
       );
 
@@ -360,7 +362,7 @@ class _Adv {
             Row(children: [
               Text('حمّل التطبيق\nواستخدم الكود', style: _ar(h * 0.1, FontWeight.w500, sub, h: 1.2)),
               SizedBox(width: u(h * 0.08)),
-              codeBox(h * 0.2, navy ? _aT : _aNavy, navy ? _aT : _aNavy, bg: navy ? Colors.transparent : const Color(0x8CFFFFFF)),
+              Flexible(child: codeBox(h * 0.2, navy ? _aT : _aNavy, navy ? _aT : _aNavy, bg: navy ? Colors.transparent : const Color(0x8CFFFFFF))),
             ]),
           ]),
         ),

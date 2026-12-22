@@ -1777,7 +1777,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       ('category', Icons.grid_view_rounded, 'قسم', 'مثل: عطور نسائية'),
       ('brand', Icons.star_border_rounded, 'علامة تجارية', 'مثل: adidas'),
       ('store', Icons.storefront_outlined, 'متجر', 'كل منتجات المتجر'),
-      ('campaign', Icons.card_giftcard_rounded, 'حملة من باهي', 'قريباً'),
+      // «حملة من باهي» (greyed «قريباً») removed before launch: it did nothing but say «الحملات قريباً» (22 Dec).
       ('app', Icons.phone_iphone_rounded, 'تطبيق باهي', 'التطبيق كاملاً'),
       (
         'offer',
@@ -1803,7 +1803,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
               label: label,
               sub: _what?.kind == k && _whatLabel != null ? _whatLabel! : sub,
               selected: _what?.kind == k,
-              disabled: k == 'campaign',
+              disabled: false,
               onTap: () => _pickWhat(k),
             ),
         ],
@@ -2070,7 +2070,12 @@ class _WhatTile extends StatelessWidget {
                 child: Icon(icon, size: 19, color: AppColors.teal700),
               ),
               const Spacer(),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w800, context.col.ink0)),
+              // The title shrinks to fit rather than being cut off («قائمة من مختار…» on a small phone at large text, 22 Dec);
+              // the line under it may hold a picked product's name, so it keeps the ellipsis.
+              FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(label, maxLines: 1, style: _t(14.5, FontWeight.w800, context.col.ink0))),
               Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12, FontWeight.w500, context.col.ink3)),
             ]),
           ),

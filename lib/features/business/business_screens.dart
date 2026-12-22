@@ -723,22 +723,27 @@ class _HubHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) => ConstrainedBox(
         // A floor, not a fixed height: at 1.3× text the title grows instead of being clipped (audit 22 Dec).
         constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 44),
-        child: Stack(alignment: Alignment.center, children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text('بزنس مع باهي', style: _t(17, FontWeight.w700, Colors.white)),
+        // A row, not a centred title with the code laid over it: a 12-character code at large text on a small
+        // phone covered «بزنس مع باهي» (22 Dec end-to-end check). The title gives way (ellipsis), the code shrinks to fit.
+        child: Row(children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+            onPressed: () => context.canPop() ? context.pop() : context.go('/account'),
           ),
-          PositionedDirectional(
-            start: 0,
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-              onPressed: () => context.canPop() ? context.pop() : context.go('/account'),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('بزنس مع باهي', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(17, FontWeight.w700, Colors.white)),
             ),
           ),
           if (code != null)
-            PositionedDirectional(
-              end: 12,
-              child: GestureDetector(
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8, end: 12),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: GestureDetector(
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: code!));
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ كودك $code')));
@@ -753,6 +758,8 @@ class _HubHeaderBar extends StatelessWidget {
                     const SizedBox(width: 5),
                     Icon(Icons.copy_rounded, size: 14, color: Colors.white.withValues(alpha: 0.7)),
                   ]),
+                ),
+              ),
                 ),
               ),
             ),
@@ -2336,24 +2343,29 @@ class _ShareSheet extends ConsumerWidget {
             child: Container(
                 width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
         const SizedBox(height: 16),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('شارك واربح', style: _t(24, FontWeight.w900, context.col.ink0)),
-              const SizedBox(height: 4),
-              // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
-              Text(
-                  'خصم ${pctL(p?.discount ?? 10)} لعميلك، وعمولة ${pctS(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))} لك',
-                  style: _t(14.5, FontWeight.w500, context.col.ink2)),
-            ]),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration:
-                BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
-            child: Text(m.code, textDirection: TextDirection.ltr, style: _t(14, FontWeight.w900, AppColors.primary)),
+        // The code sits beside the title only, and shrinks to fit; the line under it takes the full width
+        // (a 12-character code at large text squeezed both onto 2-3 lines, 22 Dec end-to-end check).
+        Row(children: [
+          Expanded(child: Text('شارك واربح', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(24, FontWeight.w900, context.col.ink0))),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration:
+                    BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
+                child: Text(m.code, textDirection: TextDirection.ltr, style: _t(14, FontWeight.w900, AppColors.primary)),
+              ),
+            ),
           ),
         ]),
+        const SizedBox(height: 4),
+        // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
+        Text(
+            'خصم ${pctL(p?.discount ?? 10)} لعميلك، وعمولة ${pctS(hub.month?.rate ?? (p != null && p.levels.isNotEmpty ? p.levels.first.rate : 10))} لك',
+            style: _t(14.5, FontWeight.w500, context.col.ink2)),
         if (item != null) ...[
           const SizedBox(height: 14),
           Row(children: [
@@ -2525,7 +2537,10 @@ class _QrDialog extends StatelessWidget {
             Text('خصم ${pctS(bizDiscountPct)} على طلبك الأول', style: _t(16, FontWeight.w800, _navy2)),
             Text('*تطبق الشروط', style: _t(12.5, FontWeight.w500, const Color(0xFF5B6270))),
             const SizedBox(height: 4),
-            Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2)),
+            // Shrinks to fit: a 12-character code at large text is wider than the dialog (22 Dec).
+            FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(code, textDirection: TextDirection.ltr, style: _t(26, FontWeight.w900, AppColors.primary).copyWith(letterSpacing: 2))),
             const SizedBox(height: 10),
             TextButton(onPressed: () => Navigator.pop(context), child: Text('إغلاق', style: _t(14, FontWeight.w700, _navy2))),
           ]),
@@ -2753,9 +2768,14 @@ class BizShareCard extends StatelessWidget {
                       SizedBox(height: u(14)),
                       Row(children: [
                         Text('بكود ', style: _t(u(32), FontWeight.w500, Colors.white70)),
-                        Text(code,
-                            textDirection: TextDirection.ltr,
-                            style: _t(u(58), FontWeight.w900, AppColors.primary).copyWith(letterSpacing: u(3))),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(code,
+                                textDirection: TextDirection.ltr,
+                                style: _t(u(58), FontWeight.w900, AppColors.primary).copyWith(letterSpacing: u(3))),
+                          ),
+                        ),
                       ]),
                     ]),
                   ),
