@@ -166,15 +166,21 @@ class _BizSweepCard extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        height: wide ? 44 : 40,
-        padding: EdgeInsets.symmetric(horizontal: wide ? 8 : 14),
+        constraints: BoxConstraints(minHeight: wide ? 44 : 40),
+        padding: EdgeInsets.symmetric(horizontal: wide ? 8 : 14, vertical: 4),
         decoration: BoxDecoration(
           color: solid ? fill : Colors.transparent,
           borderRadius: BorderRadius.circular(wide ? 14 : 12),
           border: Border.all(color: fill, width: 1.4),
         ),
         child: Row(mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w800, text))),
+          // Shrinks a little on a narrow card / large text rather than cutting the label to «شارك …» (audit 22 Dec).
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, maxLines: 1, style: _t(13.5, FontWeight.w800, text)),
+            ),
+          ),
           if (icon != null) ...[const SizedBox(width: 6), Icon(icon, size: 15, color: text)],
         ]),
       ),
@@ -242,11 +248,28 @@ class _BizSweepCard extends StatelessWidget {
         Expanded(child: amount('قيد الانتظار', m.pending)),
       ]),
       const SizedBox(height: 12),
-      Row(children: [
-        Expanded(flex: 3, child: _btn('شارك كودك', solid: true, dark: dark, wide: true, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context))),
-        const SizedBox(width: 8),
-        Expanded(flex: 2, child: _btn('التفاصيل', solid: false, dark: dark, wide: true, onTap: () => safePush(context, '/business'))),
-      ]),
+      // A paused code cannot be shared (audit 22 Dec): say so instead of «شارك كودك».
+      if (!m.active) ...[
+        Text('كودك موقوف حالياً', style: _t(13, FontWeight.w800, fg)),
+        if (m.pausedReason != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(m.pausedReason!, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(11.5, FontWeight.w500, fg.withValues(alpha: 0.85), h: 1.35)),
+          ),
+        const SizedBox(height: 8),
+        _btn('التفاصيل', solid: false, dark: dark, wide: true, onTap: () => safePush(context, '/business')),
+      ] else
+        LayoutBuilder(builder: (context, c) {
+          final share = _btn('شارك كودك', solid: true, dark: dark, wide: true, icon: Icons.ios_share_rounded, onTap: () => showBizShareSheet(context));
+          final details = _btn('التفاصيل', solid: false, dark: dark, wide: true, onTap: () => safePush(context, '/business'));
+          // A 320 pt phone leaves the text side about 160 pt: two buttons side by side cut «شارك كودك», so they stack.
+          if (c.maxWidth < 190) return Column(children: [share, const SizedBox(height: 8), details]);
+          return Row(children: [
+            Expanded(flex: 3, child: share),
+            const SizedBox(width: 8),
+            Expanded(flex: 2, child: details),
+          ]);
+        }),
     ]);
   }
 }
@@ -500,12 +523,17 @@ class BizProductRewardLine extends ConsumerWidget {
 Future<bool> bizShareProduct(BuildContext context, WidgetRef ref, Product p, {int? variationId}) async {
   final r = ref.read(bizProductRewardProvider((id: p.id, variationId: variationId))).valueOrNull;
   if (r == null || r.reward <= 0) return false;
+  // The size she picked, when it has its own price: the card and message show that price, as the page does (22 Dec).
+  final v = variationId == null ? null : p.variations.where((x) => x.id == variationId).firstOrNull;
+  final regular = v?.price ?? p.price;
+  final sale = v != null ? v.salePrice : p.salePrice;
+  final onSale = sale != null && sale > 0 && sale < regular;
   await showBizShareSheet(context,
       productId: p.id,
       productName: context.isAr ? p.nameAr : p.name,
       image: p.images.isNotEmpty ? p.images.first : null,
-      price: (p.salePrice ?? p.price).round(),
-      oldPrice: p.salePrice != null ? p.price.round() : null,
+      price: (onSale ? sale : regular).round(),
+      oldPrice: onSale ? regular.round() : null,
       url: r.url);
   return true;
 }
@@ -591,10 +619,14 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
     if (_levelChecked || hub.month == null || hub.member == null) return;
     _levelChecked = true;
     final p = await SharedPreferences.getInstance();
-    // S11: the first reward has become available (balance > 0, never withdrawn). Once per code.
+    // S11: the first reward has become available (balance > 0, never withdrawn). Once per member: keyed on the
+    // member (or her account), not the code, so changing the code does not show it again (audit 22 Dec). The old
+    // per-code key still counts as seen.
     final mem = hub.member!;
-    final readyKey = 'biz_first_ready_seen_${mem.code}';
-    if (hub.firstPayout && mem.balance > 0 && (p.getBool(readyKey) != true || kBizDemo == 'ready') && mounted) {
+    final who = mem.id != null ? 'm${mem.id}' : 'u${ref.read(authProvider).user?.id ?? mem.code}';
+    final readyKey = 'biz_first_ready_seen_$who';
+    final seenBefore = p.getBool(readyKey) == true || p.getBool('biz_first_ready_seen_${mem.code}') == true;
+    if (hub.firstPayout && mem.balance > 0 && (!seenBefore || kBizDemo == 'ready') && mounted) {
       await p.setBool(readyKey, true);
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(
@@ -635,8 +667,11 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
         backgroundColor: context.col.bg,
         body: async.isLoading && hub == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-            : hub == null || !hub.enabled
-                ? _Unavailable()
+            : hub == null && async.hasError
+                // Could not reach the server (and nothing loaded before): an error with a retry, not «غير متاح».
+                ? _Unavailable(onRetry: () => ref.invalidate(bizHubProvider))
+                : hub == null || !hub.enabled
+                ? const _Unavailable()
                 : RefreshIndicator(
                     color: AppColors.primary,
                     onRefresh: () => ref.refresh(bizHubProvider.future),
@@ -648,6 +683,9 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
 }
 
 class _Unavailable extends StatelessWidget {
+  /// Set when the hub could not be loaded (a connection problem), not when the programme is off.
+  final VoidCallback? onRetry;
+  const _Unavailable({this.onRetry});
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Column(children: [
@@ -656,7 +694,20 @@ class _Unavailable extends StatelessWidget {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
-                child: Text('بزنس مع باهي غير متاح حالياً', textAlign: TextAlign.center, style: _t(15, FontWeight.w600, context.col.ink2)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(onRetry == null ? 'بزنس مع باهي غير متاح حالياً' : 'تعذّر تحميل بزنس مع باهي. تحقّق من اتصالك وحاول مرة أخرى.',
+                      textAlign: TextAlign.center, style: _t(15, FontWeight.w600, context.col.ink2, h: 1.5)),
+                  if (onRetry != null) ...[
+                    const SizedBox(height: 16),
+                    OutlinedButton(
+                      onPressed: onRetry,
+                      style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.primary),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                      child: Text('إعادة المحاولة', style: _t(14, FontWeight.w700, AppColors.primary)),
+                    ),
+                  ],
+                ]),
               ),
             ),
           ),
@@ -668,11 +719,14 @@ class _HubHeaderBar extends StatelessWidget {
   final String? code;
   const _HubHeaderBar({this.code});
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        height: 44,
+  Widget build(BuildContext context) => ConstrainedBox(
+        // A floor, not a fixed height: at 1.3× text the title grows instead of being clipped (audit 22 Dec).
+        constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 44),
         child: Stack(alignment: Alignment.center, children: [
-          Text('بزنس مع باهي', style: _t(17, FontWeight.w700, Colors.white)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('بزنس مع باهي', style: _t(17, FontWeight.w700, Colors.white)),
+          ),
           PositionedDirectional(
             start: 0,
             child: IconButton(
@@ -689,8 +743,8 @@ class _HubHeaderBar extends StatelessWidget {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم نسخ كودك $code')));
                 },
                 child: Container(
-                  height: 28,
-                  padding: const EdgeInsetsDirectional.fromSTEB(11, 0, 9, 0),
+                  constraints: const BoxConstraints(minHeight: 28),
+                  padding: const EdgeInsetsDirectional.fromSTEB(11, 2, 9, 2),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(9999)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(code!,
@@ -874,8 +928,6 @@ class _LevelsCard extends StatelessWidget {
   const _LevelsCard({required this.p});
 
 
-  String _range(BizLevel l) => l.to == null ? '${l.from} عميل جديد فأكثر' : '\u2066${l.from}–${l.to}\u2069 عميلاً جديداً';
-
   @override
   Widget build(BuildContext context) {
     const ex = 480;
@@ -894,7 +946,7 @@ class _LevelsCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(p.levels[i].name, style: _t(16, FontWeight.w800, context.col.ink0)),
                   const SizedBox(height: 2),
-                  Text(_range(p.levels[i]), style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                  Text(_levelRange(p.levels[i]), style: _t(12.5, FontWeight.w500, context.col.ink3)),
                 ]),
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -906,7 +958,7 @@ class _LevelsCard extends StatelessWidget {
                   Text.rich(TextSpan(style: _t(11.5, FontWeight.w500, context.col.ink3), children: [
                     const TextSpan(text: '+ حتى '),
                     TextSpan(text: pctL(p.levels[i].repeatRate!), style: _t(11.5, FontWeight.w800, context.col.ink0)),
-                    TextSpan(text: ' من طلباته التالية لمدة ${p.repeatDays} يوماً'),
+                    TextSpan(text: ' من طلباته التالية لمدة ${_daysAr(p.repeatDays)}'),
                   ])),
               ]),
             ]),
@@ -969,8 +1021,8 @@ class _MemberView extends ConsumerWidget {
               padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 16, 0),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('رصيدك', style: _t(13, FontWeight.w500, Colors.white.withValues(alpha: 0.7), h: 1.15)),
-                SizedBox(
-                  height: 48,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Row(children: [
                     Expanded(
                       child: Text.rich(
@@ -983,16 +1035,16 @@ class _MemberView extends ConsumerWidget {
                         maxLines: 1,
                       ),
                     ),
-                    SizedBox(
-                      width: 84,
-                      height: 40,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 84, minHeight: 40),
                       child: ElevatedButton(
                         onPressed: () => showBizWithdrawSheet(context, ref, hub),
                         style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: _navy2,
                             elevation: 0,
-                            padding: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                            minimumSize: const Size(84, 40),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                         child: Text('سحب', style: _t(15, FontWeight.w700, const Color(0xFF0E1414))),
                       ),
@@ -1026,7 +1078,13 @@ class _MemberView extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             decoration:
                 BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.danger.withValues(alpha: 0.4))),
-            child: Text('كودك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('كودك موقوف حالياً. للاستفسار تواصل مع فريق باهي.', style: _t(13, FontWeight.w600, AppColors.danger)),
+              if (m.pausedReason != null) ...[
+                const SizedBox(height: 4),
+                Text('السبب: ${m.pausedReason}', style: _t(12.5, FontWeight.w500, context.col.ink2, h: 1.45)),
+              ],
+            ]),
           ),
         ),
       // A paused code cannot be shared: no actions (audit 2026-12-16).
@@ -1053,10 +1111,10 @@ class _MemberView extends ConsumerWidget {
         child: Row(children: [
           Text('عملائي', style: _t(17, FontWeight.w700, context.col.ink0, h: 1.4)),
           const Spacer(),
-          if (hub.customers.length > _shown)
+          if (hub.customers.length > _shown || hub.customersHasMore)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _AllCustomersScreen(customers: hub.customers))),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _AllCustomersScreen())),
               child: Text('عرض الكل', style: _t(13, FontWeight.w700, _tealDeep)),
             ),
         ]),
@@ -1134,16 +1192,22 @@ class _ActionTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: SizedBox(
-            height: 72,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, size: 22, color: primary ? Colors.white : _tealDeep),
-              const SizedBox(height: 7),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(label, maxLines: 1, style: _t(13.5, FontWeight.w700, primary ? Colors.white : context.col.ink0, h: 1.2)),
-              ),
-            ]),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 72),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(icon, size: 22, color: primary ? Colors.white : _tealDeep),
+                const SizedBox(height: 7),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, maxLines: 1, style: _t(13.5, FontWeight.w700, primary ? Colors.white : context.col.ink0, h: 1.2)),
+                  ),
+                ),
+              ]),
+            ),
           ),
         ),
       );
@@ -1165,8 +1229,8 @@ class _LevelCard extends StatelessWidget {
       child: _HubCard(
         padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(
-            height: 24,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 24),
             child: Row(children: [
               Text.rich(TextSpan(children: [
                 TextSpan(text: '${month.levelName} · حتى ', style: _t(16, FontWeight.w700, context.col.ink0)),
@@ -1203,21 +1267,22 @@ class _LevelCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 18,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 18),
             child: Row(children: [
               Expanded(
                 child: Text.rich(
                   next == null
                       ? TextSpan(children: [
                           TextSpan(text: '${month.count}', style: _t(13, FontWeight.w700, context.col.ink0)),
-                          TextSpan(text: ' ${_countedNewCustomers(month.count).substring('${month.count}'.length).trim()} هذا الشهر'),
+                          TextSpan(text: ' ${_newCustomersNoun(month.count)} هذا الشهر'),
                         ])
+                      // The noun agrees with the last number: «45 من 100 عميل جديد», «12 من 30 عميلاً جديداً».
                       : TextSpan(children: [
                           TextSpan(text: '${month.count}', style: _t(13, FontWeight.w700, context.col.ink0)),
                           const TextSpan(text: ' من '),
                           TextSpan(text: '$next', style: _t(13, FontWeight.w600, context.col.ink2)),
-                          const TextSpan(text: ' عميلاً جديداً هذا الشهر'),
+                          TextSpan(text: ' ${_newCustomersNoun(next)} هذا الشهر'),
                         ]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1244,6 +1309,11 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
   const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   final next = month.nextAt;
   final near = next != null && month.left > 0 && month.left <= 5;
+  // The next level at the same rate (مؤثر 15% → شريك 15%) recalculates nothing: what it adds is the share of her
+  // customers' later orders (same rule as S12, audit 22 Dec).
+  final nextLevel = p.levels.where((l) => l.level == month.level + 1).firstOrNull;
+  final sameRate = month.nextRate != null && month.nextRate == month.rate;
+  final nextRepeat = nextLevel?.repeatRate;
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -1279,9 +1349,14 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
           Text(
             next == null || month.nextName == null
                 ? 'وصلت إلى أعلى مستوى هذا الشهر'
-                : near
-                    ? 'تبقّى لك ${_newCustomersNom(month.left)} وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
-                    : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}',
+                : sameRate
+                    ? (nextRepeat != null && nextRepeat > 0
+                        ? 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}، وتربح أيضاً ${pctL(nextRepeat)} '
+                            'من الطلبات التالية لعملائك الجدد لمدة ${_daysAr(p.repeatDays)} من أول طلب لكل منهم'
+                        : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}')
+                    : near
+                        ? 'تبقّى لك ${_newCustomersNom(month.left)} وتُحتسب جميع طلبات هذا الشهر بنسبة ${pctL(month.nextRate ?? 0)}'
+                        : 'تبقّى لك ${_newCustomersNom(month.left)} لتصبح ${_asPredicate(month.nextName!)}',
             style: _t(15, FontWeight.w500, ctx.col.ink0, h: 1.45),
           ),
           const SizedBox(height: 6),
@@ -1333,8 +1408,6 @@ class _SheetLevels extends StatelessWidget {
   const _SheetLevels({required this.p, required this.current});
 
 
-  String _range(BizLevel l) => l.to == null ? '${l.from} عميل جديد فأكثر' : '\u2066${l.from}–${l.to}\u2069 عميلاً جديداً';
-
   @override
   Widget build(BuildContext context) {
     return _HubCard(
@@ -1356,13 +1429,13 @@ class _SheetLevels extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
+                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
                         Text(l.name, style: _t(15, FontWeight.w700, context.col.ink0)),
                         if (mine) ...[
                           const SizedBox(width: 6),
                           Container(
-                            height: 18,
-                            padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
+                            constraints: const BoxConstraints(minHeight: 18),
+                            padding: const EdgeInsets.fromLTRB(8, 2, 8, 1),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                                 color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
@@ -1371,7 +1444,7 @@ class _SheetLevels extends StatelessWidget {
                         ],
                       ]),
                       const SizedBox(height: 2),
-                      Text(_range(l), style: _t(12.5, FontWeight.w500, context.col.ink3)),
+                      Text(_levelRange(l), style: _t(12.5, FontWeight.w500, context.col.ink3)),
                     ]),
                   ),
                 ),
@@ -1412,15 +1485,86 @@ class _CustomerList extends StatelessWidget {
       );
 }
 
-class _AllCustomersScreen extends StatelessWidget {
-  final List<BizCustomer> customers;
-  const _AllCustomersScreen({required this.customers});
+/// «عرض الكل»: page 1 is the hub's list; when the server pages it (`customers_total`, `has_more`) the rest load
+/// page by page as she scrolls or taps «عرض المزيد». An older server sends them all at once and nothing more loads.
+class _AllCustomersScreen extends ConsumerStatefulWidget {
+  const _AllCustomersScreen();
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: context.col.bg,
-        appBar: AppBar(title: Text('عملائي', style: _t(17, FontWeight.w700, context.col.ink0)), centerTitle: true),
-        body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [_CustomerList(customers: customers)]),
-      );
+  ConsumerState<_AllCustomersScreen> createState() => _AllCustomersScreenState();
+}
+
+class _AllCustomersScreenState extends ConsumerState<_AllCustomersScreen> {
+  final _more = <BizCustomer>[];
+  int _page = 1;
+  bool? _hasMore; // null = as the hub says
+  int? _total;
+  bool _loading = false;
+  String? _error;
+
+  Future<void> _loadMore() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final r = await BizApi.customersPage(_page + 1);
+      if (!mounted) return;
+      setState(() {
+        _page++;
+        _more.addAll(r.items);
+        _hasMore = r.hasMore;
+        _total = r.total ?? _total;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = bizError(e, true));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = ref.watch(bizHubProvider).valueOrNull;
+    final first = hub?.customers ?? const <BizCustomer>[];
+    final all = [...first, ..._more];
+    final hasMore = _hasMore ?? (hub?.customersHasMore ?? false);
+    final total = _total ?? hub?.customersTotal;
+    return Scaffold(
+      backgroundColor: context.col.bg,
+      appBar: AppBar(
+          title: Text(total != null && total > 0 ? 'عملائي (\u2066$total\u2069)' : 'عملائي', style: _t(17, FontWeight.w700, context.col.ink0)),
+          centerTitle: true),
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (hasMore && !_loading && _error == null && n.metrics.extentAfter < 300) _loadMore();
+          return false;
+        },
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+          if (all.isNotEmpty) _CustomerList(customers: all),
+          if (hasMore || _error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Center(
+                child: _loading
+                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+                    : Column(mainAxisSize: MainAxisSize.min, children: [
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(_error!, textAlign: TextAlign.center, style: _t(13, FontWeight.w600, AppColors.danger)),
+                          ),
+                        TextButton(
+                          onPressed: _loadMore,
+                          child: Text(_error != null ? 'إعادة المحاولة' : 'عرض المزيد', style: _t(14, FontWeight.w700, _tealDeep)),
+                        ),
+                      ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
 }
 
 class _CustomerRow extends StatelessWidget {
@@ -1429,7 +1573,7 @@ class _CustomerRow extends StatelessWidget {
 
   Color _statusColor(BuildContext context) => switch (c.status) {
         'registered' => context.isDark ? const Color(0xFFF2B256) : const Color(0xFFC77A0A),
-        'void' || 'not_received' => context.col.ink3,
+        'void' || 'not_received' || 'returned' => context.col.ink3,
         _ => _tealDeep,
       };
 
@@ -1455,8 +1599,8 @@ class _CustomerRow extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(
-                height: 21,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 21),
                 child: Row(children: [
                   Flexible(
                     child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w700, context.col.ink0)),
@@ -1464,7 +1608,9 @@ class _CustomerRow extends StatelessWidget {
                   const SizedBox(width: 6),
                   Container(width: 3, height: 3, decoration: BoxDecoration(color: context.col.border, shape: BoxShape.circle)),
                   const SizedBox(width: 6),
-                  Text(c.chip, style: _t(12, FontWeight.w700, _statusColor(context))),
+                  Flexible(
+                    child: Text(c.chip, maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(12, FontWeight.w700, _statusColor(context))),
+                  ),
                 ]),
               ),
               if (steps > 0) ...[
@@ -1520,20 +1666,24 @@ class _CustomerRow extends StatelessWidget {
   }
 }
 
-class _RemindButton extends StatefulWidget {
+class _RemindButton extends ConsumerStatefulWidget {
   final int linkId;
   const _RemindButton({required this.linkId});
   @override
-  State<_RemindButton> createState() => _RemindButtonState();
+  ConsumerState<_RemindButton> createState() => _RemindButtonState();
 }
 
-class _RemindButtonState extends State<_RemindButton> {
-  bool _busy = false;
+class _RemindButtonState extends ConsumerState<_RemindButton> {
+  bool _busy = false, _sent = false;
 
   Future<void> _go() async {
     setState(() => _busy = true);
     try {
       final text = await BizApi.remindText(widget.linkId);
+      // The server counts the reminder (one per 3 days): the button turns into «تم التذكير» here, and the hub is
+      // read again so its own copy of this row agrees (audit 22 Dec: it stayed «إرسال تذكير»).
+      if (mounted) setState(() => _sent = true);
+      ref.invalidate(bizHubProvider);
       // We never hold her phone: WhatsApp opens with the message ready, she picks the chat.
       final wa = Uri.parse('whatsapp://send?text=${Uri.encodeComponent(text)}');
       if (!await launchUrl(wa)) {
@@ -1549,7 +1699,9 @@ class _RemindButtonState extends State<_RemindButton> {
   @override
   Widget build(BuildContext context) => _busy
       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
-      : GestureDetector(onTap: _go, child: Text('إرسال تذكير', style: _t(13, FontWeight.w700, _tealDeep)));
+      : _sent
+          ? Text('تم التذكير', style: _t(13, FontWeight.w600, context.col.ink3))
+          : GestureDetector(onTap: _go, child: Text('إرسال تذكير', style: _t(13, FontWeight.w700, _tealDeep)));
 }
 
 Future<void> _showSettings(BuildContext context, WidgetRef ref, BizMember m) async {
@@ -1645,7 +1797,14 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
   bool? _ok;
   String? _msg;
   bool _checking = false, _busy = false, _filled = false;
+
+  /// A letter the field cannot take (Arabic, a space, a symbol) was just typed and dropped: say why.
+  bool _dropped = false;
   String? _done; // the code, once created (S5)
+
+  /// Her code today, when changing it: the same code again would use up the one change for nothing (audit 22 Dec).
+  String? get _current => widget.change ? ref.read(bizHubProvider).valueOrNull?.member?.code.toUpperCase() : null;
+  static const _sameCode = 'هذا كودك الحالي، اكتب كوداً مختلفاً';
 
   /// The short terms; the cap per new customer comes from the programme (audit 16 Dec: it was shown nowhere).
   static List<String> _termsFor(BizProgramme? p) => [
@@ -1677,6 +1836,13 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
       _msg = null;
     });
     if (code.length < 4) return;
+    if (code == _current) {
+      setState(() {
+        _ok = false;
+        _msg = _sameCode;
+      });
+      return;
+    }
     _debounce = Timer(const Duration(milliseconds: 450), () => _check(code));
   }
 
@@ -1690,7 +1856,13 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
         _msg = r.message;
       });
     } catch (e) {
-      if (mounted) setState(() => _msg = bizError(e, true));
+      // Shown (it was set but never displayed), and the button stays off until a check succeeds.
+      if (mounted && _ctrl.text.trim().toUpperCase() == code) {
+        setState(() {
+          _ok = false;
+          _msg = bizError(e, true);
+        });
+      }
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -1698,6 +1870,13 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
 
   Future<void> _submit() async {
     final code = _ctrl.text.trim().toUpperCase();
+    if (code == _current) {
+      setState(() {
+        _ok = false;
+        _msg = _sameCode;
+      });
+      return;
+    }
     setState(() => _busy = true);
     try {
       final got = widget.change ? await BizApi.changeCode(code) : await BizApi.join(code);
@@ -1719,6 +1898,15 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The code's font size: 30 on most phones, smaller on a 320 pt phone or with large text, so 12 characters and
+  /// «متاح ✓» fit without the start of the code scrolling out of view (audit 22 Dec).
+  static double _codeSize(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    // Screen − list padding (40) − field padding (32) − «متاح ✓» (~84), for 12 characters at ~0.76 em with spacing.
+    final room = MediaQuery.sizeOf(context).width - 40 - 32 - 84;
+    return (room / (12 * 0.76) / scale).clamp(14.0, 30.0);
   }
 
   @override
@@ -1750,6 +1938,23 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
         const SizedBox(height: 4),
         Text('يُدخله عملاؤك عند الطلب أو يصلهم عبر رابطك. يمكنك تغييره مرة واحدة فقط.',
             style: _t(14, FontWeight.w500, context.col.ink3, h: 1.55)),
+        if (widget.change) ...[
+          const SizedBox(height: 12),
+          // What happens to what she already shared (the server keeps her old code pointing to her).
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: _tealSoft.withValues(alpha: context.isDark ? 0.10 : 0.6), borderRadius: BorderRadius.circular(12)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.info_outline_rounded, size: 18, color: _tealDeep),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('بعد الحفظ لا يمكنك تغيير الكود مرة أخرى. روابطك ومنشوراتك السابقة تبقى تعمل، ويُحتسب لك من يطلب بها.',
+                    style: _t(13, FontWeight.w600, context.col.ink0, h: 1.5)),
+              ),
+            ]),
+          ),
+        ],
         const SizedBox(height: 18),
         // The whole field is left-to-right: the code on the left, «متاح ✓» on the right (board S4).
         Directionality(
@@ -1760,16 +1965,25 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
             textDirection: TextDirection.ltr,
             textAlign: TextAlign.left,
             textCapitalization: TextCapitalization.characters,
+            autocorrect: false,
+            enableSuggestions: false,
+            keyboardType: TextInputType.visiblePassword, // Latin letters and digits, no autocorrect bar
             maxLength: 12,
             inputFormatters: [
+              // Arabic letters (and spaces, symbols) are dropped by the next filter: remember it to say why.
+              TextInputFormatter.withFunction((o, n) {
+                final dropped = RegExp(r'[^A-Za-z0-9]').hasMatch(n.text);
+                if (dropped != _dropped) setState(() => _dropped = dropped);
+                return n;
+              }),
               FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
               TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
             ],
-            style: _t(30, FontWeight.w900, context.col.ink0).copyWith(letterSpacing: 4),
+            style: _t(_codeSize(context), FontWeight.w900, context.col.ink0).copyWith(letterSpacing: _codeSize(context) / 7.5),
             decoration: InputDecoration(
               counterText: '',
               hintText: 'NOOR25',
-              hintStyle: _t(30, FontWeight.w800, context.col.ink4).copyWith(letterSpacing: 4),
+              hintStyle: _t(_codeSize(context), FontWeight.w800, context.col.ink4).copyWith(letterSpacing: _codeSize(context) / 7.5),
               contentPadding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
               filled: valid,
               fillColor: _tealSoft.withValues(alpha: context.isDark ? 0.10 : 0.5),
@@ -1798,8 +2012,12 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          _ok == false && _msg != null ? _msg! : 'من 4 إلى 12 حرفاً إنجليزياً أو رقماً، فيه حرف واحد على الأقل، دون أسماء علامات تجارية',
-          style: _t(13, FontWeight.w500, _ok == false ? AppColors.danger : context.col.ink3),
+          _ok == false && _msg != null
+              ? _msg!
+              : _dropped
+                  ? 'اكتب الكود بأحرف إنجليزية وأرقام'
+                  : 'من 4 إلى 12 حرفاً إنجليزياً أو رقماً، وفيه حرف واحد على الأقل. لا تُقبل أسماء العلامات التجارية والكلمات المحجوزة.',
+          style: _t(13, FontWeight.w500, _ok == false || _dropped ? AppColors.danger : context.col.ink3, h: 1.45),
         ),
         if (!widget.change) ...[
           const SizedBox(height: 34),
@@ -1919,7 +2137,10 @@ class _ReadyView extends StatelessWidget {
                     width: double.infinity,
                     height: 54,
                     child: OutlinedButton(
-                      onPressed: () => context.pushReplacement('/business'),
+                      // The hub is under this screen (it opened «ابدأ الآن»): go back to it, now the member view, rather
+                      // than stacking a second hub on it (audit 22 Dec). Opened on its own: go to the hub.
+                      // (_submit already invalidated bizHubProvider, so the hub below re-reads as a member.)
+                      onPressed: () => context.canPop() ? context.pop() : context.go('/business'),
                       style: OutlinedButton.styleFrom(
                           side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
@@ -2039,7 +2260,8 @@ class _ShareSheet extends ConsumerWidget {
     final p = hub.programme;
     final d = pct(p?.discount ?? 10);
     final head = it == null ? 'تسوّق من باهي' : it.name;
-    return '$head\nخصم $d%* على طلبك الأول بكود ${m.code} (*تطبق الشروط)\n${_link(m, it)}';
+    // «\u200E» keeps «10%» in that order once pasted into WhatsApp (plain text), as the kit caption does.
+    return '$head\nخصم \u200E$d%* على طلبك الأول بكود ${m.code} (*تطبق الشروط)\n${_link(m, it)}';
   }
 
   Future<void> _go(BuildContext context, BizHub hub, String format, _ShareItem? it) async {
@@ -2080,6 +2302,26 @@ class _ShareSheet extends ConsumerWidget {
     final m = hub?.member;
     if (hub == null || m == null) {
       return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator(color: AppColors.primary)));
+    }
+    // A paused code cannot be shared, wherever the sheet was opened from (audit 22 Dec).
+    if (!m.active) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('كودك موقوف حالياً', style: _t(19, FontWeight.w800, context.col.ink0)),
+            const SizedBox(height: 6),
+            Text('لا يمكن مشاركة الكود أثناء الإيقاف. للاستفسار تواصل مع فريق باهي.',
+                style: _t(14, FontWeight.w500, context.col.ink2, h: 1.5)),
+            if (m.pausedReason != null) ...[
+              const SizedBox(height: 6),
+              Text('السبب: ${m.pausedReason}', style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
+            ],
+            const SizedBox(height: 16),
+            _PrimaryButton(label: 'حسناً', onTap: () => Navigator.of(context).pop()),
+          ]),
+        ),
+      );
     }
     final picks = ref.watch(bizPicksProvider).valueOrNull ?? const [];
     final p = hub.programme;
@@ -2554,11 +2796,15 @@ Future<void> showBizWithdrawSheet(BuildContext context, WidgetRef ref, BizHub hu
     builder: (_) => _WithdrawSheet(hub: hub),
   );
   ref.invalidate(bizHubProvider);
-  if (result == null || !context.mounted) return;
+  if (result == null) return;
   final toWallet = result['method'] == 'wallet';
+  // The wallet changed: the account's balance (and the Account tab, which follows it) must show it now (audit 22 Dec).
+  if (toWallet) unawaited(ref.read(authProvider.notifier).refreshProfile());
+  if (!context.mounted) return;
+  final added = result['total_to_wallet'] ?? result['amount'];
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(toWallet
-          ? 'أُضيفت ${result['total_to_wallet'] ?? result['amount']} د.ل إلى محفظتك'
+          ? (added is num ? 'أُضيفت ${added.toInt()} د.ل إلى محفظتك' : 'أُضيف المبلغ إلى محفظتك')
           : 'تم تسجيل طلب السحب، ويُحوَّل المبلغ يوم السبت')));
 }
 
@@ -2583,6 +2829,21 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
     super.dispose();
   }
 
+  /// A Libyan IBAN: LY, 2 check digits, then 21 digits (25 characters), as the server checks it.
+  static final _lyIban = RegExp(r'^LY\d{23}$');
+
+  /// The bank form, for a first bank withdrawal or to change the saved account. Her saved holder name is filled in;
+  /// the IBAN is not known here (only its last 4), so empty = keep the saved one.
+  void _openBankForm() {
+    final m = widget.hub.member!;
+    if (_holder.text.isEmpty && m.bankHolder != null) _holder.text = m.bankHolder!;
+    setState(() {
+      _method = 'bank';
+      _askBank = true;
+      _error = null;
+    });
+  }
+
   Future<void> _submit() async {
     final m = widget.hub.member!;
     final bankMin = widget.hub.programme?.bankMin ?? 50;
@@ -2592,7 +2853,19 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
         return;
       }
       if (!m.hasBank && !_askBank) {
-        setState(() => _askBank = true);
+        _openBankForm();
+        return;
+      }
+    }
+    final iban = _iban.text.replaceAll(RegExp(r'\s'), '').toUpperCase();
+    if (_askBank) {
+      if (_holder.text.trim().isEmpty) {
+        setState(() => _error = 'أدخل اسم صاحب الحساب');
+        return;
+      }
+      // Required the first time; when changing saved details, empty keeps the saved IBAN.
+      if ((iban.isNotEmpty || !m.hasBank) && !_lyIban.hasMatch(iban)) {
+        setState(() => _error = 'رقم IBAN الليبي يبدأ بـ LY ويليه 23 رقماً (25 خانة)');
         return;
       }
     }
@@ -2603,9 +2876,9 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
     try {
       final w = await BizApi.withdraw(
         method: _method,
-        iban: _askBank ? _iban.text.replaceAll(' ', '').toUpperCase() : null,
+        iban: _askBank && iban.isNotEmpty ? iban : null,
         holder: _askBank ? _holder.text.trim() : null,
-        bank: _askBank ? _bank.text.trim() : null,
+        bank: _askBank && _bank.text.trim().isNotEmpty ? _bank.text.trim() : null,
       );
       if (mounted) Navigator.pop(context, {...w, 'method': _method});
     } catch (e) {
@@ -2677,14 +2950,49 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                   },
                 ),
               ),
+              // Saved details could never be changed (audit 22 Dec): the form opens again from here.
+              if (m.hasBank)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: _openBankForm,
+                    icon: const Icon(Icons.edit_outlined, size: 16, color: _tealDeep),
+                    label: Text('تعديل الحساب المصرفي', style: _t(13.5, FontWeight.w700, _tealDeep)),
+                  ),
+                ),
             ] else ...[
-              Text('بيانات حسابك المصرفي', style: _t(16, FontWeight.w800, context.col.ink0)),
+              Row(children: [
+                // Back to the wallet / bank choice without leaving the sheet.
+                IconButton(
+                  onPressed: () => setState(() {
+                    _askBank = false;
+                    _error = null;
+                  }),
+                  tooltip: 'رجوع',
+                  icon: Icon(Icons.arrow_back_rounded, color: context.col.ink0),
+                ),
+                Expanded(
+                    child: Text(m.hasBank ? 'تعديل حسابك المصرفي' : 'بيانات حسابك المصرفي',
+                        style: _t(16, FontWeight.w800, context.col.ink0))),
+              ]),
               const SizedBox(height: 10),
               _Field(ctrl: _holder, label: 'اسم صاحب الحساب'),
               const SizedBox(height: 10),
               _Field(ctrl: _bank, label: 'اسم المصرف'),
               const SizedBox(height: 10),
-              _Field(ctrl: _iban, label: 'رقم الحساب الدولي IBAN', ltr: true),
+              _Field(
+                ctrl: _iban,
+                label: 'رقم الحساب الدولي IBAN',
+                ltr: true,
+                upper: true,
+                keyboard: TextInputType.visiblePassword,
+                maxLength: 25,
+                formatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]'))],
+                hint: 'LY…',
+                helper: m.hasBank && m.ibanLast4 != null
+                    ? 'يبدأ بـ LY ويليه 23 رقماً. اتركه فارغاً للإبقاء على الحساب المنتهي بـ ${m.ibanLast4}'
+                    : 'يبدأ بـ LY ويليه 23 رقماً (25 خانة)',
+              ),
             ],
             if (_error != null) ...[
               const SizedBox(height: 10),
@@ -2702,17 +3010,51 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
 class _Field extends StatelessWidget {
   final TextEditingController ctrl;
   final String label;
+
+  /// Left-to-right Latin text (links, handles, phone, pixel ids, IBAN): no autocorrect or suggestions, a URL keyboard
+  /// unless [keyboard] says otherwise, and NO capitals (a link or handle must stay as typed, audit 22 Dec).
   final bool ltr;
-  const _Field({required this.ctrl, required this.label, this.ltr = false});
+
+  /// Capital letters as she types (IBAN): only where asked.
+  final bool upper;
+  final TextInputType? keyboard;
+  final int? maxLength;
+  final List<TextInputFormatter> formatters;
+  final String? hint, helper;
+  const _Field(
+      {required this.ctrl,
+      required this.label,
+      this.ltr = false,
+      this.upper = false,
+      this.keyboard,
+      this.maxLength,
+      this.formatters = const [],
+      this.hint,
+      this.helper});
   @override
   Widget build(BuildContext context) => TextField(
         controller: ctrl,
         textDirection: ltr ? TextDirection.ltr : null,
-        textCapitalization: ltr ? TextCapitalization.characters : TextCapitalization.words,
+        textCapitalization: upper ? TextCapitalization.characters : (ltr ? TextCapitalization.none : TextCapitalization.words),
+        autocorrect: !ltr,
+        enableSuggestions: !ltr,
+        keyboardType: keyboard ?? (ltr ? TextInputType.url : null),
+        maxLength: maxLength,
+        inputFormatters: [
+          ...formatters,
+          if (upper) TextInputFormatter.withFunction((o, n) => n.copyWith(text: n.text.toUpperCase())),
+        ],
         style: _t(15, FontWeight.w600, context.col.ink0),
         decoration: InputDecoration(
           labelText: label,
           labelStyle: _t(13, FontWeight.w500, context.col.ink3),
+          counterText: '',
+          hintText: hint,
+          hintTextDirection: ltr ? TextDirection.ltr : null,
+          hintStyle: _t(14, FontWeight.w500, context.col.ink4),
+          helperText: helper,
+          helperMaxLines: 2,
+          helperStyle: _t(12, FontWeight.w500, context.col.ink3),
           filled: false,
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: context.col.border)),
           focusedBorder: OutlineInputBorder(
@@ -2877,12 +3219,30 @@ class _FirstRewardScreen extends StatelessWidget {
 
 /// The counted noun after a number above 2, by its last two digits: 3–10 plural (عملاء جدد), 11–99 singular
 /// accusative (عميلاً جديداً), a round hundred singular genitive (100 عميل جديد). Audit 16 Dec: «100 عميلاً» was wrong.
-String _countedNewCustomers(int n) {
+String _countedNewCustomers(int n) => '$n ${_newCustomersNoun(n)}';
+
+/// The noun alone, as it follows the number [n] written in digits («100 عميل جديد», «30 عميلاً جديداً»).
+String _newCustomersNoun(int n) {
   final r = n % 100;
-  if (n == 0) return '0 عملاء جدد';
-  if (n >= 100 && (r == 0 || r == 1 || r == 2)) return '$n عميل جديد';
-  if (r >= 3 && r <= 10) return '$n عملاء جدد';
-  return '$n عميلاً جديداً';
+  if (n == 0) return 'عملاء جدد';
+  if (n == 2) return 'عميلان جديدان';
+  if (n == 1 || (n >= 100 && (r == 0 || r == 1 || r == 2))) return 'عميل جديد';
+  if (r >= 3 && r <= 10) return 'عملاء جدد';
+  return 'عميلاً جديداً';
+}
+
+/// A level's range: «1–29 عميلاً جديداً», «100 عميل جديد فأكثر» (the noun agrees with the number it follows).
+String _levelRange(BizLevel l) =>
+    l.to == null ? '${_countedNewCustomers(l.from)} فأكثر' : '\u2066${l.from}–${l.to}\u2069 ${_newCustomersNoun(l.to!)}';
+
+/// «لمدة 90 يوماً», «لمدة 7 أيام», «لمدة يومين»: days counted correctly.
+String _daysAr(int n) {
+  final r = n % 100;
+  if (n == 1) return 'يوم واحد';
+  if (n == 2) return 'يومين';
+  if (r >= 3 && r <= 10) return '$n أيام';
+  if (r >= 11 && r <= 99) return '$n يوماً';
+  return '$n يوم';
 }
 
 /// «بلغت 30 عميلاً جديداً»: the counted noun agrees with the number.
@@ -2965,7 +3325,7 @@ Future<void> showBizLevelUp(BuildContext context, BizHub hub) {
                           TextSpan(children: [
                             const TextSpan(text: 'تربح الآن أيضاً '),
                             TextSpan(text: pctL(repeat), style: _t(16, FontWeight.w900, ctx.col.ink0)),
-                            TextSpan(text: ' من الطلبات التالية لعملائك الجدد، لمدة $days يوماً من أول طلب لكل منهم'),
+                            TextSpan(text: ' من الطلبات التالية لعملائك الجدد، لمدة ${_daysAr(days)} من أول طلب لكل منهم'),
                           ]),
                           textAlign: TextAlign.center,
                           style: _t(15.5, FontWeight.w600, ctx.col.ink0, h: 1.5),

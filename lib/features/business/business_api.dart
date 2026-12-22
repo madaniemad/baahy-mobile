@@ -5,6 +5,7 @@
 // {enabled:false} and every entry point stays hidden, so this code ships dark.
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -186,17 +187,24 @@ class BizCustomer {
       required this.amount,
       this.canRemind = false,
       this.linkId});
-  factory BizCustomer.fromJson(Map j) => BizCustomer(
+  factory BizCustomer.fromJson(Map j) {
+    final status = '${j['status'] ?? ''}';
+    final chip = '${j['chip'] ?? ''}';
+    // `returned` (22 Dec): the first order came back after its reward was counted, so it earns nothing now. Never
+    // a «حتى X%» line or an amount for it, even if an older row carried one.
+    final returned = status == 'returned';
+    return BizCustomer(
         name: '${j['name'] ?? ''}',
-        status: '${j['status'] ?? ''}',
-        chip: '${j['chip'] ?? ''}',
+        status: status,
+        chip: chip.isNotEmpty ? chip : (returned ? 'مُرجَع' : chip),
         note: j['note'] as String?,
-        potential: j['potential'] as String?,
-        repeatNote: j['repeat_note'] as String?,
-        amount: _int(j['amount']),
-        canRemind: j['can_remind'] == true,
+        potential: returned ? null : j['potential'] as String?,
+        repeatNote: returned ? null : j['repeat_note'] as String?,
+        amount: returned ? 0 : _int(j['amount']),
+        canRemind: !returned && j['can_remind'] == true,
         linkId: j['link_id'] == null ? null : _int(j['link_id']),
       );
+  }
 
   /// How far along this customer is (registered → confirmed), for the 5-step bar on each row.
   int get step => switch (status) {
@@ -210,12 +218,18 @@ class BizCustomer {
 }
 
 class BizMember {
+  /// The member row's id when the server sends it (null on servers that do not).
+  final int? id;
   final String code, status, shareUrl;
   final bool canChangeCode, showName, hasBank;
   final String? bankHolder, ibanLast4;
+
+  /// Why staff paused her code, when the server says (shown on the hub and the account card).
+  final String? pausedReason;
   final int balance, pending, paidOut;
   const BizMember(
-      {required this.code,
+      {this.id,
+      required this.code,
       required this.status,
       required this.shareUrl,
       required this.canChangeCode,
@@ -223,10 +237,12 @@ class BizMember {
       required this.hasBank,
       this.bankHolder,
       this.ibanLast4,
+      this.pausedReason,
       required this.balance,
       required this.pending,
       required this.paidOut});
   factory BizMember.fromJson(Map j) => BizMember(
+        id: j['id'] == null ? null : _int(j['id']),
         code: '${j['code'] ?? ''}',
         status: '${j['status'] ?? 'active'}',
         shareUrl: '${j['share_url'] ?? ''}',
@@ -235,6 +251,9 @@ class BizMember {
         hasBank: j['has_bank'] == true,
         bankHolder: j['bank_holder'] as String?,
         ibanLast4: j['iban_last4'] as String?,
+        pausedReason: (j['paused_reason'] is String && (j['paused_reason'] as String).trim().isNotEmpty)
+            ? (j['paused_reason'] as String).trim()
+            : null,
         balance: _int(j['balance']),
         pending: _int(j['pending']),
         paidOut: _int(j['paid_out']),
@@ -286,6 +305,12 @@ class BizHub {
   final bool firstPayout;
   final List<BizCustomer> customers;
 
+  /// All her customers when the server pages the list (`customers_total`); null on servers that send them all.
+  final int? customersTotal;
+
+  /// More customers than [customers] holds, to be fetched page by page («عرض الكل»).
+  final bool customersHasMore;
+
   /// Three share-list product photos for the account card (board A, 17 Dec).
   final List<String> cardImages;
   const BizHub(
@@ -296,6 +321,8 @@ class BizHub {
       this.month,
       this.firstPayout = false,
       this.customers = const [],
+      this.customersTotal,
+      this.customersHasMore = false,
       this.cardImages = const []});
   static const off = BizHub(enabled: false);
   factory BizHub.fromJson(Map j) => j['enabled'] != true
@@ -308,26 +335,45 @@ class BizHub {
           month: j['month'] is Map ? BizMonth.fromJson(j['month'] as Map) : null,
           firstPayout: j['first_payout'] == true,
           customers: ((j['customers'] as List?) ?? const []).map((e) => BizCustomer.fromJson(e as Map)).toList(),
+          customersTotal: j['customers_total'] == null ? null : _int(j['customers_total']),
+          customersHasMore: j['customers_has_more'] == true ||
+              j['has_more'] == true ||
+              (j['customers_total'] != null && _int(j['customers_total']) > ((j['customers'] as List?)?.length ?? 0)),
           cardImages: [for (final u in (j['card_images'] as List? ?? const [])) if (u is String && u.isNotEmpty) u],
         );
   bool get isMember => member != null;
 }
 
-/// The hub (S3 / S9). Off, signed out or unreachable → [BizHub.off], so callers only check `enabled`.
+/// The hub (S3 / S9). Off or signed out → [BizHub.off], so callers only check `enabled`.
+///
+/// Refreshed on every hub open, on the Account tab and when the app comes back to the front (audit 22 Dec: it was
+/// read once per session). A failed request is not «the programme is off»: the last good hub stays, and with none
+/// yet the provider is in error, so the hub screen offers «إعادة المحاولة» instead of «غير متاح».
 final bizHubProvider = FutureProvider<BizHub>((ref) async {
   if (bizDemoOn) return _demoHub();
   final signedIn = ref.watch(authProvider.select((a) => a.isLoggedIn));
-  if (!signedIn) return _lastHub = BizHub.off;
+  if (!signedIn) {
+    _lastHub = null; // never carried into the next account
+    return BizHub.off;
+  }
+  // Back in front (from WhatsApp, after a delivery notice…): read it again. The listener lives as long as this answer.
+  final life = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(life.dispose);
   try {
     final res = await _dio.get('/business');
+    if (res.data is! Map) throw const BizUnexpectedAnswer();
     return _lastHub = BizHub.fromJson(res.data as Map);
   } on DioException catch (e) {
     // Only the server saying no turns the programme off; a blip or a 429 keeps the last hub (audit 2026-12-16).
     final code = e.response?.statusCode;
     if (code == 401 || code == 403 || code == 404) return _lastHub = BizHub.off;
-    return _lastHub ?? BizHub.off;
+    final last = _lastHub;
+    if (last != null) return last;
+    rethrow;
   } catch (_) {
-    return _lastHub ?? BizHub.off;
+    final last = _lastHub;
+    if (last != null) return last;
+    rethrow;
   }
 });
 BizHub? _lastHub;
@@ -408,24 +454,68 @@ final bizPicksProvider = FutureProvider.autoDispose<List<BizPick>>((ref) async {
   }
 });
 
-/// The server's Arabic reason from a 422, or a generic line.
+/// The server answered, but not with what the call needs (the programme turned off for her meanwhile, or a reply
+/// without its data). Shown as an error, never as «كودك جاهز null» (audit 22 Dec).
+class BizUnexpectedAnswer implements Exception {
+  /// true = the server said the programme is off for this account.
+  final bool off;
+  const BizUnexpectedAnswer({this.off = false});
+}
+
+final _arabic = RegExp(r'[\u0600-\u06FF]');
+
+/// The server's Arabic reason from a 422, or a generic line. Text with no Arabic letters (Laravel's own English
+/// validation messages such as «The code field is required.») is never shown: the generic line replaces it.
 String bizError(Object e, bool isAr) {
+  if (e is BizUnexpectedAnswer && e.off) {
+    return isAr ? 'بزنس مع باهي غير متاح حالياً' : 'Business with Baahy is not available right now';
+  }
   if (e is DioException) {
-    final m = e.response?.data is Map ? (e.response!.data as Map)['message'] : null;
-    if (m is String && m.isNotEmpty) return m;
-    if (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout) {
+    final data = e.response?.data;
+    if (data is Map) {
+      final m = data['message'];
+      if (m is String && _arabic.hasMatch(m)) return m;
+      // A validation answer: the first field message, when it is Arabic.
+      final errs = data['errors'];
+      if (errs is Map) {
+        for (final v in errs.values) {
+          final first = v is List && v.isNotEmpty ? v.first : v;
+          if (first is String && _arabic.hasMatch(first)) return first;
+        }
+      }
+    }
+    if (e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout) {
       return isAr ? 'تعذّر الاتصال، حاول مرة أخرى' : 'Could not connect, try again';
     }
   }
   return isAr ? 'حدث خطأ، حاول مرة أخرى' : 'Something went wrong, try again';
 }
 
+/// The answer as a map that says the call worked: `success` not false and `enabled` not false.
+Map _okAnswer(dynamic data) {
+  if (data is! Map) throw const BizUnexpectedAnswer();
+  if (data['enabled'] == false) throw const BizUnexpectedAnswer(off: true);
+  if (data['success'] == false) throw const BizUnexpectedAnswer();
+  return data;
+}
+
+/// The code a join / change answer carries, or an error (never the text «null»).
+String _codeFrom(dynamic data) {
+  final c = _okAnswer(data)['code'];
+  if (c is! String || c.trim().isEmpty) throw const BizUnexpectedAnswer();
+  return c.trim();
+}
+
 class BizApi {
   static Future<({bool ok, String? message})> checkCode(String code) async {
     if (bizDemoOn) return (ok: true, message: 'الكود متاح');
     final res = await _dio.get('/business/code-check', queryParameters: {'code': code});
-    final d = res.data as Map;
-    return (ok: d['ok'] == true, message: d['message'] as String?);
+    final d = _okAnswer(res.data);
+    final msg = d['message'];
+    return (ok: d['ok'] == true, message: msg is String && _arabic.hasMatch(msg) ? msg : null);
   }
 
   static Future<String> join(String code) async {
@@ -434,15 +524,18 @@ class BizApi {
       return code;
     }
     final res = await _dio.post('/business/join', data: {'code': code, 'accept_terms': true});
-    return '${(res.data as Map)['code']}';
+    return _codeFrom(res.data);
   }
 
   static Future<String> changeCode(String code) async {
     final res = await _dio.post('/business/code', data: {'code': code});
-    return '${(res.data as Map)['code']}';
+    return _codeFrom(res.data);
   }
 
-  static Future<void> setShowName(bool on) => _dio.post('/business/settings', data: {'show_name': on});
+  static Future<void> setShowName(bool on) async {
+    final res = await _dio.post('/business/settings', data: {'show_name': on});
+    _okAnswer(res.data);
+  }
 
   /// Wallet (+bonus at once) or bank (Saturday run). Returns the server's withdrawal row.
   static Future<Map> withdraw({required String method, String? iban, String? holder, String? bank}) async {
@@ -452,13 +545,45 @@ class BizApi {
       if (holder != null) 'holder': holder,
       if (bank != null) 'bank': bank,
     });
-    return ((res.data as Map)['withdrawal'] as Map?) ?? const {};
+    // The withdrawal row is the proof it happened: without it (programme off, an odd reply) it is an error, not
+    // «أُضيفت null د.ل» (audit 22 Dec).
+    final w = _okAnswer(res.data)['withdrawal'];
+    if (w is! Map || w['amount'] == null) throw const BizUnexpectedAnswer();
+    return w;
   }
 
   /// «سجّل ولم يطلب بعد» → a ready, polite message with her link (the server never gives us the phone).
   static Future<String> remindText(int linkId) async {
     final res = await _dio.post('/business/customers/$linkId/remind');
-    return '${(res.data as Map)['text'] ?? ''}';
+    final t = _okAnswer(res.data)['text'];
+    if (t is! String || t.trim().isEmpty) throw const BizUnexpectedAnswer();
+    return t;
+  }
+
+  /// Page [page] (2, 3, …) of «عملائي» when the server pages the list; page 1 comes with the hub. Tries the
+  /// customers endpoint, then the hub with `?page=`. An answer that does not say it is paged (an older server)
+  /// gives nothing, so page 1 is never shown twice.
+  static Future<({List<BizCustomer> items, bool hasMore, int? total})> customersPage(int page) async {
+    Response res;
+    try {
+      res = await _dio.get('/business/customers', queryParameters: {'page': page});
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404 && e.response?.statusCode != 405) rethrow;
+      res = await _dio.get('/business', queryParameters: {'page': page});
+    }
+    final d = _okAnswer(res.data);
+    final paged = d.containsKey('has_more') || d.containsKey('customers_has_more') || d.containsKey('customers_total') ||
+        d.containsKey('page') || d.containsKey('current_page');
+    if (!paged) return (items: const <BizCustomer>[], hasMore: false, total: null);
+    final raw = d['customers'] ?? d['items'] ?? d['data'];
+    final list = raw is List ? raw : (raw is Map && raw['data'] is List ? raw['data'] as List : const []);
+    final items = [for (final e in list) if (e is Map) BizCustomer.fromJson(e)];
+    final total = d['customers_total'] ?? d['total'];
+    return (
+      items: items,
+      hasMore: items.isNotEmpty && (d['has_more'] == true || d['customers_has_more'] == true),
+      total: total == null ? null : _int(total),
+    );
   }
 
   /// Counted for the weekly report; never blocks the share.

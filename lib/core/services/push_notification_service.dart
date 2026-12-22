@@ -51,6 +51,21 @@ class NotificationTarget {
     return u;
   }
 
+  /// An in-app `link` («بزنس مع باهي» notices carry baahy://business/hub, reseller ones baahy://business/store):
+  /// the app screen it names, or null. [link] ignores these (not a web URL), so without this they opened the
+  /// notifications list (audit 22 Dec).
+  static String? appRoute(Map<String, dynamic> d) {
+    final s = _val(d, 'link');
+    final u = s == null ? null : Uri.tryParse(s);
+    if (u == null || u.scheme != 'baahy' || u.host != 'business') return null;
+    final path = u.pathSegments.where((x) => x.isNotEmpty).join('/');
+    if (path.isEmpty || path == 'hub') return '/business';
+    // Only screens the router has; anything else under store → the store, otherwise the hub.
+    const known = {'store', 'store/add', 'store/settings', 'picks', 'picks-add'};
+    if (known.contains(path)) return '/business/$path';
+    return path.startsWith('store') ? '/business/store' : '/business';
+  }
+
   static bool _isBaahyHost(String h) =>
       h == 'baahy.com' || h == 'www.baahy.com' || h == 'baahy-web.vercel.app';
 
@@ -112,6 +127,8 @@ class NotificationTarget {
     // Campaign pushes (Baahy Friday …) open the campaign page, from a push and from the bell.
     final campaign = campaignRoute(d);
     if (campaign != null) return campaign;
+    final app = appRoute(d);
+    if (app != null) return app;
     switch (type) {
       // Cart / checkout abandonment reminders. abandoned_offer carries a coupon; the server has
       // never sent `abandoned_cart` (the bell looked for it), it sends cart_abandoned.
@@ -145,6 +162,9 @@ class NotificationTarget {
       // «بزنس مع باهي»: earnings, level and reminder notices open the hub, from a push and from the bell.
       case 'business':
         return '/business';
+      // Track B: her reseller store (orders, payouts, exchange requests).
+      case 'reseller':
+        return '/business/store';
       // Wishlist alerts are about one product; the wishlist only when none is named.
       case 'wishlist_price_drop':
       case 'wishlist_back_in_stock':
