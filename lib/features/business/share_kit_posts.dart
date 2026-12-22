@@ -314,7 +314,8 @@ class KitPostGrid extends StatelessWidget {
           final rows = (n / cols).ceil();
           const gx = 24.0, gy = 22.0, w = 960.0, areaH = 830.0;
           final cw = (w - gx * (cols - 1)) / cols;
-          final capH = !showPrice ? 56.0 : (n >= 5 ? 96.0 : 104.0);
+          // Name + price lines; 8 units more than before, which overflowed by ~1 px and cut the price off (22 Dec).
+          final capH = !showPrice ? 56.0 : (n >= 5 ? 104.0 : 112.0);
           final ch = (areaH - (rows - 1) * gy) / rows - capH;
           return Stack(children: [
             _kitBg(sk),
@@ -759,7 +760,8 @@ class KitShopGrid extends StatelessWidget {
           final cols = n >= 5 ? 3 : (n == 1 ? 1 : 2);
           final rows = (n / cols).ceil();
           final cw = (960 - 24.0 * (cols - 1)) / cols;
-          final capH = !showPrice ? 56.0 : (n >= 5 ? 96.0 : 104.0);
+          // Name + price lines; 8 units more than before, which overflowed by ~1 px and cut the price off (22 Dec).
+          final capH = !showPrice ? 56.0 : (n >= 5 ? 104.0 : 112.0);
           final ch = (830 - (rows - 1) * 22.0) / rows - capH;
           return Stack(children: [
             const Positioned.fill(child: ColoredBox(color: Colors.white)),
