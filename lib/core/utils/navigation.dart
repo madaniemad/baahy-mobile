@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 DateTime? _lastNavTime;
 
+const _tabRoots = {'/home', '/wishlist', '/browse', '/cart', '/account'};
+
 Future<T?> safePush<T>(BuildContext context, String path, {Object? extra}) {
   final now = DateTime.now();
   if (_lastNavTime != null &&
@@ -10,6 +12,13 @@ Future<T?> safePush<T>(BuildContext context, String path, {Object? extra}) {
     return Future.value(null);
   }
   _lastNavTime = now;
+  // A bottom-tab page is never pushed: pushing it from a full-screen page (a card, a product) stacked a second
+  // copy of the tab bar with an empty body (Emad 22 Dec 2026: «اشترِ الآن» on a card opened a blank page).
+  // Switch to that tab instead.
+  if (_tabRoots.contains(path)) {
+    context.go(path);
+    return Future.value(null);
+  }
   if (extra != null) {
     return context.push<T>(path, extra: extra);
   } else {
