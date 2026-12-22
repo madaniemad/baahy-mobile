@@ -50,6 +50,8 @@ class Order {
   final DateTime createdAt;
   final DateTime? updatedAt;
   final bool returnEligible;
+  /// A prepaid cards order: nothing is delivered, never returned or rated (Emad 23 Dec).
+  final bool isVoucher;
   final DateTime? returnDeadline;
   /// What is still owed, computed by the server (`GET orders/{id}` only): it subtracts the wallet
   /// AND items refused at the door. Null on the list endpoint and on older servers.
@@ -99,6 +101,7 @@ class Order {
     required this.createdAt,
     this.updatedAt,
     this.returnEligible = false,
+    this.isVoucher = false,
     this.returnDeadline,
     this.amountDue,
     this.doorstepDeduction = 0,
@@ -150,6 +153,7 @@ class Order {
     createdAt: DateTime.tryParse(j['created_at'] ?? '') ?? DateTime.now(),
     updatedAt: j['updated_at'] != null ? DateTime.tryParse(j['updated_at']) : null,
     returnEligible: j['return_eligible'] == true,
+    isVoucher: j['is_voucher'] == true || j['is_voucher'] == 1,
     returnDeadline: j['return_deadline'] != null ? DateTime.tryParse(j['return_deadline']) : null,
     amountDue: j['amount_due'] != null ? _d(j['amount_due']) : null,
     doorstepDeduction: _d(j['doorstep_deduction'] ?? 0),

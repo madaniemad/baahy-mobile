@@ -646,7 +646,8 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
                     _OrderItemRow(
                       item: e.value,
                       hasBorder: e.key < group.items.length - 1,
-                      onRate: order.status == 'delivered'
+                      // Prepaid cards are not rated like products (Emad 23 Dec).
+                      onRate: order.status == 'delivered' && !order.isVoucher
                           ? () => _rateItem(context, e.value)
                           : null,
                       onRemove: removable.contains(e.value.id)
@@ -679,6 +680,8 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
           ),
           child: Column(children: [
             _SumRow(context.s.subtotalOrder, '${fmtPrice(order.subtotal)} ${context.s.lydUnit}', ctx: context),
+            // Prepaid cards: nothing is delivered, so no delivery row (Emad 23 Dec).
+            if (!order.isVoucher)
             _SumRow(
               context.s.shippingLabel,
               order.shippingCost > 0
@@ -847,7 +850,10 @@ class _OrderBodyState extends ConsumerState<_OrderBody> {
                 Icon(Icons.block_rounded, size: 16, color: context.col.ink3),
                 const SizedBox(width: 8),
                 Text(
-                  context.isAr ? 'انتهت مدة الإرجاع' : 'Return window has closed',
+                  // Cards never had a return window (Emad 23 Dec).
+                  order.isVoucher
+                      ? (context.isAr ? 'الكروت لا تُرجع بعد إصدارها' : 'Cards cannot be returned once issued')
+                      : (context.isAr ? 'انتهت مدة الإرجاع' : 'Return window has closed'),
                   style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 13, color: context.col.ink3)),
               ]),
             ),
