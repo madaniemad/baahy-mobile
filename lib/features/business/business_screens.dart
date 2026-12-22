@@ -1494,8 +1494,9 @@ class _CustomerRow extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 8),
+          // Capped: a long note («… (بحد أقصى 100 د.ل)») wraps here instead of cutting her name to «سـ..» (22 Dec).
           ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 74),
+            constraints: const BoxConstraints(minWidth: 74, maxWidth: 132),
             child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
               if (c.amount > 0) ...[
                 Text.rich(TextSpan(children: [
@@ -1504,7 +1505,8 @@ class _CustomerRow extends StatelessWidget {
                 ])),
                 if (c.note != null) ...[
                   const SizedBox(height: 3),
-                  Text(_isoPct(c.note!), style: _t(11.5, FontWeight.w500, context.col.ink3)),
+                  Text(_isoPct(c.note!), textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: _t(11.5, FontWeight.w500, context.col.ink3, h: 1.35)),
                 ],
               ] else if (c.canRemind && c.linkId != null)
                 _RemindButton(linkId: c.linkId!)
