@@ -1813,7 +1813,7 @@ class _RsEarningsTab extends ConsumerWidget {
         for (final line in [
           'ربحك هو الفرق بين سعر البيع في متجرك وسعر باهي، بالدينار الكامل.',
           'يُضاف ربح الطلب إلى «قيد الانتظار» عند تسليمه، ثم يصبح متاحاً للسحب.',
-          'السحب إلى محفظتك في باهي فوراً مع ${pctL(me.walletBonus)}+، أو إلى حسابك المصرفي يوم السبت (الحد الأدنى ${me.bankMin} د.ل).',
+          'السحب إلى محفظتك في باهي في أي وقت ودون حد أدنى، فوراً مع ${pctL(me.walletBonus)}+، أو إلى حسابك المصرفي خلال يومين إلى ثلاثة أيام عمل (الحد الأدنى ${me.bankMin} د.ل).',
         ])
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -1835,7 +1835,7 @@ class _RsBankCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final last4 = me.ibanLast4;
     final sub = !me.hasBank || last4 == null
-        ? 'أضف حسابك المصرفي ليصلك السحب إليه يوم السبت'
+        ? 'أضف حسابك المصرفي ليصلك السحب إليه خلال يومين إلى ثلاثة أيام عمل'
         : [if ((me.bankHolder ?? '').isNotEmpty) me.bankHolder!, '\u2066•••• $last4\u2069'].join(' · ');
     return GestureDetector(
       onTap: () => _showRsBank(context, ref, me),
@@ -1934,7 +1934,7 @@ class _RsBankSheetState extends State<_RsBankSheet> {
             Text(
                 me.hasBank && me.ibanLast4 != null
                     ? 'الحساب المحفوظ ينتهي بـ \u2066${me.ibanLast4}\u2069. أدخل بيانات الحساب الجديد لتغييره.'
-                    : 'يصلك السحب إلى هذا الحساب يوم السبت.',
+                    : 'يصلك السحب إلى هذا الحساب خلال يومين إلى ثلاثة أيام عمل من طلبه.',
                 style: _t(13.5, FontWeight.w500, context.col.ink2, h: 1.5)),
             const SizedBox(height: 16),
             _Field(ctrl: _holder, label: 'اسم صاحب الحساب'),
@@ -1984,7 +1984,7 @@ Future<void> _showRsWithdraw(BuildContext context, WidgetRef ref, RsMe me) async
   if (done == null || !context.mounted) return;
   ref.invalidate(rsMeProvider);
   ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(done == 'wallet' ? 'أُضيفت أرباحك إلى محفظتك' : 'سيصلك التحويل إلى حسابك المصرفي يوم السبت')));
+      .showSnackBar(SnackBar(content: Text(done == 'wallet' ? 'أُضيفت أرباحك إلى محفظتك' : 'سيصلك التحويل إلى حسابك المصرفي خلال يومين إلى ثلاثة أيام عمل')));
 }
 
 class _RsWithdrawSheet extends StatefulWidget {
@@ -2082,8 +2082,8 @@ class _RsWithdrawSheetState extends State<_RsWithdrawSheet> {
                   sub: me.balance < me.bankMin
                       ? 'متاح عند بلوغ رصيدك ${me.bankMin} د.ل'
                       : me.hasBank && me.ibanLast4 != null
-                          ? 'يوم السبت · الحد الأدنى ${me.bankMin} د.ل · ****${me.ibanLast4}'
-                          : 'يوم السبت · الحد الأدنى ${me.bankMin} د.ل',
+                          ? 'خلال يومين إلى ثلاثة أيام عمل · الحد الأدنى ${me.bankMin} د.ل · ****${me.ibanLast4}'
+                          : 'خلال يومين إلى ثلاثة أيام عمل · الحد الأدنى ${me.bankMin} د.ل',
                   icon: Icons.account_balance_outlined,
                   trailing: _money(context, me.balance, 24, context.col.ink0),
                   onTap: () {

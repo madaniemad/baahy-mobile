@@ -1446,10 +1446,9 @@ class _SheetLevels extends StatelessWidget {
                         Text(l.name, style: _t(15, FontWeight.w700, context.col.ink0)),
                         if (mine) ...[
                           const SizedBox(width: 6),
+                          // Sized to its word: a Container with `alignment` grows to the whole width inside a Wrap.
                           Container(
-                            constraints: const BoxConstraints(minHeight: 18),
-                            padding: const EdgeInsets.fromLTRB(8, 2, 8, 1),
-                            alignment: Alignment.center,
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 3),
                             decoration: BoxDecoration(
                                 color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
                             child: Text('مستواك', style: _t(11, FontWeight.w700, _tealDeep, h: 1)),
@@ -2834,7 +2833,7 @@ Future<void> showBizWithdrawSheet(BuildContext context, WidgetRef ref, BizHub hu
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(toWallet
           ? (added is num ? 'أُضيفت ${added.toInt()} د.ل إلى محفظتك' : 'أُضيف المبلغ إلى محفظتك')
-          : 'تم تسجيل طلب السحب، ويُحوَّل المبلغ يوم السبت')));
+          : 'تم تسجيل طلب السحب، ويصلك التحويل خلال يومين إلى ثلاثة أيام عمل')));
 }
 
 class _WithdrawSheet extends ConsumerStatefulWidget {
@@ -2952,7 +2951,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
               _Option(
                 selected: _method == 'wallet',
                 title: 'إلى محفظتك في باهي',
-                sub: 'تُضاف فوراً لتتسوق بها في باهي',
+                sub: 'في أي وقت ودون حد أدنى، تُضاف فوراً لتتسوق بها في باهي',
                 badge: '+${pctL(bonus)}',
                 trailing: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
                   _money(context, m.balance, 14, context.col.ink3, w: FontWeight.w500),
@@ -2971,8 +2970,8 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
                   sub: m.balance < bankMin
                       ? 'متاح عند بلوغ رصيدك $bankMin د.ل'
                       : m.hasBank && m.ibanLast4 != null
-                          ? 'يوم السبت · الحد الأدنى $bankMin د.ل · ****${m.ibanLast4}'
-                          : 'يوم السبت · الحد الأدنى $bankMin د.ل',
+                          ? 'خلال يومين إلى ثلاثة أيام عمل · الحد الأدنى $bankMin د.ل · ****${m.ibanLast4}'
+                          : 'خلال يومين إلى ثلاثة أيام عمل · الحد الأدنى $bankMin د.ل',
                   icon: Icons.account_balance_outlined,
                   trailing: _money(context, m.balance, 24, context.col.ink0),
                   onTap: () {

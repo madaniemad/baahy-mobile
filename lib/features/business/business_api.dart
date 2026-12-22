@@ -542,7 +542,7 @@ class BizApi {
     _okAnswer(res.data);
   }
 
-  /// Wallet (+bonus at once) or bank (Saturday run). Returns the server's withdrawal row.
+  /// Wallet (any time, no minimum, +bonus at once) or bank (from the minimum, paid within 2–3 working days; Emad 22 Dec). Returns the server's withdrawal row.
   static Future<Map> withdraw({required String method, String? iban, String? holder, String? bank}) async {
     final res = await _dio.post('/business/withdraw', data: {
       'method': method,
