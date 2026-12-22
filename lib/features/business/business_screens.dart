@@ -59,8 +59,9 @@ const _tealSoft = Color(0xFFE3F9FA);
 /// «10%» kept in that order inside Arabic text (bare, the bidi algorithm shows «%10»).
 String pctL(num v) => '\u2066${pct(v)}%\u2069';
 
-/// «10%*» as one left-to-right run, so the star stays after the % in Arabic text (Emad 17 Dec: no cap outward).
-String pctS(num v) => '\u2066${pct(v)}%*\u2069';
+/// «10%*» in Arabic: the number runs left to right, the footnote star follows it in reading order (left of it), as on
+/// the account card headline. Inside the isolate the star sat between «خصم» and «10%» (22 Dec end-to-end check).
+String pctS(num v) => '\u2066${pct(v)}%\u2069*';
 
 /// Server text like «حتى 10%»: isolate each percentage so the sign is not mirrored in Arabic.
 String _isoPct(String s) => s.replaceAllMapped(RegExp(r'\d+(?:\.\d+)?%'), (m) => '\u2066${m[0]}\u2069');
@@ -854,7 +855,7 @@ class _IntroView extends StatelessWidget {
               const Icon(Icons.star_border_rounded, size: 18, color: AppColors.primary),
               const SizedBox(width: 6),
               Expanded(
-                  child: Text('عند بلوغك مستوى جديداً، تُحتسب جميع طلبات الشهر بنسبة المستوى الجديد',
+                  child: Text('عند بلوغك مستوى جديداً، تُحتسب الطلبات الأولى لعملائك الجدد هذا الشهر بنسبة المستوى الجديد',
                       style: _t(13, FontWeight.w700, context.col.ink0, h: 1.5))),
             ]),
           ),
@@ -958,7 +959,7 @@ class _LevelsCard extends StatelessWidget {
                   Text.rich(TextSpan(style: _t(11.5, FontWeight.w500, context.col.ink3), children: [
                     const TextSpan(text: '+ حتى '),
                     TextSpan(text: pctL(p.levels[i].repeatRate!), style: _t(11.5, FontWeight.w800, context.col.ink0)),
-                    TextSpan(text: ' من طلباته التالية لمدة ${_daysAr(p.repeatDays)}'),
+                    TextSpan(text: ' من الطلبات التالية لعملائك لمدة ${_daysAr(p.repeatDays)}'),
                   ])),
               ]),
             ]),
@@ -1457,7 +1458,7 @@ class _SheetLevels extends StatelessWidget {
                     Text.rich(TextSpan(style: _t(11, FontWeight.w500, context.col.ink3), children: [
                       const TextSpan(text: '+ حتى '),
                       TextSpan(text: pctL(l.repeatRate!), style: _t(11, FontWeight.w700, context.col.ink0)),
-                      const TextSpan(text: ' من طلباته التالية'),
+                      const TextSpan(text: ' من الطلبات التالية لعملائك'),
                     ])),
                 ]),
               ]),
@@ -1982,7 +1983,7 @@ class _BusinessJoinScreenState extends ConsumerState<BusinessJoinScreen> {
             style: _t(_codeSize(context), FontWeight.w900, context.col.ink0).copyWith(letterSpacing: _codeSize(context) / 7.5),
             decoration: InputDecoration(
               counterText: '',
-              hintText: 'NOOR25',
+              hintText: 'MYCODE25',
               hintStyle: _t(_codeSize(context), FontWeight.w800, context.col.ink4).copyWith(letterSpacing: _codeSize(context) / 7.5),
               contentPadding: const EdgeInsets.fromLTRB(20, 20, 12, 20),
               filled: valid,
@@ -2837,6 +2838,7 @@ class _WithdrawSheetState extends ConsumerState<_WithdrawSheet> {
   void _openBankForm() {
     final m = widget.hub.member!;
     if (_holder.text.isEmpty && m.bankHolder != null) _holder.text = m.bankHolder!;
+    if (_bank.text.isEmpty && m.bankName != null) _bank.text = m.bankName!;
     setState(() {
       _method = 'bank';
       _askBank = true;

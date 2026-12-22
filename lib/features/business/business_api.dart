@@ -224,6 +224,9 @@ class BizMember {
   final bool canChangeCode, showName, hasBank;
   final String? bankHolder, ibanLast4;
 
+  /// Her saved bank's name, to fill the bank form (22 Dec).
+  final String? bankName;
+
   /// Why staff paused her code, when the server says (shown on the hub and the account card).
   final String? pausedReason;
   final int balance, pending, paidOut;
@@ -237,6 +240,7 @@ class BizMember {
       required this.hasBank,
       this.bankHolder,
       this.ibanLast4,
+      this.bankName,
       this.pausedReason,
       required this.balance,
       required this.pending,
@@ -251,6 +255,7 @@ class BizMember {
         hasBank: j['has_bank'] == true,
         bankHolder: j['bank_holder'] as String?,
         ibanLast4: j['iban_last4'] as String?,
+        bankName: j['bank_name'] is String && (j['bank_name'] as String).trim().isNotEmpty ? (j['bank_name'] as String).trim() : null,
         pausedReason: (j['paused_reason'] is String && (j['paused_reason'] as String).trim().isNotEmpty)
             ? (j['paused_reason'] as String).trim()
             : null,
