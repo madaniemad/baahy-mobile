@@ -2156,8 +2156,9 @@ class _ShareSheet extends ConsumerWidget {
           const SizedBox(height: 12),
           // Board S6: four tiles across, the rest scroll.
           SizedBox(
-            // Square image + price + reward + share lines; was a fixed 156 that overflowed on wide phones / large text.
-            height: (MediaQuery.sizeOf(context).width - 36 - 24) / 4 + 64 * MediaQuery.textScalerOf(context).scale(1),
+            // Square image + price + reward + share lines; was a fixed 156 that overflowed on wide phones / large text,
+            // then 64 for the lines, 3 px short on iPhone 17 Pro so «شارك» was cut off (22 Dec).
+            height: (MediaQuery.sizeOf(context).width - 36 - 24) / 4 + 74 * MediaQuery.textScalerOf(context).scale(1),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: picks.length,
