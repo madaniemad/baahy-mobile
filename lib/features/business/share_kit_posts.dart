@@ -171,16 +171,21 @@ Widget _kitPrice(KitProduct p, double s, Color ink, Color mute, {Color? color}) 
     );
 
 /// «★ من اختيارات نور» (OFF by default; she turns it on).
-Widget _kitNameChip(String who, double s, _Sk sk, {Color? bg}) => Container(
-      padding: EdgeInsets.fromLTRB(s * 0.7, s * 0.28, s * 0.7, s * 0.24),
-      decoration: BoxDecoration(
-          color: bg ?? (sk.dark ? const Color(0x1AFFFFFF) : const Color(0xFFEFFCFD)), borderRadius: BorderRadius.circular(9999)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.star_border_rounded, size: s * 0.9, color: sk.dark ? _kTiffany : _kTealDark),
-        SizedBox(width: s * 0.3),
-        Text('من اختيارات $who', style: _t(s, FontWeight.w500, sk.ink)),
-      ]),
-    );
+Widget _kitNameChip(String who, double s, _Sk sk, {Color? bg}) {
+  // Text follows the chip's own colour: on the 1:1 post the chip sits on the white tile, so in the dark style the
+  // white text vanished and only the star showed (22 Dec).
+  final light = bg != null ? bg.computeLuminance() > 0.5 : !sk.dark;
+  return Container(
+    padding: EdgeInsets.fromLTRB(s * 0.7, s * 0.28, s * 0.7, s * 0.24),
+    decoration: BoxDecoration(
+        color: bg ?? (sk.dark ? const Color(0x1AFFFFFF) : const Color(0xFFEFFCFD)), borderRadius: BorderRadius.circular(9999)),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.star_border_rounded, size: s * 0.9, color: light ? _kTealDark : _kTiffany),
+      SizedBox(width: s * 0.3),
+      Text('من اختيارات $who', style: _t(s, FontWeight.w500, bg != null ? (light ? _kInk : Colors.white) : sk.ink)),
+    ]),
+  );
+}
 
 Widget _kitQr(String link, double s) => Container(
       width: s,
