@@ -25,6 +25,12 @@ String kitImages(int n) => switch (n) {
     };
 
 void _kitToast(BuildContext context, String text, {bool view = false}) {
+  // Inside a bottom sheet or dialog a SnackBar opens BEHIND it (the page's Scaffold), so «تم نسخ النص» in the
+  // caption sheet was never seen (22 Dec). There, show the same pill over everything instead.
+  if (!view && ModalRoute.of(context) is PopupRoute) {
+    _kitOverlayToast(context, text);
+    return;
+  }
   final m = ScaffoldMessenger.maybeOf(context);
   if (m == null) return;
   m.hideCurrentSnackBar();
@@ -39,6 +45,49 @@ void _kitToast(BuildContext context, String text, {bool view = false}) {
     ]),
     action: view ? SnackBarAction(label: 'عرض', textColor: AppColors.primary, onPressed: () => safePush(context, '/business/picks')) : null,
   ));
+}
+
+OverlayEntry? _kitOverlayEntry;
+
+/// The toast pill for use inside sheets/dialogs: drawn on the root overlay, near the top, gone after 2 s.
+void _kitOverlayToast(BuildContext context, String text) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _kitOverlayEntry?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (ctx) => Positioned(
+      left: 16,
+      right: 16,
+      top: MediaQuery.paddingOf(ctx).top + 12,
+      child: IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 180),
+          builder: (_, v, child) => Opacity(opacity: v, child: child),
+          child: Material(
+            color: _navy2,
+            elevation: 6,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(children: [
+                const Icon(Icons.check_circle_rounded, size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(child: Text(text, style: _t(13.5, FontWeight.w600, Colors.white))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  _kitOverlayEntry = entry;
+  overlay.insert(entry);
+  Future.delayed(const Duration(seconds: 2), () {
+    if (_kitOverlayEntry == entry) _kitOverlayEntry = null;
+    if (entry.mounted) entry.remove();
+  });
 }
 
 KitProduct kitProductOf(Product p, {bool ar = true}) {
