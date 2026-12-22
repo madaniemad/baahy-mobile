@@ -458,9 +458,13 @@ class KitMineNotifier extends StateNotifier<AsyncValue<KitMine>> {
       state = AsyncValue.data(_demoMine!);
       return row;
     }
+    // The server's answer carries the new row under `saved` (it replaces the list of saved pages there), so
+    // it is read as a row and the list fetched again. Reading it through _take threw on every save: the page
+    // was saved but the app said «حدث خطأ، حاول مرة أخرى» (5.0.50, found 22 Dec).
     final res = await _dio.post('/business/saved', data: {'kind': kind, 'ref': ref});
-    _take(res);
-    return KitSaved.fromJson((res.data as Map)['saved'] as Map);
+    final row = KitSaved.fromJson((res.data as Map)['saved'] as Map);
+    await load();
+    return row;
   }
 
   Future<void> unsavePage(int id) async {
