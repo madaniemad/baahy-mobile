@@ -976,7 +976,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     if (!isReorder) {
       final check =
-          await ref.read(cartProvider.notifier).validate(isAr: context.isAr);
+          await ref.read(cartProvider.notifier).validate(isAr: context.isAr, only: _selection().cart.items);
       if (!mounted) return;
       if (check.error != null) {
         setState(() => _loading = false);

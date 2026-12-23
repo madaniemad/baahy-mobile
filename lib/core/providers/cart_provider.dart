@@ -449,13 +449,18 @@ class CartNotifier extends StateNotifier<CartState> {
   /// Checkout's last look at the cart. [error] blocks the order. [pricesUpdated] means some
   /// prices moved: they are already applied to the cart, the customer is told once and the next
   /// tap goes through.
-  Future<({String? error, bool pricesUpdated})> validate({bool isAr = true}) async {
-    if (state.items.isEmpty) {
+  ///
+  /// [only]: the lines this checkout orders (a card «اشترِ الآن», or some deliveries unselected). Only they are
+  /// checked: an unavailable item left in the cart must not block an order it is not part of (23 Dec 2026, a
+  /// card buy-now refused over a cardigan in the cart).
+  Future<({String? error, bool pricesUpdated})> validate({bool isAr = true, List<CartItem>? only}) async {
+    final lines = only ?? state.items;
+    if (lines.isEmpty) {
       return (error: isAr ? 'السلة فارغة' : 'Your cart is empty', pricesUpdated: false);
     }
     try {
       final res = await ApiClient.instance.dio.post('/cart/validate', data: {
-        'items': state.items
+        'items': lines
             .map((i) => {
                   'product_id': i.productId,
                   if (i.variationId != null) 'variation_id': i.variationId,
