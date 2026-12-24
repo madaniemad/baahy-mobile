@@ -836,7 +836,11 @@ class AdvStylePicker extends StatelessWidget {
   final AdvData data;
   final ValueChanged<AdvStyle> onPick;
   final bool dark;
-  const AdvStylePicker({super.key, required this.value, required this.story, required this.data, required this.onPick, this.dark = false});
+  /// The picture baahy.com drew for each style, when it has (24 Dec 2026): the thumbnail then shows exactly what
+  /// will be shared. A style missing here is drawn the old way.
+  final Map<AdvStyle, String?> pictures;
+  const AdvStylePicker(
+      {super.key, required this.value, required this.story, required this.data, required this.onPick, this.dark = false, this.pictures = const {}});
 
   @override
   Widget build(BuildContext context) {
@@ -860,7 +864,12 @@ class AdvStylePicker extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(7),
-                  child: IgnorePointer(child: SizedBox(width: w, child: BizAdvert(style: s, story: story, data: data))),
+                  child: IgnorePointer(
+                      child: SizedBox(
+                          width: w,
+                          child: pictures[s] != null
+                              ? AspectRatio(aspectRatio: story ? 9 / 16 : 4 / 5, child: Image.file(File(pictures[s]!), fit: BoxFit.cover))
+                              : BizAdvert(style: s, story: story, data: data))),
                 ),
               ),
               const SizedBox(height: 6),
@@ -962,7 +971,10 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
     }
     final a =
         d == null ? null : AdvData.of(d, cfg, code: w.code, link: w.link.isEmpty ? null : w.link).withOffer(w.discount, w.discountCap);
-    if (a != null) _ask(style);
+    if (a != null) {
+      _ask(style);
+      for (final s in AdvStyle.values) _ask(s); // the thumbnails show the server's pictures too
+    }
     final server = _server[style];
     return Scaffold(
       backgroundColor: const Color(0xFF1B1F24),
@@ -984,7 +996,8 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                AdvStylePicker(value: style, story: true, data: a, dark: true, onPick: (s) => ref.read(advStyleProvider.notifier).set(s)),
+                AdvStylePicker(
+                    value: style, story: true, data: a, dark: true, pictures: _server, onPick: (s) => ref.read(advStyleProvider.notifier).set(s)),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                   child: _PrimaryButton(

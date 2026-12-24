@@ -1901,6 +1901,30 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   String? _pvKey;
   List<String>? _pvFiles;
   bool _pvBusy = false;
+  /// The advert's other styles, drawn by baahy.com for the style thumbnails (key: format|style|tint).
+  final Map<String, String?> _advPics = {};
+  final Set<String> _advAsking = {};
+
+  String _advKey(AdvStyle s) => '$_fmt|${s.name}|${_style.name}';
+
+  void _askAdv(KitData d) {
+    if (widget.shop != null || _what == null || d.kind != 'app') return;
+    for (final st in AdvStyle.values) {
+      final k = _advKey(st);
+      if (_advPics.containsKey(k) || _advAsking.contains(k)) continue;
+      _advAsking.add(k);
+      () async {
+        final dir = await getTemporaryDirectory();
+        final files = await kitServerPictures(_what!,
+            fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: false, dir: dir.path, adv: st.name);
+        if (!mounted) return;
+        setState(() {
+          _advAsking.remove(k);
+          _advPics[k] = files?.first;
+        });
+      }();
+    }
+  }
 
   void _preview(KitData d) {
     final key = _key();
@@ -1930,6 +1954,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   // Step 3 · التصميم: live preview, styles, toggles
   Widget _stepDesign(BuildContext context, KitData d) {
     _preview(d);
+    _askAdv(d);
     final pv = _pvFiles;
     final slides = _pvBusy
         ? [const Center(child: CircularProgressIndicator(color: AppColors.primary))]
@@ -1985,6 +2010,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
           value: ref.watch(advStyleProvider),
           story: _fmt == 'story',
           data: _advData(d),
+          pictures: {for (final st in AdvStyle.values) st: _advPics[_advKey(st)]},
           onPick: (s) => ref.read(advStyleProvider.notifier).set(s),
         ),
       ],
