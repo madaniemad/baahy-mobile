@@ -2,7 +2,7 @@ part of 'business_screens.dart';
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // Share kit STORIES 9:16 (board kit-stories-APPROVED-v2, Emad 17 Dec 2026). Source: baahy-ad src/earn/KitStory.tsx.
-// They replace the old beige BizShareCard. Same family as the kit posts: styles white / tiffany / dark / سماوي (key winter),
+// They replace the old beige BizShareCard. Same family as the kit posts: styles white / tiffany / dark / فاتح (key light),
 // real product tiles (fitted, never cropped), and one code ticket on every story. Wording: «كود الخصم», «10%*» and
 // «للعملاء الجدد · *تطبق الشروط»; the cap is never shown (checkout shows it). Text stays out of the top 250 px and
 // the bottom 250 px (Instagram / WhatsApp draw their own controls there).

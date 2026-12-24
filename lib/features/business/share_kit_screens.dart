@@ -1968,7 +1968,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
                         KitStyle.white => null,
                         KitStyle.tiffany => _kTiffanyGrad,
                         KitStyle.dark => const LinearGradient(colors: [Color(0xFF22262B), Color(0xFF141619)]),
-                        KitStyle.winter => const LinearGradient(
+                        KitStyle.light => const LinearGradient(
                             begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFDDF4F8), Colors.white]),
                       },
                       color: s == KitStyle.white ? Colors.white : null,

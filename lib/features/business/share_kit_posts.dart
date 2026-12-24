@@ -19,13 +19,13 @@ const _kTiffanyGrad = LinearGradient(
     colors: [Color(0xFF5BE6EE), Color(0xFF1FD7E2), Color(0xFF12BFCB)],
     stops: [0, 0.45, 1]);
 
-/// `winter` is only the saved key: the style is «سماوي» (soft ice-blue ground), with no winter badge or snowflakes
-/// (Emad 16 Dec: no winter / cold angle).
-enum KitStyle { white, tiffany, dark, winter }
+/// The 4th circle is «فاتح» / light (Emad 24 Dec 2026; was «سماوي», key winter until then): a soft ice-blue
+/// ground, no winter badge or snowflakes (Emad 16 Dec: no winter / cold angle).
+enum KitStyle { white, tiffany, dark, light }
 
 extension KitStyleName on KitStyle {
   String get label =>
-      switch (this) { KitStyle.white => 'أبيض', KitStyle.tiffany => 'تيفاني', KitStyle.dark => 'داكن', KitStyle.winter => 'سماوي' };
+      switch (this) { KitStyle.white => 'أبيض', KitStyle.tiffany => 'تيفاني', KitStyle.dark => 'داكن', KitStyle.light => 'فاتح' };
 }
 
 /// A style's colours (Kit.tsx SK).
@@ -76,7 +76,7 @@ _Sk _skOf(KitStyle s, double Function(double) u) => switch (s) {
           code: _kTiffany,
           dark: true,
           tileShadow: [BoxShadow(color: const Color(0x73000000), blurRadius: u(70), offset: Offset(0, u(30)))]),
-      KitStyle.winter => _Sk(
+      KitStyle.light => _Sk(
           grad: const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
