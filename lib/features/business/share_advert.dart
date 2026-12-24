@@ -889,22 +889,49 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
 
   static const KitWhat _app = (kind: 'app', ref: null);
 
-  Future<void> _share(AdvData a) async {
+  /// The story baahy.com drew for each advert style (24 Dec 2026: its look changes there, with no app build); a
+  /// style it cannot draw is drawn here as before. Asked once per style.
+  final Map<AdvStyle, String?> _server = {};
+  final Set<AdvStyle> _asking = {};
+
+  void _ask(AdvStyle st) {
+    if (_server.containsKey(st) || _asking.contains(st)) return;
+    _asking.add(st);
+    () async {
+      final dir = await getTemporaryDirectory();
+      final files =
+          await kitServerPictures(_app, fmt: 'story', grid: 4, style: 'white', price: true, name: false, dir: dir.path, adv: st.name);
+      if (!mounted) return;
+      setState(() {
+        _asking.remove(st);
+        _server[st] = files?.first;
+      });
+    }();
+  }
+
+  Future<void> _share(AdvData a, AdvStyle st) async {
     final w = widget.w;
+    if (_asking.contains(st)) return;
     setState(() => _busy = true);
     try {
-      await advertPrecache(context, a);
-      // Photos that just arrived are laid out on the next frame.
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      await WidgetsBinding.instance.endOfFrame;
-      final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
-      final data = await img.toByteData(format: ui.ImageByteFormat.png);
-      img.dispose();
-      final dir = await getTemporaryDirectory();
-      // A neutral name (it shows when the file is shared).
-      final f = File('${dir.path}/advert-${w.code}-${DateTime.now().millisecondsSinceEpoch}.png');
-      await f.writeAsBytes(data!.buffer.asUint8List());
+      File f;
+      final server = _server[st];
+      if (server != null) {
+        f = File(server);
+      } else {
+        await advertPrecache(context, a);
+        // Photos that just arrived are laid out on the next frame.
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await WidgetsBinding.instance.endOfFrame;
+        final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        img.dispose();
+        final dir = await getTemporaryDirectory();
+        // A neutral name (it shows when the file is shared).
+        f = File('${dir.path}/advert-${w.code}-${DateTime.now().millisecondsSinceEpoch}.png');
+        await f.writeAsBytes(data!.buffer.asUint8List());
+      }
       await Clipboard.setData(ClipboardData(text: w.caption));
       final direct = switch (w.target) {
         'instagram' => await DirectShare.story('instagram', f.path, text: w.caption),
@@ -912,7 +939,8 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
         _ => false,
       };
       if (direct) return;
-      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')], text: w.caption));
+      await SharePlus.instance
+          .share(ShareParams(files: [XFile(f.path, mimeType: f.path.endsWith('.jpg') ? 'image/jpeg' : 'image/png')], text: w.caption));
     } catch (_) {
       await SharePlus.instance.share(ShareParams(text: w.caption));
     } finally {
@@ -934,6 +962,8 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
     }
     final a =
         d == null ? null : AdvData.of(d, cfg, code: w.code, link: w.link.isEmpty ? null : w.link).withOffer(w.discount, w.discountCap);
+    if (a != null) _ask(style);
+    final server = _server[style];
     return Scaffold(
       backgroundColor: const Color(0xFF1B1F24),
       appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0),
@@ -945,7 +975,11 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
                   child: Center(
                     child: AspectRatio(
                       aspectRatio: 9 / 16,
-                      child: RepaintBoundary(key: _key, child: BizAdvert(style: style, story: true, data: a)),
+                      child: _asking.contains(style)
+                          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+                          : server != null
+                              ? Image.file(File(server), fit: BoxFit.contain)
+                              : RepaintBoundary(key: _key, child: BizAdvert(style: style, story: true, data: a)),
                     ),
                   ),
                 ),
@@ -960,7 +994,7 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
                         _ => 'مشاركة',
                       },
                       busy: _busy,
-                      onTap: () => _share(a)),
+                      onTap: () => _share(a, style)),
                 ),
               ]),
       ),

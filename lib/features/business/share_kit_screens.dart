@@ -1533,11 +1533,12 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     final key = _key();
     if (_files != null && _filesKey == key) return _files!;
     // baahy.com draws the pictures when it can (24 Dec 2026: their look changes there, with no app build); null means
-    // draw them here as before. Reseller posts and the advert are always drawn here for now.
-    if (widget.shop == null && d.kind != 'app' && _what != null) {
+    // draw them here as before. Reseller posts are always drawn here for now.
+    if (widget.shop == null && _what != null) {
       final dir = await getTemporaryDirectory();
       final server = await kitServerPictures(_what!,
-          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path);
+          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path,
+          adv: d.kind == 'app' ? ref.read(advStyleProvider).name : null);
       if (!mounted) return const [];
       if (server != null) {
         _files = server;
@@ -1895,9 +1896,46 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     ]);
   }
 
+  // The design step previews what will be shared: baahy.com's pictures when it draws them (24 Dec 2026), else the
+  // slides drawn here. Asked again whenever a choice changes; the answer is kept for «التالي».
+  String? _pvKey;
+  List<String>? _pvFiles;
+  bool _pvBusy = false;
+
+  void _preview(KitData d) {
+    final key = _key();
+    if (widget.shop != null || _what == null || _pvKey == key) return;
+    _pvKey = key;
+    _pvBusy = true;
+    _pvFiles = null;
+    () async {
+      final dir = await getTemporaryDirectory();
+      final files = await kitServerPictures(_what!,
+          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path,
+          adv: d.kind == 'app' ? ref.read(advStyleProvider).name : null);
+      if (!mounted || _pvKey != key) return;
+      setState(() {
+        _pvBusy = false;
+        _pvFiles = files;
+        if (files != null) {
+          _files = files;
+          _filesKey = key;
+          _drawn = d;
+          _dropNote = null;
+        }
+      });
+    }();
+  }
+
   // Step 3 · التصميم: live preview, styles, toggles
   Widget _stepDesign(BuildContext context, KitData d) {
-    final slides = _slides(d);
+    _preview(d);
+    final pv = _pvFiles;
+    final slides = _pvBusy
+        ? [const Center(child: CircularProgressIndicator(color: AppColors.primary))]
+        : pv != null
+            ? [for (final f in pv) Image.file(File(f), fit: BoxFit.contain)]
+            : _slides(d);
     final styles = _styleable(d);
     final nameable = _nameable(d);
     final code = ref.watch(bizHubProvider).valueOrNull?.member?.code ?? d.code;
