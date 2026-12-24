@@ -541,8 +541,7 @@ final kitDataProvider = FutureProvider.autoDispose.family<KitData, KitWhat>((ref
 /// saved files in order, or null when the server says to draw them here (switch off, no server version of a slide
 /// yet) or anything fails: the app then draws them itself, as before.
 Future<List<String>?> kitServerPictures(KitWhat w,
-    {required String fmt, required int grid, required String style, required bool price, required bool name, required String dir,
-    String? adv}) async {
+    {required String fmt, required int grid, required String style, required bool price, required bool name, required String dir}) async {
   if (bizDemoOn) return null;
   try {
     final res = await _dio.get('/business/kit-images', queryParameters: {
@@ -553,7 +552,6 @@ Future<List<String>?> kitServerPictures(KitWhat w,
       'style': style,
       'price': price ? 1 : 0,
       'name': name ? 1 : 0,
-      if (adv != null) 'adv': adv, // the «download Baahy» advert: a / b / c
     });
     final d = res.data as Map;
     final imgs = (d['images'] as List?) ?? const [];
@@ -570,6 +568,35 @@ Future<List<String>?> kitServerPictures(KitWhat w,
         }(),
     ]);
     return out;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// One «download Baahy» advert design as baahy.com drew it for her: staff upload the designs (Business settings),
+/// as many as they like (Emad 24 Dec 2026), so the app lists whatever the server sends.
+typedef KitAdvert = ({String id, String name, String file});
+
+/// Every live advert design in [fmt] (story / post45), downloaded; null = draw the built-in ones here (server off).
+Future<List<KitAdvert>?> kitServerAdverts({required String fmt, required String style, required String dir}) async {
+  if (bizDemoOn) return null;
+  try {
+    final res = await _dio.get('/business/kit-images',
+        queryParameters: {'kind': 'app', 'fmt': fmt, 'grid': 4, 'style': style, 'price': 1, 'name': 0});
+    final d = res.data as Map;
+    final imgs = (d['images'] as List?) ?? const [];
+    if (d['server'] != true || imgs.isEmpty) return null;
+    final get = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(seconds: 45)));
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    return await Future.wait([
+      for (var i = 0; i < imgs.length; i++)
+        () async {
+          final m = imgs[i] as Map;
+          final path = '$dir/advert-$stamp-${i + 1}.jpg';
+          await get.download('${m['url']}', path);
+          return (id: '${m['id'] ?? i}', name: '${m['name'] ?? ''}', file: path);
+        }(),
+    ]);
   } catch (_) {
     return null;
   }

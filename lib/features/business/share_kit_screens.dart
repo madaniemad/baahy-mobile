@@ -1504,7 +1504,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   AdvData _advData(KitData d) => AdvData.of(d, ref.read(appConfigProvider));
 
   String _key() =>
-      '$_fmt|$_gridN|$_style|$_showPrice|$_showName|${_title.text}|${_what?.kind}:${_what?.ref}|${ref.read(advStyleProvider).name}';
+      '$_fmt|$_gridN|$_style|$_showPrice|$_showName|${_title.text}|${_what?.kind}:${_what?.ref}|${ref.read(advStyleProvider).name}|${ref.read(advPickProvider)}';
 
   /// The post data the saved pictures were drawn from (products whose photo did not load are left out) and what was
   /// left out, for the caption sheet.
@@ -1534,11 +1534,23 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     if (_files != null && _filesKey == key) return _files!;
     // baahy.com draws the pictures when it can (24 Dec 2026: their look changes there, with no app build); null means
     // draw them here as before. Reseller posts are always drawn here for now.
-    if (widget.shop == null && _what != null) {
+    if (widget.shop == null && _what != null && d.kind == 'app') {
+      // The advert: the design she picked among the ones staff uploaded.
+      final ads = await (_adsF[_adsKey()] ?? _askAds());
+      if (!mounted) return const [];
+      if (ads != null) {
+        final f = [advPicked(ads, ref.read(advPickProvider)).file];
+        _files = f;
+        _filesKey = key;
+        _drawn = d;
+        _dropNote = null;
+        return f;
+      }
+    }
+    if (widget.shop == null && _what != null && d.kind != 'app') {
       final dir = await getTemporaryDirectory();
       final server = await kitServerPictures(_what!,
-          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path,
-          adv: d.kind == 'app' ? ref.read(advStyleProvider).name : null);
+          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path);
       if (!mounted) return const [];
       if (server != null) {
         _files = server;
@@ -1708,6 +1720,7 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
     final async = _reseller || _what == null ? null : ref.watch(kitDataProvider(_what!));
     // The advert redraws with her style pick and the live payment methods.
     ref.watch(advStyleProvider);
+    ref.watch(advPickProvider);
     ref.watch(appConfigProvider);
     final d = _data();
     final title =
@@ -1901,42 +1914,34 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   String? _pvKey;
   List<String>? _pvFiles;
   bool _pvBusy = false;
-  /// The advert's other styles, drawn by baahy.com for the style thumbnails (key: format|style|tint).
-  final Map<String, String?> _advPics = {};
-  final Set<String> _advAsking = {};
+  /// The advert designs baahy.com drew for her, per format (staff upload them, as many as they like, 24 Dec 2026);
+  /// null = the built-in three, drawn here.
+  final Map<String, List<KitAdvert>?> _ads = {};
+  final Map<String, Future<List<KitAdvert>?>> _adsF = {};
 
-  String _advKey(AdvStyle s) => '$_fmt|${s.name}|${_style.name}';
+  String _adsKey() => '$_fmt|${_style.name}';
 
-  void _askAdv(KitData d) {
-    if (widget.shop != null || _what == null || d.kind != 'app') return;
-    for (final st in AdvStyle.values) {
-      final k = _advKey(st);
-      if (_advPics.containsKey(k) || _advAsking.contains(k)) continue;
-      _advAsking.add(k);
-      () async {
-        final dir = await getTemporaryDirectory();
-        final files = await kitServerPictures(_what!,
-            fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: false, dir: dir.path, adv: st.name);
-        if (!mounted) return;
-        setState(() {
-          _advAsking.remove(k);
-          _advPics[k] = files?.first;
-        });
-      }();
-    }
+  Future<List<KitAdvert>?> _askAds() {
+    final k = _adsKey();
+    return _adsF[k] ??= () async {
+      final dir = await getTemporaryDirectory();
+      final ads = await kitServerAdverts(fmt: _fmt, style: _style.name, dir: dir.path);
+      final v = (ads == null || ads.isEmpty) ? null : ads;
+      if (mounted) setState(() => _ads[k] = v);
+      return v;
+    }();
   }
 
   void _preview(KitData d) {
     final key = _key();
-    if (widget.shop != null || _what == null || _pvKey == key) return;
+    if (widget.shop != null || _what == null || _pvKey == key || d.kind == 'app') return;
     _pvKey = key;
     _pvBusy = true;
     _pvFiles = null;
     () async {
       final dir = await getTemporaryDirectory();
       final files = await kitServerPictures(_what!,
-          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path,
-          adv: d.kind == 'app' ? ref.read(advStyleProvider).name : null);
+          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path);
       if (!mounted || _pvKey != key) return;
       setState(() {
         _pvBusy = false;
@@ -1954,9 +1959,13 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   // Step 3 · التصميم: live preview, styles, toggles
   Widget _stepDesign(BuildContext context, KitData d) {
     _preview(d);
-    _askAdv(d);
-    final pv = _pvFiles;
-    final slides = _pvBusy
+    final app = d.kind == 'app' && widget.shop == null && _what != null;
+    if (app) _askAds();
+    final ads = app ? _ads[_adsKey()] : null;
+    final adsBusy = app && !_ads.containsKey(_adsKey());
+    final picked = ads == null ? null : advPicked(ads, ref.watch(advPickProvider));
+    final pv = app ? (picked == null ? null : [picked.file]) : _pvFiles;
+    final slides = (app ? adsBusy : _pvBusy)
         ? [const Center(child: CircularProgressIndicator(color: AppColors.primary))]
         : pv != null
             ? [for (final f in pv) Image.file(File(f), fit: BoxFit.contain)]
@@ -2006,13 +2015,18 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
       ],
       if (d.kind == 'app') ...[
         const SizedBox(height: 16),
-        AdvStylePicker(
-          value: ref.watch(advStyleProvider),
-          story: _fmt == 'story',
-          data: _advData(d),
-          pictures: {for (final st in AdvStyle.values) st: _advPics[_advKey(st)]},
-          onPick: (s) => ref.read(advStyleProvider.notifier).set(s),
-        ),
+        if (adsBusy)
+          const SizedBox(height: 120)
+        else if (ads != null && picked != null)
+          AdvServerPicker(
+              ads: ads, value: picked.id, story: _fmt == 'story', onPick: (id) => ref.read(advPickProvider.notifier).set(id))
+        else
+          AdvStylePicker(
+            value: ref.watch(advStyleProvider),
+            story: _fmt == 'story',
+            data: _advData(d),
+            onPick: (s) => ref.read(advStyleProvider.notifier).set(s),
+          ),
       ],
       if (styles) ...[
         const SizedBox(height: 16),

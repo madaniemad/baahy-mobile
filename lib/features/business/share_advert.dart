@@ -41,6 +41,86 @@ class AdvStyleNotifier extends StateNotifier<AdvStyle> {
 
 final advStyleProvider = StateNotifierProvider<AdvStyleNotifier, AdvStyle>((ref) => AdvStyleNotifier());
 
+/// Her last pick among the server's advert designs (their id), kept on the phone; null = the first one.
+class AdvPickNotifier extends StateNotifier<String?> {
+  static const _key = 'biz_advert_pick';
+  AdvPickNotifier() : super(null) {
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) state = p.getString(_key);
+    });
+  }
+  void set(String id) {
+    state = id;
+    SharedPreferences.getInstance().then((p) => p.setString(_key, id));
+  }
+}
+
+final advPickProvider = StateNotifierProvider<AdvPickNotifier, String?>((ref) => AdvPickNotifier());
+
+/// The design she picked (else the first).
+KitAdvert advPicked(List<KitAdvert> ads, String? id) => ads.firstWhere((a) => a.id == id, orElse: () => ads.first);
+
+/// The server's advert designs as thumbnails with their names (scrolls when there are many).
+class AdvServerPicker extends StatelessWidget {
+  final List<KitAdvert> ads;
+  final String value;
+  final bool story;
+  final bool dark;
+  final ValueChanged<String> onPick;
+  const AdvServerPicker({super.key, required this.ads, required this.value, required this.story, required this.onPick, this.dark = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = story ? 58.0 : 72.0;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: MediaQuery.sizeOf(context).width - 16),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final a in ads)
+            GestureDetector(
+              onTap: () => onPick(a.id),
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                child: Column(children: [
+                  Container(
+                    width: w + 6,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: value == a.id ? AppColors.primary : (dark ? const Color(0x33FFFFFF) : context.col.border),
+                          width: value == a.id ? 2.2 : 1),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(7),
+                      child: SizedBox(
+                          width: w,
+                          child: AspectRatio(
+                              aspectRatio: story ? 9 / 16 : 4 / 5, child: Image.file(File(a.file), fit: BoxFit.cover))),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: w + 18,
+                    child: Text(a.name,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _t(12.5, value == a.id ? FontWeight.w800 : FontWeight.w500,
+                            dark ? (value == a.id ? Colors.white : const Color(0xB3FFFFFF)) : context.col.ink1)),
+                  ),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// One payment method's logo: the server's upload, else the bundled copy.
 class AdvPay {
   final String id;
@@ -898,35 +978,34 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
 
   static const KitWhat _app = (kind: 'app', ref: null);
 
-  /// The story baahy.com drew for each advert style (24 Dec 2026: its look changes there, with no app build); a
-  /// style it cannot draw is drawn here as before. Asked once per style.
-  final Map<AdvStyle, String?> _server = {};
-  final Set<AdvStyle> _asking = {};
+  /// The advert designs baahy.com drew for her (24 Dec 2026: staff upload them, as many as they like; no app build).
+  /// null = the server does not draw them: the built-in three are drawn here as before.
+  List<KitAdvert>? _ads;
+  bool _adsAsked = false, _adsBusy = false;
 
-  void _ask(AdvStyle st) {
-    if (_server.containsKey(st) || _asking.contains(st)) return;
-    _asking.add(st);
+  void _askAds() {
+    if (_adsAsked) return;
+    _adsAsked = true;
+    _adsBusy = true;
     () async {
       final dir = await getTemporaryDirectory();
-      final files =
-          await kitServerPictures(_app, fmt: 'story', grid: 4, style: 'white', price: true, name: false, dir: dir.path, adv: st.name);
+      final ads = await kitServerAdverts(fmt: 'story', style: 'white', dir: dir.path);
       if (!mounted) return;
       setState(() {
-        _asking.remove(st);
-        _server[st] = files?.first;
+        _adsBusy = false;
+        _ads = (ads == null || ads.isEmpty) ? null : ads;
       });
     }();
   }
 
-  Future<void> _share(AdvData a, AdvStyle st) async {
+  Future<void> _share(AdvData a, KitAdvert? picked) async {
     final w = widget.w;
-    if (_asking.contains(st)) return;
+    if (_adsBusy) return;
     setState(() => _busy = true);
     try {
       File f;
-      final server = _server[st];
-      if (server != null) {
-        f = File(server);
+      if (picked != null) {
+        f = File(picked.file);
       } else {
         await advertPrecache(context, a);
         // Photos that just arrived are laid out on the next frame.
@@ -971,11 +1050,9 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
     }
     final a =
         d == null ? null : AdvData.of(d, cfg, code: w.code, link: w.link.isEmpty ? null : w.link).withOffer(w.discount, w.discountCap);
-    if (a != null) {
-      _ask(style);
-      for (final s in AdvStyle.values) _ask(s); // the thumbnails show the server's pictures too
-    }
-    final server = _server[style];
+    if (a != null) _askAds();
+    final ads = _ads;
+    final picked = ads == null ? null : advPicked(ads, ref.watch(advPickProvider));
     return Scaffold(
       backgroundColor: const Color(0xFF1B1F24),
       appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0),
@@ -987,17 +1064,22 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
                   child: Center(
                     child: AspectRatio(
                       aspectRatio: 9 / 16,
-                      child: _asking.contains(style)
+                      child: _adsBusy
                           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                          : server != null
-                              ? Image.file(File(server), fit: BoxFit.contain)
+                          : picked != null
+                              ? Image.file(File(picked.file), fit: BoxFit.contain)
                               : RepaintBoundary(key: _key, child: BizAdvert(style: style, story: true, data: a)),
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                AdvStylePicker(
-                    value: style, story: true, data: a, dark: true, pictures: _server, onPick: (s) => ref.read(advStyleProvider.notifier).set(s)),
+                if (_adsBusy)
+                  const SizedBox(height: 120)
+                else if (ads != null && picked != null)
+                  AdvServerPicker(
+                      ads: ads, value: picked.id, story: true, dark: true, onPick: (id) => ref.read(advPickProvider.notifier).set(id))
+                else
+                  AdvStylePicker(value: style, story: true, data: a, dark: true, onPick: (s) => ref.read(advStyleProvider.notifier).set(s)),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                   child: _PrimaryButton(
@@ -1007,7 +1089,7 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
                         _ => 'مشاركة',
                       },
                       busy: _busy,
-                      onTap: () => _share(a, style)),
+                      onTap: () => _share(a, picked)),
                 ),
               ]),
       ),
