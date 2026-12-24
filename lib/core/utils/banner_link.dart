@@ -15,6 +15,7 @@ import 'navigation.dart';
 ///   /products?max_price=100              → price-capped
 ///   /products?category_id=5&max_price=100&featured=true  → combined
 ///   /vendors/7                           → vendor shop
+///   /r/CODE/s/12                         → a «بزنس مع باهي» member's shared list
 ///   /vendor/register                     → vendor registration page (web)
 ///   /cart                                → cart
 ///   /wishlist                            → wishlist
@@ -54,6 +55,13 @@ class BannerLink {
     final productIdMatch = RegExp(r'^/products/(\d+)$').firstMatch(path);
     if (productIdMatch != null) {
       safePush(context, '/product/${productIdMatch.group(1)}');
+      return;
+    }
+
+    // /r/CODE/s/LIST — a «بزنس مع باهي» member's shared list (weekly «top 3» banner, CMO 24 Dec 2026)
+    final setMatch = RegExp(r'^/r/([A-Za-z0-9]{4,12})/s/(\d+)$').firstMatch(path);
+    if (setMatch != null) {
+      safePush(context, '/set/${Uri.encodeComponent(setMatch.group(1)!)}/${setMatch.group(2)}');
       return;
     }
 
