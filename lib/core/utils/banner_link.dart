@@ -65,6 +65,12 @@ class BannerLink {
       return;
     }
 
+    // /business — the «بزنس مع باهي» programme page (launch banner 7 Jan 2027; also baahy://business)
+    if (path == '/business' || (uri.scheme == 'baahy' && uri.host == 'business')) {
+      safePush(context, '/business');
+      return;
+    }
+
     // /vendors/7 — vendor shop: the store page itself (the results route has no store scope)
     final vendorMatch = RegExp(r'^/vendors/(\d+)$').firstMatch(path);
     if (vendorMatch != null) {
