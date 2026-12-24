@@ -1532,6 +1532,21 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
   Future<List<String>> _render(KitData d) async {
     final key = _key();
     if (_files != null && _filesKey == key) return _files!;
+    // baahy.com draws the pictures when it can (24 Dec 2026: their look changes there, with no app build); null means
+    // draw them here as before. Reseller posts and the advert are always drawn here for now.
+    if (widget.shop == null && d.kind != 'app' && _what != null) {
+      final dir = await getTemporaryDirectory();
+      final server = await kitServerPictures(_what!,
+          fmt: _fmt, grid: _gridN, style: _style.name, price: _showPrice, name: _showName && _nameable(d), dir: dir.path);
+      if (!mounted) return const [];
+      if (server != null) {
+        _files = server;
+        _filesKey = key;
+        _drawn = d;
+        _dropNote = null;
+        return server;
+      }
+    }
     // Photos first, so every slide is drawn with its pictures (a slide drawn before its photo arrives is blank).
     final urls = <String>{
       for (final p in d.products.take(10)) Product.resolveImageUrl(p.image) ?? '',

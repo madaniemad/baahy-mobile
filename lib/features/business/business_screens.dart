@@ -2303,6 +2303,7 @@ class _ShareSheet extends ConsumerWidget {
             discountCap: hub.programme?.discountCap,
             productName: it?.name,
             image: it?.image,
+            productId: it?.id,
             price: it?.price,
             oldPrice: it?.oldPrice,
             caption: _message(hub, it),
@@ -2568,6 +2569,9 @@ class BizCardScreen extends StatefulWidget {
   final String? productName, image, title, subtitle;
   final int? price, oldPrice;
 
+  /// The product shared, so baahy.com can draw its story (24 Dec 2026); without it the card is drawn here.
+  final int? productId;
+
   /// The old cream general card even without a product (the advert's fallback when its data cannot load).
   final bool legacy;
   const BizCardScreen(
@@ -2584,6 +2588,7 @@ class BizCardScreen extends StatefulWidget {
       this.oldPrice,
       this.title,
       this.subtitle,
+      this.productId,
       this.legacy = false});
 
   /// No product and no title of its own: the general card, which is the «download Baahy» advert.
@@ -2596,15 +2601,44 @@ class _BizCardScreenState extends State<BizCardScreen> {
   final _key = GlobalKey();
   bool _busy = false;
 
+  /// The story baahy.com drew for this product (shown and shared as is); null = the card drawn here.
+  String? _serverFile;
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.productId;
+    if (id != null && !widget.general) {
+      _asking = true;
+      () async {
+        final dir = await getTemporaryDirectory();
+        final files = await kitServerPictures((kind: 'product', ref: '$id'),
+            fmt: 'story', grid: 4, style: 'white', price: widget.price != null, name: false, dir: dir.path);
+        if (!mounted) return;
+        setState(() {
+          _serverFile = files?.first;
+          _asking = false;
+        });
+      }();
+    }
+  }
+
   Future<void> _share() async {
+    if (_asking) return;
     setState(() => _busy = true);
     try {
-      final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
-      final data = await img.toByteData(format: ui.ImageByteFormat.png);
-      final dir = await getTemporaryDirectory();
-      final f = File('${dir.path}/baahy-${widget.code}-${DateTime.now().millisecondsSinceEpoch}.png');
-      await f.writeAsBytes(data!.buffer.asUint8List());
+      File f;
+      if (_serverFile != null) {
+        f = File(_serverFile!);
+      } else {
+        final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        final dir = await getTemporaryDirectory();
+        f = File('${dir.path}/baahy-${widget.code}-${DateTime.now().millisecondsSinceEpoch}.png');
+        await f.writeAsBytes(data!.buffer.asUint8List());
+      }
       await Clipboard.setData(ClipboardData(text: widget.caption));
       final direct = switch (widget.target) {
         'instagram' => await DirectShare.story('instagram', f.path, text: widget.caption),
@@ -2612,7 +2646,8 @@ class _BizCardScreenState extends State<BizCardScreen> {
         _ => false,
       };
       if (direct) return;
-      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')], text: widget.caption));
+      await SharePlus.instance
+          .share(ShareParams(files: [XFile(f.path, mimeType: f.path.endsWith('.jpg') ? 'image/jpeg' : 'image/png')], text: widget.caption));
     } catch (_) {
       await SharePlus.instance.share(ShareParams(text: widget.caption));
     } finally {
@@ -2650,7 +2685,11 @@ class _BizCardScreenState extends State<BizCardScreen> {
               child: Center(
                 child: AspectRatio(
                   aspectRatio: 9 / 16,
-                  child: RepaintBoundary(key: _key, child: _story()),
+                  child: _asking
+                      ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                      : _serverFile != null
+                          ? Image.file(File(_serverFile!), fit: BoxFit.contain)
+                          : RepaintBoundary(key: _key, child: _story()),
                 ),
               ),
             ),
