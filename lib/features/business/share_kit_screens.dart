@@ -1972,6 +1972,8 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
             : _slides(d);
     final styles = _styleable(d);
     final nameable = _nameable(d);
+    // The first-order offer's own picture (4:5 / story) carries no price: no switch that changes nothing (24 Dec 2026).
+    final priceRow = !(d.kind == 'offer' && (_fmt == 'post45' || _fmt == 'story'));
     final code = ref.watch(bizHubProvider).valueOrNull?.member?.code ?? d.code;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
       SizedBox(
@@ -2070,15 +2072,15 @@ class _KitShareScreenState extends ConsumerState<KitShareScreen> {
           style: _t(15, FontWeight.w700, context.col.ink0),
         ),
       ],
-      if (d.kind != 'app') ...[
+      if (d.kind != 'app' && (priceRow || nameable)) ...[
       const SizedBox(height: 14),
       Container(
         decoration: BoxDecoration(
             color: context.col.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: context.col.border)),
         child: Column(children: [
-          _toggle(context, 'أظهر السعر', null, _showPrice, (v) => setState(() => _showPrice = v)),
+          if (priceRow) _toggle(context, 'أظهر السعر', null, _showPrice, (v) => setState(() => _showPrice = v)),
           if (nameable) ...[
-            Divider(height: 1, color: context.col.border),
+            if (priceRow) Divider(height: 1, color: context.col.border),
             _toggle(context, 'أظهر اسمي', '«من اختيارات ${d.firstName}» أعلى المنشور', _showName, (v) => setState(() => _showName = v)),
           ],
         ]),
@@ -2292,6 +2294,13 @@ String _kitRtl(String text) => text.split('\n').map((l) => l.isEmpty ? l : '\u20
 /// «120 د.ل», or «من 120 د.ل» for a product with sizes at different prices.
 String _kitMoney(KitProduct p) => '${p.hasSizes ? 'من ' : ''}${p.price} د.ل';
 
+/// A picture's type for the share sheet: baahy.com's pictures are JPEG, the ones drawn here PNG.
+String _kitMime(String f) => RegExp(r'\.jpe?g$', caseSensitive: false).hasMatch(f) ? 'image/jpeg' : 'image/png';
+
+/// «مفصّل» adds the product lines, so it only differs from «قصير» on a post with several products (24 Dec 2026:
+/// one product, the first-order offer and the app advert showed the same text twice).
+bool kitHasDetailed(KitData d) => !(d.kind == 'product' || d.kind == 'offer' || d.kind == 'app' || d.products.isEmpty);
+
 /// The post text in one of three tones: short · detailed · with hashtags. Her code first, then the link.
 String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
   final link = d.link.replaceFirst(RegExp(r'^https?://'), '');
@@ -2316,8 +2325,7 @@ String kitCaption(KitData d, String tone, {bool price = true, KitShop? shop}) {
     };
     cta = 'حمّل تطبيق باهي واستخدم كود الخصم ${d.code} لتحصل على خصم $dd%* على أول طلب: $link\n*تطبق الشروط';
   }
-  final detailedBody =
-      d.kind == 'product' || ps.isEmpty || (d.kind == 'offer') || (d.kind == 'app') ? '' : '\n\n${ps.map(line).join('\n')}';
+  final detailedBody = kitHasDetailed(d) ? '\n\n${ps.map(line).join('\n')}' : '';
   final short = '$head\n$cta';
   final tags = shop == null ? d.hashtags : d.hashtags.where((t) => t != '#باهي').toList();
   return _kitRtl(switch (tone) {
@@ -2371,7 +2379,7 @@ class _CaptionSheetState extends State<_CaptionSheet> {
     if (_busy) return;
     setState(() => _busy = true);
     final text = _text;
-    final files = [for (final f in widget.files) XFile(f, mimeType: 'image/png')];
+    final files = [for (final f in widget.files) XFile(f, mimeType: _kitMime(f))];
     final origin = _kitOrigin(context);
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -2443,7 +2451,7 @@ class _CaptionSheetState extends State<_CaptionSheet> {
                 if (mounted) {
                   _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
                   await SharePlus.instance.share(ShareParams(
-                      files: [XFile(file, mimeType: 'image/png')], text: _text, sharePositionOrigin: _kitOrigin(context)));
+                      files: [XFile(file, mimeType: _kitMime(file))], text: _text, sharePositionOrigin: _kitOrigin(context)));
                 }
                 return true;
               }));
@@ -2454,7 +2462,7 @@ class _CaptionSheetState extends State<_CaptionSheet> {
     if (!saved) {
       _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
       await SharePlus.instance.share(ShareParams(
-          files: [for (final f in widget.files) XFile(f, mimeType: 'image/png')], text: _text, sharePositionOrigin: _kitOrigin(context)));
+          files: [for (final f in widget.files) XFile(f, mimeType: _kitMime(f))], text: _text, sharePositionOrigin: _kitOrigin(context)));
       return;
     }
     await showDialog(context: context, builder: (_) => _AppStep(app: app, count: widget.files.length));
@@ -2467,7 +2475,7 @@ class _CaptionSheetState extends State<_CaptionSheet> {
     if (!saved) {
       _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «مشاركة» بدلاً من ذلك');
       await SharePlus.instance.share(ShareParams(
-          files: [for (final f in widget.files) XFile(f, mimeType: 'image/png')], text: _text, sharePositionOrigin: _kitOrigin(context)));
+          files: [for (final f in widget.files) XFile(f, mimeType: _kitMime(f))], text: _text, sharePositionOrigin: _kitOrigin(context)));
       return;
     }
     await showDialog(context: context, builder: (_) => _AppStep(app: app, count: widget.files.length, stories: true));
@@ -2489,7 +2497,11 @@ class _CaptionSheetState extends State<_CaptionSheet> {
             ],
             const SizedBox(height: 12),
             Row(children: [
-              for (final (k, label) in const [('short', 'قصير'), ('detailed', 'مفصّل'), ('tags', 'مع وسوم')])
+              for (final (k, label) in [
+                const ('short', 'قصير'),
+                if (kitHasDetailed(widget.d)) const ('detailed', 'مفصّل'),
+                const ('tags', 'مع وسوم')
+              ])
                 Expanded(
                   child: GestureDetector(
                     onTap: () => setState(() => _tone = k),
@@ -2581,7 +2593,8 @@ class _Target extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(color: context.isDark ? fg.withValues(alpha: 0.15) : bg, borderRadius: BorderRadius.circular(14)),
-              child: Icon(icon, color: fg, size: 24),
+              // A near-black icon (TikTok) on the dark tile is read in white there.
+              child: Icon(icon, color: context.isDark && fg.computeLuminance() < 0.05 ? Colors.white : fg, size: 24),
             ),
             const SizedBox(height: 6),
             Text(label, style: _t(12.5, FontWeight.w700, context.col.ink0)),
@@ -2699,7 +2712,9 @@ class _KitPhotoPackScreenState extends State<KitPhotoPackScreen> {
 
   String get _text {
     final d = widget.d;
-    final lines = d.products.take(10).map((p) => '${_kitIso(p.name)}: ${_kitMoney(p)}').join('\n');
+    // A collection: one photo per product, so an unticked photo takes its product out of the text too (24 Dec 2026).
+    final ps = d.kind == 'product' ? d.products.take(10) : d.products.take(10).where((p) => p.image == null || _on.contains(p.image));
+    final lines = ps.map((p) => '${_kitIso(p.name)}: ${_kitMoney(p)}').join('\n');
     if (widget.shop != null) return _kitRtl('$lines\n\nاطلب الآن من ${_kitIso(widget.shop!.name)}: ${widget.shop!.host}');
     return _kitRtl(
         '$lines\n\nكود الخصم: ${d.code} (خصم \u200E${pct(d.discount)}%* على أول طلب في تطبيق باهي، تطبق الشروط)\n${d.link.replaceFirst(RegExp(r'^https?://'), '')}');
