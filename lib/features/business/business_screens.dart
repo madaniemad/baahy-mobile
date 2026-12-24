@@ -2343,7 +2343,7 @@ class _ShareSheet extends ConsumerWidget {
     final p = hub.programme;
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: item == null ? 0.82 : 0.6,
+      initialChildSize: 0.82, // v2 is taller: from a product too, so the ready posts show without scrolling
       minChildSize: 0.4,
       maxChildSize: 0.94,
       builder: (ctx, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(18, 10, 18, 24), children: [
@@ -2351,24 +2351,8 @@ class _ShareSheet extends ConsumerWidget {
             child: Container(
                 width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
         const SizedBox(height: 16),
-        // The code sits beside the title only, and shrinks to fit; the line under it takes the full width
-        // (a 12-character code at large text squeezed both onto 2-3 lines, 22 Dec end-to-end check).
-        Row(children: [
-          Expanded(child: Text('شارك واربح', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(24, FontWeight.w900, context.col.ink0))),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration:
-                    BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(9999)),
-                child: Text(m.code, textDirection: TextDirection.ltr, style: _t(14, FontWeight.w900, AppColors.primary)),
-              ),
-            ),
-          ),
-        ]),
+        // Board «بطريقتك» v2 (Emad 24 Dec: «شارك واكسب»; share your code your own way first, ready posts optional).
+        Text('شارك واكسب', maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(24, FontWeight.w900, context.col.ink0)),
         const SizedBox(height: 4),
         // Her own rate this month, not the programme's top one (Emad, 2026-12-16 review note 2).
         Text(
@@ -2392,7 +2376,52 @@ class _ShareSheet extends ConsumerWidget {
                 child: Text(item!.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: _t(13.5, FontWeight.w700, context.col.ink0))),
           ]),
         ],
+        const SizedBox(height: 16),
+        _CodeCard(code: m.code, onCopied: () => BizApi.shared('code', productId: item?.id)),
         const SizedBox(height: 22),
+        Text('بطريقتك', style: _t(18, FontWeight.w800, context.col.ink0)),
+        const SizedBox(height: 2),
+        Text('انشر كودك في محتواك بالطريقة التي تناسبك', style: _t(14, FontWeight.w500, context.col.ink2)),
+        const SizedBox(height: 12),
+        Row(children: [
+          _WayButton(
+              icon: Icons.ios_share_rounded,
+              label: 'مشاركة…',
+              solid: true,
+              onTap: () {
+                BizApi.shared('share', productId: item?.id);
+                SharePlus.instance.share(ShareParams(text: _message(hub, item)));
+              }),
+          const SizedBox(width: 10),
+          // From a product: that product's link (with her code); otherwise her general link.
+          _WayButton(
+              icon: Icons.link_rounded,
+              label: 'نسخ الرابط',
+              onTap: () {
+                BizApi.shared('link', productId: item?.id);
+                Clipboard.setData(ClipboardData(text: _link(m, item)));
+                _kitToast(context, 'تم نسخ الرابط');
+              }),
+          const SizedBox(width: 10),
+          _WayButton(
+              icon: Icons.copy_rounded,
+              label: 'نسخ الكود',
+              onTap: () {
+                BizApi.shared('code', productId: item?.id);
+                Clipboard.setData(ClipboardData(text: m.code));
+                _kitToast(context, 'تم نسخ كودك ${m.code}');
+              }),
+        ]),
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: Divider(color: context.col.border)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text('أو استخدم منشوراً جاهزاً (اختياري)', style: _t(13.5, FontWeight.w500, context.col.ink2)),
+          ),
+          Expanded(child: Divider(color: context.col.border)),
+        ]),
+        const SizedBox(height: 14),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _Format(
               icon: Icons.donut_large_rounded,
@@ -2416,7 +2445,7 @@ class _ShareSheet extends ConsumerWidget {
               icon: Icons.qr_code_2_rounded,
               bg: context.col.border,
               fg: context.col.ink0,
-              label: 'عرض رمز QR',
+              label: 'كود QR',
               onTap: () => _go(context, hub, 'qr', item)),
         ]),
         if (picks.isNotEmpty) ...[
@@ -2516,17 +2545,117 @@ class _Format extends StatelessWidget {
           onTap: onTap,
           behavior: HitTestBehavior.opaque,
           child: Column(children: [
+            // Quieter than the «بطريقتك» buttons (board v2: the ready posts are the optional shortcut).
             Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(color: context.isDark ? bg.withValues(alpha: 0.15) : bg, borderRadius: BorderRadius.circular(18)),
-              child: Icon(icon, color: fg, size: 28),
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(color: context.isDark ? bg.withValues(alpha: 0.15) : bg, borderRadius: BorderRadius.circular(15)),
+              child: Icon(icon, color: fg, size: 24),
             ),
-            const SizedBox(height: 8),
-            Text(label, textAlign: TextAlign.center, style: _t(12.5, FontWeight.w700, context.col.ink0, h: 1.3)),
+            const SizedBox(height: 7),
+            Text(label, textAlign: TextAlign.center, style: _t(12.5, FontWeight.w600, context.col.ink2, h: 1.3)),
           ]),
         ),
       );
+}
+
+/// Board v2: «كودك» + the code large in Manrope 800 + «اضغط للنسخ», a dashed tiffany card; a tap anywhere copies.
+class _CodeCard extends StatelessWidget {
+  final String code;
+  final VoidCallback onCopied;
+  const _CodeCard({required this.code, required this.onCopied});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Clipboard.setData(ClipboardData(text: code));
+          onCopied();
+          _kitToast(context, 'تم نسخ كودك $code');
+        },
+        child: CustomPaint(
+          painter: const _DashedBorder(color: AppColors.primary, radius: 14),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(14)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('كودك', style: _t(12.5, FontWeight.w600, context.col.ink2)),
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(code, textDirection: TextDirection.ltr, maxLines: 1, style: _t(30, FontWeight.w800, context.col.ink0)),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('اضغط للنسخ', style: _t(14, FontWeight.w800, _tealDeep)),
+                  const SizedBox(width: 5),
+                  const Icon(Icons.copy_rounded, size: 17, color: _tealDeep),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _DashedBorder extends CustomPainter {
+  final Color color;
+  final double radius;
+  const _DashedBorder({required this.color, required this.radius});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    for (final metric in path.computeMetrics()) {
+      for (double d = 0; d < metric.length; d += 9) {
+        canvas.drawPath(metric.extractPath(d, (d + 5).clamp(0, metric.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color || old.radius != radius;
+}
+
+/// One of the three «بطريقتك» buttons: equal widths; the share one solid tiffany.
+class _WayButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool solid;
+  final VoidCallback onTap;
+  const _WayButton({required this.icon, required this.label, required this.onTap, this.solid = false});
+  @override
+  Widget build(BuildContext context) {
+    final fg = solid ? Colors.white : context.col.ink0;
+    return Expanded(
+      child: Material(
+        color: solid ? AppColors.primary : context.col.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14), side: solid ? BorderSide.none : BorderSide(color: context.col.border, width: 1.2)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 22, color: fg),
+              const SizedBox(height: 6),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _t(15, FontWeight.w800, fg))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _QrDialog extends StatelessWidget {
