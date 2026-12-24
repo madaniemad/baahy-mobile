@@ -22,7 +22,10 @@ const String kBizDemo = kDebugMode ? _bizDemoFlag : '';
 bool get bizDemoOn => kBizDemo.isNotEmpty;
 
 /// Preview modes: `member` (the hub), `ready` (S11, first reward available), `levelup` (S12, a level reached).
-bool get _bizDemoMember => const ['member', 'ready', 'levelup'].contains(kBizDemo);
+bool get _bizDemoMember => const ['member', 'ready', 'levelup', 'terms'].contains(kBizDemo);
+
+/// Preview `terms`: a member staff added, not yet accepting the terms; «أوافق على الشروط» opens the hub.
+bool _bizDemoTermsDone = false;
 
 /// Preview only: «أوافق، أنشئ كودي» turns the intro preview into a member, so the whole flow can be walked.
 bool _bizDemoJoined = false;
@@ -50,6 +53,7 @@ BizHub _demoHub() => BizHub.fromJson({
         'member': {
           'code': 'NOOR25',
           'status': 'active',
+          if (kBizDemo == 'terms' && !_bizDemoTermsDone) 'terms_accepted': false,
           'share_url': 'https://baahy.com/r/NOOR25',
           'can_change_code': true,
           'show_name': true,
@@ -230,6 +234,9 @@ class BizMember {
   /// Why staff paused her code, when the server says (shown on the hub and the account card).
   final String? pausedReason;
   final int balance, pending, paidOut;
+
+  /// false only when staff added her («Add member»): she accepts the terms once before using the hub (CMO 25 Dec).
+  final bool termsAccepted;
   const BizMember(
       {this.id,
       required this.code,
@@ -244,7 +251,8 @@ class BizMember {
       this.pausedReason,
       required this.balance,
       required this.pending,
-      required this.paidOut});
+      required this.paidOut,
+      this.termsAccepted = true});
   factory BizMember.fromJson(Map j) => BizMember(
         id: j['id'] == null ? null : _int(j['id']),
         code: '${j['code'] ?? ''}',
@@ -262,6 +270,8 @@ class BizMember {
         balance: _int(j['balance']),
         pending: _int(j['pending']),
         paidOut: _int(j['paid_out']),
+        // Older servers do not send it: accepted.
+        termsAccepted: j['terms_accepted'] != false,
       );
   bool get active => status == 'active';
 }
@@ -521,6 +531,16 @@ class BizApi {
     final d = _okAnswer(res.data);
     final msg = d['message'];
     return (ok: d['ok'] == true, message: msg is String && _arabic.hasMatch(msg) ? msg : null);
+  }
+
+  /// A member staff added accepts the programme terms (server records the date; withdrawals wait for it).
+  static Future<void> acceptTerms() async {
+    if (bizDemoOn) {
+      _bizDemoTermsDone = true;
+      return;
+    }
+    final res = await _dio.post('/business/accept-terms', data: {'accept_terms': true});
+    _okAnswer(res.data);
   }
 
   static Future<String> join(String code) async {

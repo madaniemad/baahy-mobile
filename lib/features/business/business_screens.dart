@@ -661,7 +661,8 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkLevel(hub));
     }
     // The hub opens on the navy header: white status bar text (boards S3/S9).
-    final dark = hub != null && hub.enabled;
+    // The terms screen of a staff-added member is white, like the intro: dark status bar text there.
+    final dark = hub != null && hub.enabled && !(hub.isMember && !hub.member!.termsAccepted);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : (context.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark),
       child: Scaffold(
@@ -676,10 +677,108 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
                 : RefreshIndicator(
                     color: AppColors.primary,
                     onRefresh: () => ref.refresh(bizHubProvider.future),
-                    child: hub.isMember ? _MemberView(hub: hub) : _IntroView(hub: hub),
+                    child: hub.isMember
+                        ? (hub.member!.termsAccepted ? _MemberView(hub: hub) : _TermsGate(hub: hub))
+                        : _IntroView(hub: hub),
                   ),
       ),
     );
+  }
+}
+
+/// A member staff added (invitation card, «Add member»): she has her code but never saw the terms. Shown once, in place
+/// of the hub, until she accepts; the server refuses withdrawals before that (CMO 25 Dec).
+class _TermsGate extends ConsumerStatefulWidget {
+  final BizHub hub;
+  const _TermsGate({required this.hub});
+  @override
+  ConsumerState<_TermsGate> createState() => _TermsGateState();
+}
+
+class _TermsGateState extends ConsumerState<_TermsGate> {
+  bool _busy = false;
+
+  Future<void> _accept() async {
+    setState(() => _busy = true);
+    try {
+      await BizApi.acceptTerms();
+      ref.invalidate(bizHubProvider);
+      await ref.read(bizHubProvider.future);
+    } catch (e) {
+      if (mounted) _kitToast(context, bizError(e, true));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.hub.member!;
+    final p = widget.hub.programme;
+    final terms = _BusinessJoinScreenState._termsFor(p);
+    return Column(children: [
+      Expanded(
+        child: ListView(padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 16), children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: IconButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: Icon(Icons.arrow_back_rounded, color: context.col.ink0),
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.centerStart),
+          ),
+          const SizedBox(height: 6),
+          Text('مرحباً بك في بزنس مع باهي', style: _t(24, FontWeight.w900, context.col.ink0)),
+          const SizedBox(height: 8),
+          Text('جهّز فريق باهي كودك. قبل أن تبدأ، اقرأ شروط البرنامج ووافق عليها.',
+              style: _t(15, FontWeight.w500, context.col.ink2, h: 1.5)),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(14)),
+            child: Row(children: [
+              Text('كودك', style: _t(13, FontWeight.w600, context.col.ink2)),
+              const Spacer(),
+              Text(m.code, textDirection: TextDirection.ltr, style: _t(24, FontWeight.w800, context.col.ink0)),
+            ]),
+          ),
+          const SizedBox(height: 26),
+          Text('باختصار', style: _t(18, FontWeight.w800, context.col.ink0)),
+          const SizedBox(height: 12),
+          for (var i = 0; i < terms.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), shape: BoxShape.circle),
+                  child: Text('${i + 1}', style: _t(12, FontWeight.w800, AppColors.primary)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(terms[i], style: _t(15, FontWeight.w500, context.col.ink0, h: 1.45))),
+              ]),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: GestureDetector(
+              onTap: () => launchUrl(Uri.parse(p?.termsUrl ?? 'https://baahy.com/business/terms'), mode: LaunchMode.inAppBrowserView),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text('اطّلع على الشروط والأحكام كاملة', style: _t(14.5, FontWeight.w800, AppColors.primary)),
+              ),
+            ),
+          ),
+        ]),
+      ),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          child: _PrimaryButton(label: 'أوافق على الشروط', busy: _busy, onTap: _accept),
+        ),
+      ),
+    ]);
   }
 }
 
