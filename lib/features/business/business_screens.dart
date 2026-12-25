@@ -686,8 +686,8 @@ class _BusinessHubScreenState extends ConsumerState<BusinessHubScreen> {
   }
 }
 
-/// A member staff added (invitation card, «Add member»): she has her code but never saw the terms. Shown once, in place
-/// of the hub, until she accepts; the server refuses withdrawals before that (CMO 25 Dec).
+/// A member staff added (invitation card, «Add member»): a welcome shown once, in place of the hub. Not an acceptance
+/// step (Emad 25 Dec: no «agree», «terms apply» as a small optional link, no point 6); «ابدأ الآن» records that she saw it.
 class _TermsGate extends ConsumerStatefulWidget {
   final BizHub hub;
   const _TermsGate({required this.hub});
@@ -714,7 +714,8 @@ class _TermsGateState extends ConsumerState<_TermsGate> {
   Widget build(BuildContext context) {
     final m = widget.hub.member!;
     final p = widget.hub.programme;
-    final terms = _BusinessJoinScreenState._termsFor(p);
+    // Points 1–5: «يحق لباهي إيقاف أي كود…» stays in the full terms only (Emad 25 Dec).
+    final terms = _BusinessJoinScreenState._termsFor(p).where((t) => !t.startsWith('يحق لباهي')).toList();
     return Column(children: [
       Expanded(
         child: ListView(padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 16), children: [
@@ -729,7 +730,7 @@ class _TermsGateState extends ConsumerState<_TermsGate> {
           const SizedBox(height: 6),
           Text('مرحباً بك في بزنس مع باهي', style: _t(24, FontWeight.w900, context.col.ink0)),
           const SizedBox(height: 8),
-          Text('جهّز فريق باهي كودك. قبل أن تبدأ، اقرأ شروط البرنامج ووافق عليها.',
+          Text('كودك جاهز، ويمكنك البدء مباشرة.',
               style: _t(15, FontWeight.w500, context.col.ink2, h: 1.5)),
           const SizedBox(height: 16),
           Container(
@@ -759,23 +760,25 @@ class _TermsGateState extends ConsumerState<_TermsGate> {
                 Expanded(child: Text(terms[i], style: _t(15, FontWeight.w500, context.col.ink0, h: 1.45))),
               ]),
             ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: GestureDetector(
-              onTap: () => launchUrl(Uri.parse(p?.termsUrl ?? 'https://baahy.com/business/terms'), mode: LaunchMode.inAppBrowserView),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text('اطّلع على الشروط والأحكام كاملة', style: _t(14.5, FontWeight.w800, AppColors.primary)),
-              ),
-            ),
-          ),
         ]),
       ),
       SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-          child: _PrimaryButton(label: 'أوافق على الشروط', busy: _busy, onTap: _accept),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            // Small and optional: opens the full terms (Emad 25 Dec: «terms and conditions apply at the bottom»).
+            GestureDetector(
+              onTap: () => launchUrl(Uri.parse(p?.termsUrl ?? 'https://baahy.com/business/terms'), mode: LaunchMode.inAppBrowserView),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                // No underline: it cuts through the Arabic dots.
+                child: Text('تطبّق الشروط والأحكام', style: _t(13, FontWeight.w600, context.col.ink3)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            _PrimaryButton(label: 'ابدأ الآن', busy: _busy, onTap: _accept),
+          ]),
         ),
       ),
     ]);
