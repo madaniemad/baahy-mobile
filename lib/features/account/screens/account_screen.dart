@@ -191,7 +191,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen>
             _MenuRow(
               icon: Icons.card_giftcard_outlined,
               label: context.s.inviteTitle,
-              trailing: context.isAr
+              // Never «اكسب 0 د.ل»: no reward set, no note.
+              trailing: config.referralGiverAmount <= 0
+                  ? null
+                  : context.isAr
                   ? 'اكسب ${config.referralGiverAmount} ${context.s.lyd} لكل صديق'
                   : 'Earn ${config.referralGiverAmount} ${context.s.lyd} per friend',
               onTap: () => safePush(context, '/friends'),

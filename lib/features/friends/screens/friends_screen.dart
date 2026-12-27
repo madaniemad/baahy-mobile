@@ -258,7 +258,7 @@ class _InviteCardState extends ConsumerState<_InviteCard> {
       path: '/invite/${widget.code}',
       queryParameters: {
         if (senderName.isNotEmpty) 'from': senderName,
-        'reward': '${widget.receiver}',
+        if (widget.receiver > 0) 'reward': '${widget.receiver}',
       },
     ).toString();
     // Prefix each Arabic line with U+200F (RLM) so the line's base direction is RTL even when
@@ -270,9 +270,10 @@ class _InviteCardState extends ConsumerState<_InviteCard> {
     final greeting = senderName.isNotEmpty
         ? context.tr('$rlm$senderName دعاك للانضمام لباهي!', '$senderName invited you to join Baahy!')
         : context.tr('${rlm}دعوة للانضمام لباهي!', "You're invited to join Baahy!");
+    // No friend's gift (0): the line promising it is left out, never «0 د.ل».
     final text =
         '$greeting\n'
-        '${context.tr('${rlm}احصل على ${widget.receiver} د.ل في محفظتك بعد توصيل طلبك الأول 🎁', 'Get ${widget.receiver} ${context.s.lydUnit} in your wallet after your first order is delivered 🎁')}\n'
+        '${widget.receiver > 0 ? '${context.tr('${rlm}احصل على ${widget.receiver} د.ل في محفظتك بعد توصيل طلبك الأول 🎁', 'Get ${widget.receiver} ${context.s.lydUnit} in your wallet after your first order is delivered 🎁')}\n' : ''}'
         '$inviteLink';
     try {
       await SharePlus.instance.share(ShareParams(text: text));
@@ -311,7 +312,10 @@ class _InviteCardState extends ConsumerState<_InviteCard> {
                 style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 15, fontWeight: FontWeight.w800, height: 1.3)),
               const SizedBox(height: 5),
               Text(
-                context.isAr
+                widget.receiver <= 0
+                  ? context.tr('تحصل على ${widget.giver} د.ل بعد أول طلب لصديقك',
+                      'You get ${widget.giver} LD after your friend\'s first order')
+                  : context.isAr
                   ? 'صديقك يحصل على ${widget.receiver} د.ل بعد توصيل طلبه الأول،\nوتحصل أنت على ${widget.giver} د.ل بعد أول طلب له'
                   : 'Your friend gets ${widget.receiver} LD after their first order is delivered,\nand you get ${widget.giver} LD after their first order',
                 style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 12,
@@ -687,7 +691,11 @@ class _FaqCard extends StatelessWidget {
         ]),
         const SizedBox(height: 10),
         Text(
-          context.isAr
+          friendBonus <= 0
+            ? context.tr(
+                'تُضاف مكافأتك ($giver د.ل) إلى رصيدك بعد أن يُكمل صديقك أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه بنجاح.',
+                'Your $giver LD reward is added to your wallet after your friend completes and receives their first order of $minOrder LD or more.')
+            : context.isAr
             ? 'يحصل صديقك على $friendBonus د.ل في محفظته بعد توصيل طلبه الأول. أمّا مكافأتك أنت ($giver د.ل) فتُضاف إلى رصيدك بعد أن يُكمل صديقك أول طلب له بقيمة $minOrder د.ل أو أكثر ويتم استلامه بنجاح.'
             : 'Your friend gets $friendBonus LD in their wallet after their first order is delivered. Your own $giver LD reward is added to your wallet after your friend completes and receives their first order of $minOrder LD or more.',
           style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 13,

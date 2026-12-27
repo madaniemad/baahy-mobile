@@ -20,10 +20,12 @@ class _QrProfileScreenState extends ConsumerState<QrProfileScreen> {
   Future<void> _share(String username, int reward) async {
     final tr = context.tr;
     final unit = context.s.lydUnit;
-    final link = 'https://baahy.com/u/$username?reward=$reward';
-    final text = tr(
-      'أضفني على تطبيق باهي 👋\nستحصل على $reward د.ل عند إتمام أول طلب 🎁\n$link',
-      "Add me on the Baahy app 👋\nYou'll get $reward $unit when you complete your first order 🎁\n$link");
+    final link = _link(username, reward);
+    // No welcome gift (0): the line promising it is left out, never «0 د.ل».
+    final text = reward > 0
+        ? tr('أضفني على تطبيق باهي 👋\nستحصل على $reward د.ل عند إتمام أول طلب 🎁\n$link',
+            "Add me on the Baahy app 👋\nYou'll get $reward $unit when you complete your first order 🎁\n$link")
+        : tr('أضفني على تطبيق باهي 👋\n$link', 'Add me on the Baahy app 👋\n$link');
     try {
       await SharePlus.instance.share(ShareParams(text: text));
     } catch (_) {
@@ -36,11 +38,15 @@ class _QrProfileScreenState extends ConsumerState<QrProfileScreen> {
     }
   }
 
+  static String _link(String username, int reward) =>
+      'https://baahy.com/u/$username${reward > 0 ? '?reward=$reward' : ''}';
+
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
     final username = user?.username ?? '';
-    final reward = ref.watch(appConfigProvider).referralGiverAmount.toInt();
+    // What the friend gets is the welcome gift (after her first order is delivered), not the inviter's reward.
+    final reward = ref.watch(appConfigProvider).welcomeBonusAmount.round();
 
     return Scaffold(
       backgroundColor: context.col.bg,
@@ -89,7 +95,7 @@ class _QrProfileScreenState extends ConsumerState<QrProfileScreen> {
                     boxShadow: AppShadows.shadowLifted,
                   ),
                   child: QrImageView(
-                    data: 'https://baahy.com/u/$username?reward=$reward',
+                    data: _link(username, reward),
                     version: QrVersions.auto,
                     size: 220,
                   ),

@@ -724,14 +724,16 @@ class _ReferralCardState extends ConsumerState<_ReferralCard> {
   Future<void> _share() async {
     if (_code.isEmpty) return;
     final firstName = ((widget.user?.name ?? '') as String).split(' ').first;
+    // No friend's gift (0): the line promising it is left out, never «0 د.ل».
+    final gift = widget.receiverAmount > 0;
     final inviteLink = 'https://baahy.com/invite/$_code'
-        '?from=$firstName&reward=${widget.receiverAmount}';
+        '?from=$firstName${gift ? '&reward=${widget.receiverAmount}' : ''}';
     final text = context.isAr
         ? '$firstName دعاك للانضمام لباهي!\n'
-          'ستُضاف ${widget.receiverAmount} د.ل إلى محفظتك بعد توصيل طلبك الأول 🎁\n'
+          '${gift ? 'ستُضاف ${widget.receiverAmount} د.ل إلى محفظتك بعد توصيل طلبك الأول 🎁\n' : ''}'
           '$inviteLink'
         : 'Join Baahy with my invite!\n'
-          'Get ${widget.receiverAmount} ${context.s.lydUnit} added to your wallet after your first order is delivered 🎁\n'
+          '${gift ? 'Get ${widget.receiverAmount} ${context.s.lydUnit} added to your wallet after your first order is delivered 🎁\n' : ''}'
           '$inviteLink';
     try {
       await SharePlus.instance.share(ShareParams(text: text));
