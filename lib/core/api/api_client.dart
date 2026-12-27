@@ -96,6 +96,53 @@ class ApiClient {
   /// promoter's link (Emad 2026-12-27: a promoter cannot choose who sees what she shares).
   static bool zoneOff = false;
 
+  /// The area actually sent on catalogue lists right now (null: none). Cache keys of catalogue
+  /// data use it, so each area keeps its own copy.
+  static int? get catalogueZone => (outsideTripoli || zoneOff) ? null : zone;
+
+  /// The catalogue lists the server narrows by area (CatalogueRadius: Vendor::hideStorefrontOnly and
+  /// the vendors list). Everything else never carries ?zone=: product pages, app config, content,
+  /// shipping, addresses, orders, cart, sign-in, «بزنس مع باهي». Sending it there would only split the
+  /// server's caches. /brands is not narrowed by the server, so it is left out too.
+  static const _zoneLists = {
+    'products/recommended', 'products/featured', 'products/under-100', 'products/filter-options',
+    'search-suggestions', 'categories', 'home/sections', 'campaigns/current',
+  };
+
+  /// Whether a request is a catalogue list read that should carry ?zone=.
+  static bool zoneApplies(String method, String path, Map<String, dynamic> query) {
+    if (method.toUpperCase() != 'GET') return false;
+    var p = path;
+    var inPath = '';
+    final q = p.indexOf('?');
+    if (q >= 0) {
+      inPath = p.substring(q + 1);
+      p = p.substring(0, q);
+    }
+    if (p.startsWith('http')) {
+      p = Uri.tryParse(p)?.path ?? p;
+      p = p.replaceFirst(RegExp(r'^/api(/proxy)?'), '');
+    }
+    while (p.startsWith('/')) {
+      p = p.substring(1);
+    }
+    while (p.endsWith('/')) {
+      p = p.substring(0, p.length - 1);
+    }
+    // Query names, from queryParameters and any written into the path ('/products?ids[]=1').
+    final names = <String>{
+      ...query.keys,
+      for (final part in inPath.split('&'))
+        if (part.isNotEmpty) Uri.decodeQueryComponent(part.split('=').first),
+    };
+    bool has(String n) => names.contains(n) || names.contains('$n[]');
+    if (p == 'products') return !has('ids') && !names.contains('vendor_id');
+    if (p == 'vendors') return !has('ids');
+    if (p == 'products/filter-options') return !names.contains('vendor_id') || has('vendor_ids');
+    if (RegExp(r'^campaigns/[a-z0-9-]+/stores$').hasMatch(p)) return true;
+    return _zoneLists.contains(p);
+  }
+
   /// Where product images should be fetched from, given what we have learned about this
   /// network. Image widgets open their own connections and never touch the Dio interceptor,
   /// so without this a device that cannot resolve api.baahy.com gets a working app with
@@ -134,7 +181,7 @@ class ApiClient {
         if (_deviceId != null) options.headers['X-Device-Id'] = _deviceId;
         if (outsideTripoli && options.method.toUpperCase() == 'GET') {
           options.queryParameters = {...options.queryParameters, 'outside_tripoli': '1'};
-        } else if (zone != null && !zoneOff && options.method.toUpperCase() == 'GET') {
+        } else if (zone != null && !zoneOff && zoneApplies(options.method, options.path, options.queryParameters)) {
           options.queryParameters = {...options.queryParameters, 'zone': '$zone'};
         }
         handler.next(options);
