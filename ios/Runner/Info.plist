@@ -86,9 +86,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>باهي تحتاج الوصول للكاميرا لمشاركة صور المنتجات مع المساعد الذكي</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>باهي تحتاج موقعك لتحديد مدينة التوصيل تلقائياً</string>
+	<string>باهي تحتاج موقعك لتحديد مدينة التوصيل وإظهار المتاجر القريبة منك</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>باهي تحتاج موقعك لتحديد مدينة التوصيل تلقائياً</string>
+	<string>باهي تحتاج موقعك لتحديد مدينة التوصيل وإظهار المتاجر القريبة منك</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>باهي تطلب إذن الميكروفون عند استخدام الكاميرا</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
