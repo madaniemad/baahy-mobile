@@ -88,6 +88,10 @@ class ApiClient {
   /// carry ?outside_tripoli=1 and the server leaves out the Tripoli-only large items (2026-11-17).
   static bool outsideTripoli = false;
 
+  /// The customer's Tripoli area (areas.id; ZoneNotifier). Catalogue reads inside Tripoli carry
+  /// ?zone= and the server shows only the sellers near her (catalogue radius, 2026-12-27).
+  static int? zone;
+
   /// Where product images should be fetched from, given what we have learned about this
   /// network. Image widgets open their own connections and never touch the Dio interceptor,
   /// so without this a device that cannot resolve api.baahy.com gets a working app with
@@ -126,6 +130,8 @@ class ApiClient {
         if (_deviceId != null) options.headers['X-Device-Id'] = _deviceId;
         if (outsideTripoli && options.method.toUpperCase() == 'GET') {
           options.queryParameters = {...options.queryParameters, 'outside_tripoli': '1'};
+        } else if (zone != null && options.method.toUpperCase() == 'GET') {
+          options.queryParameters = {...options.queryParameters, 'zone': '$zone'};
         }
         handler.next(options);
       },

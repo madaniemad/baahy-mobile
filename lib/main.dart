@@ -10,6 +10,7 @@ import 'core/utils/router.dart';
 import 'core/utils/l10n.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/push_notification_service.dart';
+import 'core/providers/zone_provider.dart';
 import 'shared/theme/app_theme.dart';
 import 'shared/widgets/pending_payment_watcher.dart';
 
@@ -45,6 +46,8 @@ Future<void> main() async {
   // can start as soon as it's ready.
   _firebaseInit = _initFirebaseWithRetry();
   await _firebaseInit;
+  // The customer's area before the first catalogue request (catalogue radius, 2026-12-27).
+  await ZoneNotifier.preload();
 
   await SentryFlutter.init(
     (options) {

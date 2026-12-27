@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
+import 'zone_provider.dart';
 import '../../features/map/map_location_picker.dart' show sameDeliveryCity;
 
 // Holds the user's primary/default delivery address (null = no address saved yet)
@@ -46,6 +47,7 @@ class CityNotifier extends StateNotifier<String> {
       if (list.isEmpty) {
         _ref.read(primaryAddressProvider.notifier).state = null;
         _ref.read(cityFromAddressProvider.notifier).state = false;
+        await _ref.read(zoneProvider.notifier).clearAddressZone();
         return;
       }
       final def = list.firstWhere(
@@ -57,6 +59,15 @@ class CityNotifier extends StateNotifier<String> {
         state = city;
         _ref.read(primaryAddressProvider.notifier).state = def;
         _ref.read(cityFromAddressProvider.notifier).state = true;
+      }
+      // Her delivery address decides which sellers she sees (catalogue radius, 2026-12-27).
+      final areaId = def['area_id'];
+      final area = def['area'];
+      if (areaId is num) {
+        await _ref.read(zoneProvider.notifier).setFromAddress(areaId.toInt(),
+            name: area is Map ? area['name_ar']?.toString() : null);
+      } else {
+        await _ref.read(zoneProvider.notifier).clearAddressZone();
       }
     } catch (e, st) {
       // Not logged in (401) or unexpected network error — keep current city
@@ -70,6 +81,8 @@ class CityNotifier extends StateNotifier<String> {
     _ref.read(cityFromAddressProvider.notifier).state = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('city', city);
+    // Back in Tripoli: find her area from the phone (no new permission prompt here).
+    if (!ApiClient.outsideTripoli) _ref.read(zoneProvider.notifier).resolve();
   }
 
   /// Call this after the user adds, updates, or changes their default address

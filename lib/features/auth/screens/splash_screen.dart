@@ -1,3 +1,4 @@
+import '../../../core/providers/zone_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -136,6 +137,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     // Use the 2s of logo animation: start the version check and the home data load NOW, in parallel
     // with it, instead of after it (home only began loading once Home first built).
     ref.read(homeProvider);
+    // Her area for the catalogue radius (2026-12-27): phone position when no address has one.
+    // New installs are asked for location by onboarding; an existing install asks once here.
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      ref.read(zoneProvider.notifier).resolve(askOnce: p.getBool('onboarding_v2_done') ?? false);
+    });
     final gateFuture = VersionGate.check()
         .timeout(const Duration(seconds: 4), onTimeout: () => const VersionGateResult());
 

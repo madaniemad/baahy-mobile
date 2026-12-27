@@ -1,3 +1,4 @@
+import '../../core/providers/zone_provider.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,6 +73,8 @@ class _OnbCityPickerState extends ConsumerState<OnbCityPicker> {
       }
       final pos = await Geolocator.getCurrentPosition(
           desiredAccuracy: LocationAccuracy.high, timeLimit: const Duration(seconds: 12));
+      // The same position gives her Tripoli area for the catalogue radius (2026-12-27).
+      ref.read(zoneProvider.notifier).setFromPoint(pos.latitude, pos.longitude);
       await _reverseGeocode(pos.latitude, pos.longitude);
     } catch (_) {
       if (mounted && !_manual) setState(() { _detecting = false; _denied = true; });

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'zone_provider.dart';
 import '../api/api_client.dart';
 import '../models/product.dart';
 import '../services/cache_service.dart';
@@ -254,7 +255,8 @@ class HomeData {
 class HomeNotifier extends StateNotifier<HomeData> {
   final ApiClient _api;
 
-  static const _cacheKey = 'home_data_v14';
+  // Per customer area: each area sees its own sellers (catalogue radius, 2026-12-27).
+  static String get _cacheKey => 'home_data_v14:${ApiClient.zone ?? 0}';
   static const _cacheTtl = Duration(minutes: 5);
 
   HomeNotifier(this._api) : super(const HomeData(loading: true)) {
@@ -887,5 +889,8 @@ class HomeNotifier extends StateNotifier<HomeData> {
 }
 
 final homeProvider = StateNotifierProvider<HomeNotifier, HomeData>((ref) {
-  return HomeNotifier(ApiClient.instance);
+  final n = HomeNotifier(ApiClient.instance);
+  // Her area found or changed (address, phone position): load home again for it.
+  ref.listen<int?>(zoneProvider, (a, b) { if (a != b) n.fetch(); });
+  return n;
 });
