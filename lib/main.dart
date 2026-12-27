@@ -140,7 +140,8 @@ class BaahyApp extends ConsumerWidget {
           child: child ?? const SizedBox.shrink(),
         ),
       ),
-      routerConfig: router,
+      // go_router's pieces with incoming links normalised first (baahy://home crashed go_router 13).
+      routerConfig: ref.watch(routerConfigProvider),
       locale: locale,
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [

@@ -72,94 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     // Debug-only order-page preview (--dart-define=ORDER_DEMO=a|b|c|d): open straight on the made-up order.
     initialLocation: orderDemoOn ? '/orders/0' : '/splash',
     // Handle deep links from baahy:// scheme and https://baahy.ly/
-    redirect: (context, state) {
-      final uri = state.uri;
-      final path = uri.path;
-      // Referral / invite deep links (baahy://invite/CODE or https://baahy.com/invite/CODE).
-      // The code itself is captured by DeepLinkService (saved as the pending referral code for
-      // sign-up pre-fill); GoRouter also receives the raw URI, so without this it 404s to
-      // "Page Not Found". Land it on a real screen instead: signed-out users go to sign-in
-      // (where the code pre-fills), signed-in users just go home (a referral can't apply to
-      // an existing account).
-      // «بزنس مع باهي» promoter link https://baahy.com/r/CODE(?p=PRODUCT): the code is kept by DeepLinkService;
-      // she lands on the product she was sent, or the home page.
-      // Share kit (16 Dec 2026): /r/CODE/s/LIST = her shared list; ?c= a category, ?b= a brand, ?v= a store.
-      if (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'r') {
-        final q = uri.queryParameters;
-        final seg = uri.pathSegments;
-        if (seg.length >= 4 && seg[2] == 's' && int.tryParse(seg[3]) != null) {
-          return '/set/${Uri.encodeComponent(seg[1])}/${seg[3]}';
-        }
-        final p = int.tryParse(q['p'] ?? '');
-        if (p != null) return '/product/$p';
-        final c = int.tryParse(q['c'] ?? '');
-        if (c != null) return '/search/results?category=$c';
-        final b = (q['b'] ?? '').trim();
-        if (b.isNotEmpty) return '/search/results?q=${Uri.encodeQueryComponent(b)}&brand=${Uri.encodeQueryComponent(b)}';
-        final v = int.tryParse(q['v'] ?? '');
-        if (v != null) return '/vendors/$v';
-        return '/home';
-      }
-      // «افتح في التطبيق» on baahy.com/r/CODE/s/LIST: baahy://set/CODE/LIST.
-      if (uri.scheme == 'baahy' && uri.host == 'set' && uri.pathSegments.length >= 2 && int.tryParse(uri.pathSegments[1]) != null) {
-        return '/set/${Uri.encodeComponent(uri.pathSegments[0])}/${uri.pathSegments[1]}';
-      }
-      // The programme's own screens (push notices carry baahy://business).
-      if (uri.host == 'business') {
-        if (!(ref.read(authProvider).isLoggedIn || bizDemoOn)) return '/signin';
-        // baahy://business/store: her reseller store (Track B notices).
-        return uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'store' ? '/business/store' : '/business';
-      }
-      final isInvite = uri.host == 'invite'
-          || (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'invite');
-      if (isInvite) {
-        return ref.read(authProvider).isLoggedIn ? '/home' : '/signin';
-      }
-      // Product deep links. The share sheet sends https://baahy.com/products/123,
-      // and the manifest advertises baahy://product/123 — both arrive here as raw
-      // URIs and 404'd to "Page Not Found", exactly like invite links used to.
-      // The in-app route is /product/:id (singular), so only the OTHER spellings
-      // are rewritten; matching 'product' too would redirect onto itself.
-      final segs = uri.pathSegments;
-      // The staff preview key (?preview=…) rides along; nothing else in the query is used.
-      final pv = uri.queryParameters['preview'];
-      final pq = (pv != null && pv.isNotEmpty) ? '?preview=${Uri.encodeQueryComponent(pv)}' : '';
-      if ((uri.host == 'product' || uri.host == 'products') && segs.isNotEmpty) {
-        return '/product/${segs.first}$pq';
-      }
-      if (segs.length >= 2 && segs[0] == 'products') {
-        return '/product/${segs[1]}$pq';
-      }
-      // Campaign offers links: https://baahy.com/offers/<slug> (the web page) and baahy://offers/<slug>
-      // open the in-app campaign page; the store / category filters carry over.
-      final offersSlug = uri.host == 'offers'
-          ? (segs.isNotEmpty ? segs.first : null)
-          : (segs.length >= 2 && segs[0] == 'offers' ? segs[1] : null);
-      if (offersSlug != null && offersSlug.isNotEmpty) {
-        return campaignRoute(offersSlug,
-            vendorId: int.tryParse(uri.queryParameters['vendor'] ?? ''),
-            categoryId: int.tryParse(uri.queryParameters['category'] ?? ''));
-      }
-      // Prepaid cards: baahy://cards(/ID), baahy://my-cards, baahy://cards-ready/ORDER.
-      if (uri.scheme == 'baahy' && const {'cards', 'my-cards', 'cards-ready'}.contains(uri.host)) {
-        if (uri.host == 'cards') return segs.isNotEmpty && int.tryParse(segs.first) != null ? '/cards/${segs.first}' : '/cards';
-        if (uri.host == 'cards-ready' && segs.isNotEmpty && int.tryParse(segs.first) != null) return '/orders/${segs.first}/cards-ready';
-        return '/my-cards';
-      }
-      // Her own cards need her account (the debug preview fakes the answers).
-      if ((path == '/my-cards' || (path.startsWith('/orders/') && path.endsWith('/cards-ready'))) &&
-          !ref.read(authProvider).isLoggedIn && !cardsDemoOn) {
-        return '/signin';
-      }
-      // '/chat' is here too: baahy AI is signed-in only, and gating it at the
-      // router means a deep link can't bypass the hidden entry points.
-      const _socialPaths = ['/friends', '/settings/privacy', '/username-setup', '/chat', '/business'];
-      if (_socialPaths.any((p) => path == p || path.startsWith('$p/'))) {
-        final isLoggedIn = ref.read(authProvider).isLoggedIn;
-        if (!isLoggedIn && !(bizDemoOn && path.startsWith('/business'))) return '/signin';
-      }
-      return null;
-    },
+    redirect: (context, state) => appLinkRedirect(state.uri, () => ref.read(authProvider).isLoggedIn),
     // Without this, go_router's stock error page offers a "Home" button pointing at
     // '/', which this app has no route for — tapping it 404s again and the only way
     // out is force-quitting.
@@ -361,6 +274,146 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return router;
 });
+
+/// Where an incoming link or route lands (go_router's top-level redirect). Top-level so tests can
+/// run every link through it. [loggedIn] is read only when a link needs it.
+String? appLinkRedirect(Uri uri, bool Function() loggedIn) {
+  final path = uri.path;
+  // baahy://home (push notices): the home tab. A scheme link with no path used to crash go_router 13;
+  // normaliseIncomingLink turns it into baahy://home/ first.
+  if (uri.scheme == 'baahy' && uri.host == 'home') return '/home';
+  // A friend's profile link from «كود QR الخاص بي» (https://baahy.com/u/USERNAME?reward=…, or baahy://u/USERNAME):
+  // her profile in the app (friends need an account: the friends rule below sends guests to sign-in).
+  final uName = uri.scheme == 'baahy' && uri.host == 'u'
+      ? (uri.pathSegments.isNotEmpty ? uri.pathSegments.first : '')
+      : (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'u' ? uri.pathSegments[1] : '');
+  if (uName.isNotEmpty) return '/friends/${Uri.encodeComponent(uName)}';
+  // Referral / invite deep links (baahy://invite/CODE or https://baahy.com/invite/CODE).
+  // The code itself is captured by DeepLinkService (saved as the pending referral code for
+  // sign-up pre-fill); GoRouter also receives the raw URI, so without this it 404s to
+  // "Page Not Found". Land it on a real screen instead: signed-out users go to sign-in
+  // (where the code pre-fills), signed-in users just go home (a referral can't apply to
+  // an existing account).
+  // «بزنس مع باهي» promoter link https://baahy.com/r/CODE(?p=PRODUCT): the code is kept by DeepLinkService;
+  // she lands on the product she was sent, or the home page.
+  // Share kit (16 Dec 2026): /r/CODE/s/LIST = her shared list; ?c= a category, ?b= a brand, ?v= a store.
+  if (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'r') {
+    final q = uri.queryParameters;
+    final seg = uri.pathSegments;
+    if (seg.length >= 4 && seg[2] == 's' && int.tryParse(seg[3]) != null) {
+      return '/set/${Uri.encodeComponent(seg[1])}/${seg[3]}';
+    }
+    final p = int.tryParse(q['p'] ?? '');
+    if (p != null) return '/product/$p';
+    final c = int.tryParse(q['c'] ?? '');
+    if (c != null) return '/search/results?category=$c';
+    final b = (q['b'] ?? '').trim();
+    if (b.isNotEmpty) return '/search/results?q=${Uri.encodeQueryComponent(b)}&brand=${Uri.encodeQueryComponent(b)}';
+    final v = int.tryParse(q['v'] ?? '');
+    if (v != null) return '/vendors/$v';
+    return '/home';
+  }
+  // «افتح في التطبيق» on baahy.com/r/CODE/s/LIST: baahy://set/CODE/LIST.
+  if (uri.scheme == 'baahy' && uri.host == 'set' && uri.pathSegments.length >= 2 && int.tryParse(uri.pathSegments[1]) != null) {
+    return '/set/${Uri.encodeComponent(uri.pathSegments[0])}/${uri.pathSegments[1]}';
+  }
+  // The programme's own screens (push notices carry baahy://business).
+  if (uri.host == 'business') {
+    if (!(loggedIn() || bizDemoOn)) return '/signin';
+    // baahy://business/store: her reseller store (Track B notices).
+    return uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'store' ? '/business/store' : '/business';
+  }
+  final isInvite = uri.host == 'invite'
+      || (uri.pathSegments.isNotEmpty && uri.pathSegments.first == 'invite');
+  if (isInvite) {
+    return loggedIn() ? '/home' : '/signin';
+  }
+  // Product deep links. The share sheet sends https://baahy.com/products/123,
+  // and the manifest advertises baahy://product/123 — both arrive here as raw
+  // URIs and 404'd to "Page Not Found", exactly like invite links used to.
+  // The in-app route is /product/:id (singular), so only the OTHER spellings
+  // are rewritten; matching 'product' too would redirect onto itself.
+  final segs = uri.pathSegments;
+  // The staff preview key (?preview=…) rides along; nothing else in the query is used.
+  final pv = uri.queryParameters['preview'];
+  final pq = (pv != null && pv.isNotEmpty) ? '?preview=${Uri.encodeQueryComponent(pv)}' : '';
+  if ((uri.host == 'product' || uri.host == 'products') && segs.isNotEmpty) {
+    return '/product/${segs.first}$pq';
+  }
+  if (segs.length >= 2 && segs[0] == 'products') {
+    return '/product/${segs[1]}$pq';
+  }
+  // Campaign offers links: https://baahy.com/offers/<slug> (the web page) and baahy://offers/<slug>
+  // open the in-app campaign page; the store / category filters carry over.
+  final offersSlug = uri.host == 'offers'
+      ? (segs.isNotEmpty ? segs.first : null)
+      : (segs.length >= 2 && segs[0] == 'offers' ? segs[1] : null);
+  if (offersSlug != null && offersSlug.isNotEmpty) {
+    return campaignRoute(offersSlug,
+        vendorId: int.tryParse(uri.queryParameters['vendor'] ?? ''),
+        categoryId: int.tryParse(uri.queryParameters['category'] ?? ''));
+  }
+  // Prepaid cards: baahy://cards(/ID), baahy://my-cards, baahy://cards-ready/ORDER.
+  if (uri.scheme == 'baahy' && const {'cards', 'my-cards', 'cards-ready'}.contains(uri.host)) {
+    if (uri.host == 'cards') return segs.isNotEmpty && int.tryParse(segs.first) != null ? '/cards/${segs.first}' : '/cards';
+    if (uri.host == 'cards-ready' && segs.isNotEmpty && int.tryParse(segs.first) != null) return '/orders/${segs.first}/cards-ready';
+    return '/my-cards';
+  }
+  // Her own cards need her account (the debug preview fakes the answers).
+  if ((path == '/my-cards' || (path.startsWith('/orders/') && path.endsWith('/cards-ready'))) &&
+      !loggedIn() && !cardsDemoOn) {
+    return '/signin';
+  }
+  // '/chat' is here too: baahy AI is signed-in only, and gating it at the
+  // router means a deep link can't bypass the hidden entry points.
+  const _socialPaths = ['/friends', '/settings/privacy', '/username-setup', '/chat', '/business'];
+  if (_socialPaths.any((p) => path == p || path.startsWith('$p/'))) {
+    final isLoggedIn = loggedIn();
+    if (!isLoggedIn && !(bizDemoOn && path.startsWith('/business'))) return '/signin';
+  }
+  return null;
+}
+
+/// go_router 13's parser reads `uri.origin` for a link with an empty path, and `origin` throws for
+/// any scheme but http(s): baahy://home, baahy://business, baahy://cards, baahy://my-cards crashed
+/// the app. Such a link gets a '/' path (baahy://home → baahy://home/) before go_router sees it;
+/// [appLinkRedirect] then maps it to its screen.
+Uri normaliseIncomingLink(Uri uri) {
+  if (uri.hasScheme && uri.scheme != 'http' && uri.scheme != 'https' && uri.hasEmptyPath && uri.host.isNotEmpty) {
+    return uri.replace(path: '/');
+  }
+  return uri;
+}
+
+/// The router as MaterialApp gets it: go_router's own pieces, with every incoming route (links from
+/// the phone, pushes, router.go) normalised first by [normaliseIncomingLink].
+final routerConfigProvider =
+    Provider<RouterConfig<RouteMatchList>>((ref) => linkSafeRouterConfig(ref.watch(routerProvider)));
+
+RouterConfig<RouteMatchList> linkSafeRouterConfig(GoRouter r) {
+  return RouterConfig<RouteMatchList>(
+    routeInformationProvider: r.routeInformationProvider,
+    routeInformationParser: _LinkSafeParser(r.routeInformationParser),
+    routerDelegate: r.routerDelegate,
+    backButtonDispatcher: r.backButtonDispatcher,
+  );
+}
+
+class _LinkSafeParser extends RouteInformationParser<RouteMatchList> {
+  _LinkSafeParser(this._inner);
+  final GoRouteInformationParser _inner;
+
+  @override
+  Future<RouteMatchList> parseRouteInformationWithDependencies(RouteInformation info, BuildContext context) {
+    final uri = normaliseIncomingLink(info.uri);
+    return _inner.parseRouteInformationWithDependencies(
+        identical(uri, info.uri) ? info : RouteInformation(uri: uri, state: info.state), context);
+  }
+
+  @override
+  RouteInformation? restoreRouteInformation(RouteMatchList configuration) =>
+      _inner.restoreRouteInformation(configuration);
+}
 
 /// Shown for a link the app cannot open (unknown route, malformed id, missing data).
 /// Without it go_router's stock page offers a "Home" button pointing at '/', which this app
