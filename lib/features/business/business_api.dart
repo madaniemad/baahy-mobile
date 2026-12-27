@@ -1,8 +1,10 @@
+import 'dart:async';
 // «بزنس مع باهي» / Business with baahy (Track A, boards approved 15 Dec 2026): the promoter programme.
 //
 // Everything here reads the server's /business/* answers. While the programme is off for this account
 // (admin Settings: business_enabled, or business_test_user_ids for staff testers) the hub answers
 // {enabled:false} and every entry point stays hidden, so this code ships dark.
+import '../../core/providers/zone_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -377,7 +379,10 @@ final bizHubProvider = FutureProvider<BizHub>((ref) async {
   try {
     final res = await _dio.get('/business');
     if (res.data is! Map) throw const BizUnexpectedAnswer();
-    return _lastHub = BizHub.fromJson(res.data as Map);
+    final hub = _lastHub = BizHub.fromJson(res.data as Map);
+    // A promoter browses every seller to share from, wherever she is (catalogue radius, 2026-12-27).
+    if (hub.isMember) unawaited(ref.read(zoneProvider.notifier).setOpenToAll());
+    return hub;
   } on DioException catch (e) {
     // Only the server saying no turns the programme off; a blip or a 429 keeps the last hub (audit 2026-12-16).
     final code = e.response?.statusCode;

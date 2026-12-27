@@ -1,3 +1,4 @@
+import '../providers/zone_provider.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:app_links/app_links.dart';
@@ -98,6 +99,7 @@ class DeepLinkService {
       final code = '${d['code'] ?? ''}'.toUpperCase();
       if (code.isEmpty) return;
       await prefs.setString(_kPendingReferralCode, code);
+      unawaited(_container?.read(zoneProvider.notifier).setOpenToAll());
       await _container?.read(bizOfferProvider.notifier).save(code, '${d['bar'] ?? ''}');
     } catch (_) {}
   }
@@ -109,6 +111,8 @@ class DeepLinkService {
       final res = await ApiClient.instance.dio.get('/business/code/$code');
       final d = res.data as Map;
       if (d['valid'] != true) return;
+      // Whatever a promoter shares opens in full for whoever she sends it to (2026-12-27).
+      unawaited(_container?.read(zoneProvider.notifier).setOpenToAll());
       final bar = '${d['bar'] ?? ''}';
       if (_isLoggedIn) {
         await ApiClient.instance.dio.post('/business/attach', data: {'code': code});

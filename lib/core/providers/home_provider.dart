@@ -256,7 +256,7 @@ class HomeNotifier extends StateNotifier<HomeData> {
   final ApiClient _api;
 
   // Per customer area: each area sees its own sellers (catalogue radius, 2026-12-27).
-  static String get _cacheKey => 'home_data_v14:${ApiClient.zone ?? 0}';
+  static String get _cacheKey => 'home_data_v14:${ApiClient.zoneOff ? 0 : (ApiClient.zone ?? 0)}';
   static const _cacheTtl = Duration(minutes: 5);
 
   HomeNotifier(this._api) : super(const HomeData(loading: true)) {

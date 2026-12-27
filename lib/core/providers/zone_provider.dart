@@ -12,7 +12,7 @@ import '../api/api_client.dart';
 /// server's /areas/from-pin. No area = the whole catalogue, as before. Outside Tripoli the zone is
 /// not sent at all (ApiClient only adds it while outsideTripoli is false).
 class ZoneNotifier extends StateNotifier<int?> {
-  ZoneNotifier() : super(ApiClient.zone);
+  ZoneNotifier() : super(ApiClient.zoneOff ? null : ApiClient.zone);
 
   static const _kZone = 'zone_area_id';
   static const _kName = 'zone_area_name';
@@ -25,6 +25,18 @@ class ZoneNotifier extends StateNotifier<int?> {
   static Future<void> preload() async {
     final prefs = await SharedPreferences.getInstance();
     ApiClient.zone = prefs.getInt(_kZone);
+    ApiClient.zoneOff = prefs.getBool(_kOpenAll) ?? false;
+  }
+
+  static const _kOpenAll = 'zone_open_all_business';
+
+  /// «بزنس مع باهي»: a promoter, or someone who opened a promoter's link, sees every seller (kept on this phone).
+  Future<void> setOpenToAll() async {
+    if (ApiClient.zoneOff) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kOpenAll, true);
+    ApiClient.zoneOff = true;
+    state = null; // home reloads with the whole catalogue
   }
 
   static Future<String?> savedName() async => (await SharedPreferences.getInstance()).getString(_kName);
@@ -40,7 +52,8 @@ class ZoneNotifier extends StateNotifier<int?> {
     }
     await prefs.setBool(_kFromAddress, fromAddress && id != null);
     ApiClient.zone = id;
-    if (state != id) state = id;
+    final shown = ApiClient.zoneOff ? null : id;
+    if (state != shown) state = shown;
   }
 
   /// Her default address's area (signed in). An address always wins over the phone's position.
