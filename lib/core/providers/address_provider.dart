@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
+import 'auth_provider.dart';
 import 'zone_provider.dart';
 import '../../features/map/map_location_picker.dart' show sameDeliveryCity;
 
@@ -11,19 +12,38 @@ final primaryAddressProvider = StateProvider<Map<String, dynamic>?>((ref) => nul
 // True when the active city is derived from a saved delivery address
 final cityFromAddressProvider = StateProvider<bool>((ref) => false);
 
+/// A chosen city that is not Tripoli. 'ليبيا' / 'كل ليبيا' = not chosen yet (2026-11-17).
+bool cityIsOutsideTripoli(String city) {
+  final c = city.trim();
+  return c.isNotEmpty && c != 'ليبيا' && c != 'كل ليبيا' && !sameDeliveryCity(c, 'طرابلس');
+}
+
 class CityNotifier extends StateNotifier<String> {
   final Ref _ref;
   CityNotifier(this._ref) : super('ليبيا') {
-    _init();
+    ready = _init();
+    // Signed in: her default address decides city and area. Signed out: the address's area goes
+    // and the phone's position takes over (catalogue radius, 2026-12-27).
+    _ref.listen<int?>(authProvider.select((a) => a.user?.id), (prev, next) {
+      if (prev == next) return;
+      Future.microtask(() => next != null ? _load() : _signedOut());
+    });
   }
+
+  /// Completes once the first address load has finished (the splash waits on it before using the
+  /// phone's position, so an address's area always comes first).
+  late final Future<void> ready;
+
+  /// Signed in, but her addresses could not be loaded: whether she has an area is unknown.
+  bool get addressUnknown => _addressFailed;
+  bool _addressFailed = false;
+  Future<void>? _loading;
 
   /// Every city change tells the API client whether the customer is outside Tripoli, so the
   /// catalogue leaves out the Tripoli-only large items (2026-11-17). 'ليبيا' = not chosen yet.
   @override
   set state(String value) {
-    final c = value.trim();
-    ApiClient.outsideTripoli =
-        c.isNotEmpty && c != 'ليبيا' && c != 'كل ليبيا' && !sameDeliveryCity(c, 'طرابلس');
+    ApiClient.outsideTripoli = cityIsOutsideTripoli(value);
     super.state = value;
   }
 
@@ -35,10 +55,25 @@ class CityNotifier extends StateNotifier<String> {
     }
     // On startup, try to pull city from saved delivery address.
     // This is a best-effort call — fails silently if not logged in.
-    await _refreshFromAddress();
+    await _load();
+  }
+
+  /// The start-up load and the sign-in load share one request when they overlap.
+  Future<void> _load() => _loading ??= _refreshFromAddress().whenComplete(() => _loading = null);
+
+  /// Signed out: nothing of her address is kept. Back to the city chosen on this phone, and the
+  /// area from the phone's position.
+  Future<void> _signedOut() async {
+    _ref.read(primaryAddressProvider.notifier).state = null;
+    _ref.read(cityFromAddressProvider.notifier).state = false;
+    _addressFailed = false;
+    final saved = (await SharedPreferences.getInstance()).getString('city')?.trim();
+    if (saved != null && saved.isNotEmpty && saved != 'كل ليبيا') state = saved;
+    await _ref.read(zoneProvider.notifier).clearAddressZone();
   }
 
   Future<void> _refreshFromAddress() async {
+    _addressFailed = false;
     try {
       // Guests have no saved addresses: skip the guaranteed 401.
       if (!await ApiClient.instance.isLoggedIn) return;
@@ -71,6 +106,7 @@ class CityNotifier extends StateNotifier<String> {
       }
     } catch (e, st) {
       // Not logged in (401) or unexpected network error — keep current city
+      _addressFailed = true;
       Sentry.captureException(e, stackTrace: st);
     }
   }

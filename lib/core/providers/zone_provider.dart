@@ -1,8 +1,10 @@
+import 'dart:async' show unawaited;
 import 'package:dio/dio.dart' show Options;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
+import 'address_provider.dart' show cityIsOutsideTripoli;
 
 /// The customer's Tripoli area (areas.id), sent as ?zone= on catalogue reads so the server shows
 /// only the sellers near her (catalogue radius, Emad 2026-12-27; backend CatalogueRadius).
@@ -18,14 +20,25 @@ class ZoneNotifier extends StateNotifier<int?> {
   static const _kName = 'zone_area_name';
   static const _kAsked = 'zone_location_asked';
   static const _kFromAddress = 'zone_from_address';
+  // Where and when the phone's position was last looked up (/areas/from-pin answered).
+  static const _kLastLat = 'zone_last_lat';
+  static const _kLastLng = 'zone_last_lng';
+  static const _kLastAt = 'zone_last_checked_at';
+  static const _recheckEvery = Duration(hours: 24);
+  static const _movedMetres = 1000.0;
 
   bool _resolving = false;
+  bool _forceAgain = false;
 
   /// Read before runApp so the first catalogue requests (and the home cache key) already carry it.
   static Future<void> preload() async {
     final prefs = await SharedPreferences.getInstance();
     ApiClient.zone = prefs.getInt(_kZone);
     ApiClient.zoneOff = prefs.getBool(_kOpenAll) ?? false;
+    // The city she chose on this phone, the same rule CityNotifier applies, so the splash's home
+    // load and resolve() already know she is outside Tripoli on the first open.
+    final city = prefs.getString('city')?.trim();
+    if (city != null) ApiClient.outsideTripoli = cityIsOutsideTripoli(city);
   }
 
   static const _kOpenAll = 'zone_open_all_business';
@@ -67,34 +80,60 @@ class ZoneNotifier extends StateNotifier<int?> {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_kFromAddress) ?? false) {
       await _save(null);
-      await resolve();
+      await resolve(force: true);
     }
   }
 
   /// A position the app already has (onboarding's city detection): ask the server which area.
   Future<void> setFromPoint(double lat, double lng) async {
+    if (ApiClient.zoneOff) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_kFromAddress) ?? false) return;
     try {
       final res = await ApiClient.instance.dio.get('/areas/from-pin',
           queryParameters: {'lat': lat, 'lng': lng},
           options: Options(receiveTimeout: const Duration(seconds: 10)));
+      // Her address's area may have arrived while we waited: an address always wins.
+      if (prefs.getBool(_kFromAddress) ?? false) return;
+      await prefs.setDouble(_kLastLat, lat);
+      await prefs.setDouble(_kLastLng, lng);
+      await prefs.setInt(_kLastAt, DateTime.now().millisecondsSinceEpoch);
       final data = res.data is Map ? res.data['data'] : null;
       final area = data is Map ? data['area'] : null;
       if (area is Map && area['id'] is num) {
         await _save((area['id'] as num).toInt(), name: (area['name_ar'] ?? '').toString());
+      } else {
+        // The server answered: no covered area here (she moved away). A phone-found area goes.
+        await _save(null);
       }
-    } catch (_) {/* no area: the whole catalogue, as before */}
+    } catch (_) {/* no answer: keep what we had and try again later */}
   }
 
-  /// On every start (inside Tripoli): keep an address's area; otherwise use the phone's position,
+  /// Ask the server again only once a day, or sooner when the phone is more than ~1 km from where
+  /// it was last looked up: not on every start.
+  static bool _due(SharedPreferences prefs, double lat, double lng) {
+    final at = prefs.getInt(_kLastAt);
+    final lastLat = prefs.getDouble(_kLastLat);
+    final lastLng = prefs.getDouble(_kLastLng);
+    if (at == null || lastLat == null || lastLng == null) return true;
+    if (DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at)) >= _recheckEvery) return true;
+    return Geolocator.distanceBetween(lastLat, lastLng, lat, lng) > _movedMetres;
+  }
+
+  /// On start (inside Tripoli): keep an address's area; otherwise use the phone's position,
   /// asking for it once if the phone still can (askOnce: the first open after install or update).
-  Future<void> resolve({bool askOnce = false}) async {
-    if (_resolving || ApiClient.outsideTripoli) return;
+  /// force: look it up now whatever the daily limit (her address's area has just gone).
+  Future<void> resolve({bool askOnce = false, bool force = false}) async {
+    if (ApiClient.outsideTripoli || ApiClient.zoneOff) return;
+    if (_resolving) {
+      // A forced look-up (her address's area just went) must not be lost to one already running.
+      if (force) _forceAgain = true;
+      return;
+    }
     _resolving = true;
     try {
       // An address's area stays until the address changes; a phone-found one is checked again
-      // each start (silently), so it follows her if she has moved.
+      // (silently) once a day or when she has moved, so it follows her.
       final prefs0 = await SharedPreferences.getInstance();
       if (ApiClient.zone != null && (prefs0.getBool(_kFromAddress) ?? false)) return;
       var perm = await Geolocator.checkPermission();
@@ -109,11 +148,16 @@ class ZoneNotifier extends StateNotifier<int?> {
       Position? pos = await Geolocator.getLastKnownPosition();
       pos ??= await Geolocator.getCurrentPosition(
           desiredAccuracy: LocationAccuracy.medium, timeLimit: const Duration(seconds: 10));
+      if (!force && !_due(prefs0, pos.latitude, pos.longitude)) return;
       await setFromPoint(pos.latitude, pos.longitude);
     } catch (_) {
       // Location off or slow: try again next start.
     } finally {
       _resolving = false;
+      if (_forceAgain) {
+        _forceAgain = false;
+        unawaited(resolve(force: true));
+      }
     }
   }
 }

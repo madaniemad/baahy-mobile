@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/providers/address_provider.dart';
 import '../../../core/providers/app_config_provider.dart';
 import '../../../core/providers/home_provider.dart';
 import '../../../core/services/version_gate.dart';
@@ -139,9 +140,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     ref.read(homeProvider);
     // Her area for the catalogue radius (2026-12-27): phone position when no address has one.
     // New installs are asked for location by onboarding; an existing install asks once here.
-    SharedPreferences.getInstance().then((p) {
-      if (!mounted) return;
-      ref.read(zoneProvider.notifier).resolve(askOnce: p.getBool('onboarding_v2_done') ?? false);
+    // Signed in: her default address's area always wins, so its load finishes first, and a customer
+    // whose address has an area is never asked for location (resolve keeps the address's area).
+    // The notifiers outlive this screen, which is gone long before a slow address load ends.
+    final zone = ref.read(zoneProvider.notifier);
+    final city = ref.read(cityProvider.notifier);
+    SharedPreferences.getInstance().then((p) async {
+      await city.ready;
+      // Addresses not loaded (offline): do not spend the one-time question on a guess.
+      final askOnce = (p.getBool('onboarding_v2_done') ?? false) && !city.addressUnknown;
+      await zone.resolve(askOnce: askOnce);
     });
     final gateFuture = VersionGate.check()
         .timeout(const Duration(seconds: 4), onTimeout: () => const VersionGateResult());
