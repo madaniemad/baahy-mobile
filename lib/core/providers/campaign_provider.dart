@@ -5,6 +5,7 @@ import '../debug/fake_campaign.dart';
 import '../models/campaign.dart';
 import '../models/product.dart';
 import '../services/cache_service.dart';
+import 'zone_provider.dart';
 
 /// The campaign running right now (`GET /campaigns/current`), or null when none is.
 ///
@@ -16,15 +17,19 @@ class CampaignNotifier extends StateNotifier<AsyncValue<Campaign?>> {
     _load();
   }
 
-  static const _cacheKey = 'campaign_current_v1';
+  // Per area: the campaign's counts and stores follow the sellers she sees (catalogue radius).
+  static String get _cacheKey => 'campaign_current_v1:${ApiClient.catalogueZone ?? 0}';
   static const _cacheTtl = Duration(minutes: 5);
+  int _seq = 0;
 
   Future<void> _load() async {
     if (kFakeCampaign) {
       state = AsyncData(Campaign.tryParse(kFakeCampaignJson));
       return;
     }
+    final seq = _seq;
     final cached = await CacheService.instance.getStaleWithAge(_cacheKey);
+    if (seq != _seq) return; // a refresh for her (new) area has started: it wins
     if (cached != null) {
       final c = Campaign.tryParse(cached.$1['campaign']);
       if (mounted) state = AsyncData(c == null || c.hasEnded ? null : c);
@@ -38,12 +43,16 @@ class CampaignNotifier extends StateNotifier<AsyncValue<Campaign?>> {
       state = AsyncData(Campaign.tryParse(kFakeCampaignJson));
       return;
     }
+    // Key and number taken now: an answer for an area she has since left is dropped.
+    final seq = ++_seq;
+    final key = _cacheKey;
     try {
       final res = await ApiClient.instance.dio.get('/campaigns/current');
+      if (seq != _seq) return;
       final raw = res.data is Map ? res.data['campaign'] : null;
       final c = Campaign.tryParse(raw);
       if (mounted) state = AsyncData(c == null || c.hasEnded ? null : c);
-      await CacheService.instance.set(_cacheKey, {'campaign': c?.json});
+      await CacheService.instance.set(key, {'campaign': c?.json});
     } catch (e, st) {
       Sentry.captureException(e, stackTrace: st);
       // Keep what we had (a cached campaign); otherwise there is no campaign.
@@ -53,7 +62,12 @@ class CampaignNotifier extends StateNotifier<AsyncValue<Campaign?>> {
 }
 
 final campaignProvider =
-    StateNotifierProvider<CampaignNotifier, AsyncValue<Campaign?>>((ref) => CampaignNotifier());
+    StateNotifierProvider<CampaignNotifier, AsyncValue<Campaign?>>((ref) {
+  final n = CampaignNotifier();
+  // Her area changed: the campaign summary is loaded again for it.
+  ref.listen<int?>(zoneProvider, (a, b) { if (a != b) n.refresh(); });
+  return n;
+});
 
 /// The running campaign, or null. What the entry points watch.
 final currentCampaignProvider =
@@ -62,6 +76,7 @@ final currentCampaignProvider =
 /// Stores with offers in the campaign right now, most offers first. Empty on failure.
 final campaignStoresProvider =
     FutureProvider.autoDispose.family<List<CampaignStore>, String>((ref, slug) async {
+  ref.watch(zoneProvider);
   if (kFakeCampaign) return _fakeStores();
   try {
     final res = await ApiClient.instance.dio.get('/campaigns/${Uri.encodeComponent(slug)}/stores');
@@ -77,6 +92,7 @@ final campaignStoresProvider =
 final vendorInCampaignProvider =
     FutureProvider.autoDispose.family<bool, (String, int)>((ref, key) async {
   final (slug, vendorId) = key;
+  ref.watch(zoneProvider);
   try {
     final res = await ApiClient.instance.dio.get('/products', queryParameters: {
       ...campaignProductsParams(slug),

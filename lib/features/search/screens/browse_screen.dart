@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/models/product.dart';
 import '../../../core/providers/home_provider.dart';
+import '../../../core/providers/zone_provider.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -21,6 +22,7 @@ const _kSearchBarH = 44.0;
 // Errors propagate (no `catch → []`): an empty list with nothing loading used to
 // spin forever. The screen shows an error + Retry and invalidates this.
 final _browseCategoriesProvider = FutureProvider<List<Category>>((ref) async {
+  ref.watch(zoneProvider); // her area decides which categories have products (catalogue radius)
   final res = await ApiClient.instance.dio.get('/categories');
   final list = (res.data?['data'] as List?)
           ?.map((c) => Category.fromJson(c as Map<String, dynamic>))

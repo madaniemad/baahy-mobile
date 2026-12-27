@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/models/product.dart';
+import '../../../core/providers/zone_provider.dart';
 import '../../../core/utils/arabic_text.dart';
 import '../../../core/utils/l10n.dart';
 import '../../../core/utils/navigation.dart';
@@ -42,6 +43,8 @@ int compareStoreEntries(StoreEntry a, StoreEntry b, {required bool isAr}) {
 /// Stores with nothing to sell are dropped here as well as on the server.
 final storesProvider =
     FutureProvider.family<List<StoreEntry>, int?>((ref, categoryId) async {
+  // Her area decides which stores are listed (catalogue radius): a new area loads the list again.
+  ref.watch(zoneProvider);
   try {
     final res = await ApiClient.instance.dio.get('/vendors', queryParameters: {
       'per_page': 500,

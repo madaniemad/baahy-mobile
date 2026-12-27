@@ -64,6 +64,15 @@ class CacheService {
     }));
   }
 
+  /// Removes every entry whose key starts with [prefix] except [keep], so a cache kept per area
+  /// (home, ~0.7 MB each) holds one copy on the phone, not one per area she ever had.
+  Future<void> removeOthers(String prefix, String keep) async {
+    final prefs = await _p;
+    for (final k in prefs.getKeys().toList()) {
+      if (k.startsWith('cache_$prefix') && k != 'cache_$keep') await prefs.remove(k);
+    }
+  }
+
   Future<void> invalidate(String key) async {
     final prefs = await _p;
     await prefs.remove('cache_$key');

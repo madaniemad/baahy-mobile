@@ -256,8 +256,13 @@ class HomeNotifier extends StateNotifier<HomeData> {
   final ApiClient _api;
 
   // Per customer area: each area sees its own sellers (catalogue radius, 2026-12-27).
-  static String get _cacheKey => 'home_data_v14:${ApiClient.zoneOff ? 0 : (ApiClient.zone ?? 0)}';
+  static const _cachePrefix = 'home_data_v';
+  static String get _cacheKey => 'home_data_v14:${ApiClient.catalogueZone ?? 0}';
   static const _cacheTtl = Duration(minutes: 5);
+
+  /// Each fetch takes a number; only the latest one's result is shown or saved. Her area can change
+  /// while a fetch is running, and the older area's answer must never land on screen or on disk.
+  int _seq = 0;
 
   HomeNotifier(this._api) : super(const HomeData(loading: true)) {
     _loadAndFetch();
@@ -266,7 +271,10 @@ class HomeNotifier extends StateNotifier<HomeData> {
   Future<void> _loadAndFetch() async {
     // Serve stale cache immediately so user sees content on cold start.
     // One read: the blob is ~0.7MB of JSON, so decoding it twice (stale, then fresh) cost real time.
+    final seq = _seq;
     final cached = await CacheService.instance.getStaleWithAge(_cacheKey);
+    // A fetch started meanwhile (her area changed): its result wins, not this copy.
+    if (seq != _seq) return;
     if (cached != null) {
       try {
         state = _fromCache(cached.$1);
@@ -442,6 +450,10 @@ class HomeNotifier extends StateNotifier<HomeData> {
   }
 
   Future<void> fetch() async {
+    final seq = ++_seq;
+    // The key of the area this fetch is FOR, taken now: if her area changes before it ends, its
+    // result is dropped below, and nothing is ever written under the new area's key.
+    final cacheKey = _cacheKey;
     state = state.copyWith(loading: true, error: null);
 
     // Load preferences first — pure local read (~1 ms), negligible overhead.
@@ -476,6 +488,7 @@ class HomeNotifier extends StateNotifier<HomeData> {
       _safeGet('/categories'),                                                                                   // 8
       _safeGet('/home/sections', params: {'platform': 'mobile'}),                                              // 9 dynamic sections
     ]);
+    if (seq != _seq || !mounted) return; // a newer fetch (another area) has taken over
 
     final newArrivals = _products(results[0], 'data.data');
 
@@ -663,6 +676,7 @@ class HomeNotifier extends StateNotifier<HomeData> {
     // Wait for the slow personalized call + deals (deals likely already resolved).
     final recommended = await recommendedFuture;
     final dealResults = await dealFuture;
+    if (seq != _seq || !mounted) return;
 
     // recommended returns flat array at 'data', not paginated 'data.data'
     final featured = _products(recommended, 'data')..shuffle(Random());
@@ -724,10 +738,12 @@ class HomeNotifier extends StateNotifier<HomeData> {
       loading: false,
     );
 
-    // Persist to disk for next cold start.
+    // Persist to disk for next cold start. One home copy on the phone: the other areas' copies
+    // (and older versions) go, they are ~0.7 MB each.
     if (state.featured.isNotEmpty || state.categories.isNotEmpty) {
       try {
-        await CacheService.instance.set(_cacheKey, _toCache(state));
+        await CacheService.instance.set(cacheKey, _toCache(state));
+        await CacheService.instance.removeOthers(_cachePrefix, cacheKey);
       } catch (e, st) {
         Sentry.captureException(e, stackTrace: st);
       }
