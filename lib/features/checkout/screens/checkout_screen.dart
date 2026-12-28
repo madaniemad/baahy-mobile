@@ -641,7 +641,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   TextButton(
                     onPressed: () {
                       Navigator.of(dCtx).pop();
-                      context.push('/product/${it['product_id']}');
+                      safePush(context, '/product/${it['product_id']}');
                     },
                     child: Text(isAr ? 'اختر مقاساً آخر' : 'Choose another size'),
                   ),
