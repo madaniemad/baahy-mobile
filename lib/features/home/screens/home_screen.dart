@@ -38,6 +38,7 @@ import '../../../core/providers/welcome_coupon_provider.dart';
 import '../../../core/services/version_gate.dart';
 import '../../../core/services/analytics_service.dart';
 import '../../misc/force_update_screen.dart';
+import '../../../core/providers/zone_provider.dart';
 import '../../../core/utils/responsive.dart';
 import '../../cards/cards_screens.dart' show CardsHomeStrip;
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -66,6 +67,8 @@ class Brand {
 }
 
 final _brandsProvider = FutureProvider<List<Brand>>((ref) async {
+  // Brands with something to buy in her area (server, 28 Dec 2026): reload when the area changes.
+  ref.watch(zoneProvider);
   try {
     final res = await ApiClient.instance.dio.get('/brands');
     final list = (res.data?['data'] as List?) ?? [];
