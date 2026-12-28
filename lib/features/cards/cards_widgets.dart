@@ -481,7 +481,7 @@ Future<void> _dialCode(BuildContext context, CardRow card, {String? knownDial}) 
     if (!ok) {
       await Clipboard.setData(ClipboardData(text: dial));
       if (context.mounted) {
-        _snack(context, context.tr('نسخنا رمز الشحن، افتح تطبيق الهاتف والصقه ثم اتصل',
+        _snack(context, context.tr('نسخنا كود الشحن، افتح تطبيق الهاتف والصقه ثم اتصل',
             'Recharge code copied: open the Phone app, paste it and call'));
       }
     }

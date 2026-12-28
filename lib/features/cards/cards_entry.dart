@@ -30,7 +30,7 @@ class CardsHomeStrip extends ConsumerWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(context.tr('اشحن رصيدك', 'Top up your credit'), style: _t(15.5, FontWeight.w700, p.i0, h: 1.3)),
               Text(
-                context.tr('ليبيانا، المدار، والإنترنت · الرمز يصلك خلال ثوانٍ',
+                context.tr('ليبيانا، المدار، والإنترنت · الكود يصلك خلال ثوانٍ',
                     'Libyana, Almadar and internet · your code in seconds'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

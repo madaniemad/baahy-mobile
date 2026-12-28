@@ -438,8 +438,8 @@ Map<String, dynamic> _demoDetail(int id) {
     'max_cards': 10,
     // How to USE the code (shown after purchase too): never a «pay» step (Emad 22 Dec).
     'how_to_use': tel
-        ? 'اضغط «اشحن الآن»، أو اطلب كود الشحن وأدخل الرمز.\nتصلك رسالة من ${b['name']} بإضافة الرصيد.'
-        : 'أدخل الرمز في صفحة الشحن لدى ${b['name']}.',
+        ? 'اضغط «اشحن الآن»، أو اطلب كود الشحن وأدخل الكود.\nتصلك رسالة من ${b['name']} بإضافة الرصيد.'
+        : 'أدخل الكود في صفحة الشحن لدى ${b['name']}.',
     'can_dial': tel,
   };
 }

@@ -518,7 +518,7 @@ class _CardBrandScreenState extends ConsumerState<CardBrandScreen> {
                 child: Wrap(spacing: 16, runSpacing: 6, children: [
                   _note(context, _I.card, context.tr('يُدفع إلكترونياً فقط', 'Paid online only')),
                   _note(context, _I.info,
-                      context.tr('لا يُسترجع بعد ظهور الرمز', 'Not refundable once the code is shown')),
+                      context.tr('لا يُسترجع بعد ظهور الكود', 'Not refundable once the code is shown')),
                 ]),
               ),
             ],
