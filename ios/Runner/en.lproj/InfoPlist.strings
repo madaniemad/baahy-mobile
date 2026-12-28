@@ -1,0 +1,7 @@
+"NSCameraUsageDescription" = "Baahy needs camera access to share product photos with the smart assistant.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Baahy needs your location to set your delivery city and show the shops near you.";
+"NSLocationWhenInUseUsageDescription" = "Baahy needs your location to set your delivery city and show the shops near you.";
+"NSMicrophoneUsageDescription" = "Baahy asks for microphone access when you use the camera.";
+"NSPhotoLibraryAddUsageDescription" = "Baahy needs permission to save photos to your library.";
+"NSPhotoLibraryUsageDescription" = "Baahy needs access to your photo library to choose product photos and share them with the smart assistant.";
+"NSUserTrackingUsageDescription" = "This lets Baahy measure how well its ads work and show you offers and products that suit you better.";

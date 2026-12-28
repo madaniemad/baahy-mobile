@@ -1,0 +1,7 @@
+"NSCameraUsageDescription" = "تحتاج باهي إلى الوصول إلى الكاميرا لمشاركة صور المنتجات مع المساعد الذكي.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "تحتاج باهي إلى موقعك لتحديد مدينة التوصيل وإظهار المتاجر القريبة منك.";
+"NSLocationWhenInUseUsageDescription" = "تحتاج باهي إلى موقعك لتحديد مدينة التوصيل وإظهار المتاجر القريبة منك.";
+"NSMicrophoneUsageDescription" = "تطلب باهي إذن الميكروفون عند استخدام الكاميرا.";
+"NSPhotoLibraryAddUsageDescription" = "تحتاج باهي إلى إذنك لحفظ الصور في مكتبتك.";
+"NSPhotoLibraryUsageDescription" = "تحتاج باهي إلى الوصول إلى مكتبة الصور لاختيار صور المنتجات ومشاركتها مع المساعد الذكي.";
+"NSUserTrackingUsageDescription" = "يتيح هذا لباهي قياس فعالية الإعلانات وتقديم عروض ومنتجات أنسب لك.";
