@@ -8,11 +8,17 @@ import '../api/api_client.dart';
 import '../models/banner.dart';
 import '../services/cache_service.dart';
 import '../utils/image_url.dart';
+import 'zone_provider.dart';
 
 // Banners: show stale cache instantly on cold start, always fetch fresh in background.
 // No TTL gate — admin changes must reflect on every app launch.
 final bannersProvider = StateNotifierProvider<BannersNotifier, BannersData>((ref) {
-  return BannersNotifier();
+  final n = BannersNotifier();
+  // Her area changed: the server leaves out banners whose store or category would open empty there (28 Dec 2026).
+  ref.listen<int?>(zoneProvider, (prev, next) {
+    if (prev != next) unawaited(n.refresh());
+  });
+  return n;
 });
 
 class BannersNotifier extends StateNotifier<BannersData> {

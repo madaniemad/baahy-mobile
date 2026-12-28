@@ -101,12 +101,12 @@ class ApiClient {
   static int? get catalogueZone => (outsideTripoli || zoneOff) ? null : zone;
 
   /// The catalogue lists the server narrows by area (CatalogueRadius: Vendor::hideStorefrontOnly and
-  /// the vendors list). Everything else never carries ?zone=: product pages, app config, content,
+  /// the vendors list). Everything else never carries ?zone=: product pages, app config, other content,
   /// shipping, addresses, orders, cart, sign-in, «بزنس مع باهي». Sending it there would only split the
-  /// server's caches. /brands is narrowed too since 28 Dec 2026 (only brands with something to buy in her area).
+  /// server's caches. /brands and /content/banners are narrowed too since 28 Dec 2026 (nothing that opens empty there).
   static const _zoneLists = {
     'products/recommended', 'products/featured', 'products/under-100', 'products/filter-options',
-    'search-suggestions', 'categories', 'home/sections', 'campaigns/current', 'brands',
+    'search-suggestions', 'categories', 'home/sections', 'campaigns/current', 'brands', 'content/banners',
   };
 
   /// Whether a request is a catalogue list read that should carry ?zone=.

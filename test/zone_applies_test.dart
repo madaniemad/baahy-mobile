@@ -31,8 +31,8 @@ void main() {
     expect(z('/products/12/family'), isFalse);
     expect(z('/vendors/12'), isFalse);
     expect(z('/brands'), isTrue);
+    expect(z('/content/banners'), isTrue);
     expect(z('/app-config'), isFalse);
-    expect(z('/content/banners'), isFalse);
     expect(z('/shipping/cities'), isFalse);
     expect(z('/addresses'), isFalse);
     expect(z('/orders'), isFalse);
