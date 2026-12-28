@@ -241,7 +241,9 @@ class _OrderHelpRequestScreenState extends State<OrderHelpRequestScreen> {
       context: context,
       initialDate: _date ?? now.add(const Duration(days: 1)),
       firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 30)),
+      // A delivery is postponed by 24 h at most (server customer_postpone_max_days = 1, 2026-12-28):
+      // today or tomorrow, so no date is offered that the server then refuses.
+      lastDate: DateTime(now.year, now.month, now.day + 1),
     );
     if (d != null) setState(() { _date = d; _error = null; });
   }
