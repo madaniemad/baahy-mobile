@@ -71,6 +71,8 @@ class AppConfig {
   final double tierPlatinumCashback;
   final bool aiEnabled;
   final bool socialEnabled;
+  /// The server's switch for the area limit (catalogue radius). Off or missing = no ?zone=, no location question.
+  final bool catalogueRadius;
   final String? splashBgImageUrl;
   final bool seasonalEnabled;
   final double seasonalMultiplier;
@@ -115,6 +117,7 @@ class AppConfig {
     this.tierPlatinumCashback = 6.0,
     this.aiEnabled = true,
     this.socialEnabled = false,
+    this.catalogueRadius = false,
     this.splashBgImageUrl,
     this.seasonalEnabled = false,
     this.seasonalMultiplier = 2.0,
@@ -257,6 +260,7 @@ class AppConfig {
       tierPlatinumCashback: platCb,
       aiEnabled: (j['ai_chat_enabled'] as bool?) ?? true,
       socialEnabled: (j['social_enabled'] as bool?) ?? false,
+      catalogueRadius: j['catalogue_radius'] == true,
       splashBgImageUrl: j['splash_bg_image'] as String?,
       seasonalEnabled: (j['seasonal'] as Map<String, dynamic>?)?['enabled'] as bool? ?? false,
       seasonalMultiplier: ((j['seasonal'] as Map<String, dynamic>?)?['multiplier'] as num?)?.toDouble() ?? 2.0,

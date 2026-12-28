@@ -3,8 +3,11 @@ import 'package:dio/dio.dart' show Options;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../features/map/map_location_picker.dart' show sameDeliveryCity;
 import '../api/api_client.dart';
+import '../models/app_config.dart';
 import 'address_provider.dart' show cityIsOutsideTripoli;
+import 'app_config_provider.dart';
 
 /// The customer's Tripoli area (areas.id), sent as ?zone= on catalogue reads so the server shows
 /// only the sellers near her (catalogue radius, Emad 2026-12-27; backend CatalogueRadius).
@@ -13,8 +16,16 @@ import 'address_provider.dart' show cityIsOutsideTripoli;
 /// phone's position (asked for once on the first open after install or update), resolved by the
 /// server's /areas/from-pin. No area = the whole catalogue, as before. Outside Tripoli the zone is
 /// not sent at all (ApiClient only adds it while outsideTripoli is false).
+///
+/// All of it waits on the server's switch (app-config `catalogue_radius`, 28 Dec 2026): while it is off
+/// the app is exactly as before the area limit (no location question, no ?zone=, state stays null).
 class ZoneNotifier extends StateNotifier<int?> {
-  ZoneNotifier() : super(ApiClient.zoneOff ? null : ApiClient.zone);
+  ZoneNotifier() : super(_shown(ApiClient.zone));
+
+  /// The zone the lists follow: none while the switch is off or she sees every seller.
+  static int? _shown(int? id) => (!ApiClient.catalogueRadius || ApiClient.zoneOff) ? null : id;
+
+  static const _kRadius = 'zone_catalogue_radius'; // the switch as the last app-config read gave it
 
   static const _kZone = 'zone_area_id';
   static const _kName = 'zone_area_name';
@@ -29,10 +40,14 @@ class ZoneNotifier extends StateNotifier<int?> {
 
   bool _resolving = false;
   bool _forceAgain = false;
+  // The start-up look-up (splash, once her address has loaded) has run, and whether it could ask.
+  bool _started = false;
+  bool _askOnceAtStart = false;
 
   /// Read before runApp so the first catalogue requests (and the home cache key) already carry it.
   static Future<void> preload() async {
     final prefs = await SharedPreferences.getInstance();
+    ApiClient.catalogueRadius = prefs.getBool(_kRadius) ?? false;
     ApiClient.zone = prefs.getInt(_kZone);
     var open = prefs.getBool(_kOpenAll) ?? false;
     final until = prefs.getInt(_kOpenUntil) ?? 0;
@@ -46,6 +61,25 @@ class ZoneNotifier extends StateNotifier<int?> {
     // load and resolve() already know she is outside Tripoli on the first open.
     final city = prefs.getString('city')?.trim();
     if (city != null) ApiClient.outsideTripoli = cityIsOutsideTripoli(city);
+  }
+
+  /// The switch from an app-config read (cached or fresh). Turned on later: the lists reload for her area
+  /// and, once the start-up look-up has run, her area is looked up now. Turned off: nothing is sent again.
+  Future<void> setRadius(bool on) async {
+    if (on == ApiClient.catalogueRadius) return;
+    ApiClient.catalogueRadius = on;
+    final shown = _shown(ApiClient.zone);
+    if (state != shown) state = shown;
+    await (await SharedPreferences.getInstance()).setBool(_kRadius, on);
+    if (on && _started) unawaited(resolve(askOnce: _askOnceAtStart));
+  }
+
+  /// The start-up look-up (splash, after her address has loaded). Does nothing while the switch is off;
+  /// [setRadius] repeats it when the switch turns on later.
+  Future<void> start({required bool askOnce}) async {
+    _started = true;
+    _askOnceAtStart = askOnce;
+    await resolve(askOnce: askOnce);
   }
 
   static const _kOpenAll = 'zone_open_all_business';
@@ -73,7 +107,7 @@ class ZoneNotifier extends StateNotifier<int?> {
     await prefs.remove(_kOpenUntil);
     if (!ApiClient.zoneOff) return;
     ApiClient.zoneOff = false;
-    state = ApiClient.zone; // lists reload for her area
+    state = _shown(ApiClient.zone); // lists reload for her area
     if (ApiClient.zone == null) unawaited(resolve());
   }
 
@@ -114,7 +148,7 @@ class ZoneNotifier extends StateNotifier<int?> {
     }
     await prefs.setBool(_kFromAddress, fromAddress && id != null);
     ApiClient.zone = id;
-    final shown = ApiClient.zoneOff ? null : id;
+    final shown = _shown(id);
     if (state != shown) state = shown;
   }
 
@@ -135,7 +169,7 @@ class ZoneNotifier extends StateNotifier<int?> {
 
   /// A position the app already has (onboarding's city detection): ask the server which area.
   Future<void> setFromPoint(double lat, double lng) async {
-    if (ApiClient.zoneOff) return;
+    if (!ApiClient.catalogueRadius || ApiClient.zoneOff) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_kFromAddress) ?? false) return;
     try {
@@ -149,10 +183,13 @@ class ZoneNotifier extends StateNotifier<int?> {
       await prefs.setInt(_kLastAt, DateTime.now().millisecondsSinceEpoch);
       final data = res.data is Map ? res.data['data'] : null;
       final area = data is Map ? data['area'] : null;
-      if (area is Map && area['id'] is num) {
+      // Only a Tripoli area counts: the area limit is for Tripoli, and a pin the server places in
+      // another city (city_ar) must not leave a Tripoli area behind.
+      final cityAr = data is Map ? '${data['city_ar'] ?? ''}'.trim() : '';
+      if (area is Map && area['id'] is num && sameDeliveryCity(cityAr, 'طرابلس')) {
         await _save((area['id'] as num).toInt(), name: (area['name_ar'] ?? '').toString());
       } else {
-        // The server answered: no covered area here (she moved away). A phone-found area goes.
+        // The server answered: no covered Tripoli area here (she moved away). A phone-found area goes.
         await _save(null);
       }
     } catch (_) {/* no answer: keep what we had and try again later */}
@@ -173,7 +210,7 @@ class ZoneNotifier extends StateNotifier<int?> {
   /// asking for it once if the phone still can (askOnce: the first open after install or update).
   /// force: look it up now whatever the daily limit (her address's area has just gone).
   Future<void> resolve({bool askOnce = false, bool force = false}) async {
-    if (ApiClient.outsideTripoli || ApiClient.zoneOff) return;
+    if (!ApiClient.catalogueRadius || ApiClient.outsideTripoli || ApiClient.zoneOff) return;
     if (_resolving) {
       // A forced look-up (her address's area just went) must not be lost to one already running.
       if (force) _forceAgain = true;
@@ -194,9 +231,16 @@ class ZoneNotifier extends StateNotifier<int?> {
         }
       }
       if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return;
-      Position? pos = await Geolocator.getLastKnownPosition();
-      pos ??= await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.medium, timeLimit: const Duration(seconds: 10));
+      // A fresh position first (a last-known one can be hours old and in another area); the last known
+      // one only when a fresh fix does not come quickly.
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.medium, timeLimit: const Duration(seconds: 6));
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos == null) return;
       if (!force && !_due(prefs0, pos.latitude, pos.longitude)) return;
       await setFromPoint(pos.latitude, pos.longitude);
     } catch (_) {
@@ -211,4 +255,12 @@ class ZoneNotifier extends StateNotifier<int?> {
   }
 }
 
-final zoneProvider = StateNotifierProvider<ZoneNotifier, int?>((ref) => ZoneNotifier());
+final zoneProvider = StateNotifierProvider<ZoneNotifier, int?>((ref) {
+  final n = ZoneNotifier();
+  // Every app-config read (cached at start, then fresh, again on resume) carries the switch. One already
+  // read before this provider existed counts too; the built-in defaults are no read (the saved switch stays).
+  final cfg = ref.read(appConfigProvider);
+  if (!identical(cfg, AppConfig.defaults)) unawaited(n.setRadius(cfg.catalogueRadius));
+  ref.listen<AppConfig>(appConfigProvider, (_, next) => unawaited(n.setRadius(next.catalogueRadius)));
+  return n;
+});

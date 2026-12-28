@@ -773,7 +773,7 @@ class _TermsGateState extends ConsumerState<_TermsGate> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 // No underline: it cuts through the Arabic dots.
-                child: Text('تطبّق الشروط والأحكام', style: _t(13, FontWeight.w600, context.col.ink3)),
+                child: Text('تُطبَّق الشروط والأحكام', style: _t(13, FontWeight.w600, context.col.ink3)),
               ),
             ),
             const SizedBox(height: 4),
@@ -2675,7 +2675,8 @@ class _CodeCard extends StatelessWidget {
           _kitToast(context, 'تم نسخ كودك $code');
         },
         child: CustomPaint(
-          painter: const _DashedBorder(color: AppColors.primary, radius: 14),
+          // Drawn over the filled card: as a background painter the fill covered the inner half of the dashes.
+          foregroundPainter: const _DashedBorder(color: AppColors.primary, radius: 14),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.12 : 1), borderRadius: BorderRadius.circular(14)),

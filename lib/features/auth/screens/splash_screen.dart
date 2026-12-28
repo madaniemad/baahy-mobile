@@ -139,6 +139,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     // with it, instead of after it (home only began loading once Home first built).
     ref.read(homeProvider);
     // Her area for the catalogue radius (2026-12-27): phone position when no address has one.
+    // Only while the server's switch (app-config catalogue_radius) is on: off, nothing is asked or
+    // looked up, as before; turned on later, ZoneNotifier.setRadius runs this look-up then.
     // New installs are asked for location by onboarding; an existing install asks once here.
     // Signed in: her default address's area always wins, so its load finishes first, and a customer
     // whose address has an area is never asked for location (resolve keeps the address's area).
@@ -149,7 +151,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       await city.ready;
       // Addresses not loaded (offline): do not spend the one-time question on a guess.
       final askOnce = (p.getBool('onboarding_v2_done') ?? false) && !city.addressUnknown;
-      await zone.resolve(askOnce: askOnce);
+      await zone.start(askOnce: askOnce);
     });
     final gateFuture = VersionGate.check()
         .timeout(const Duration(seconds: 4), onTimeout: () => const VersionGateResult());

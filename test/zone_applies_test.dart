@@ -18,6 +18,9 @@ void main() {
     expect(z('/home/sections', {'platform': 'mobile'}), isTrue);
     expect(z('/campaigns/current'), isTrue);
     expect(z('/campaigns/white-friday/stores'), isTrue);
+    expect(z('/campaigns/White-Friday/stores'), isTrue);
+    expect(z('/campaigns/%D8%A8%D8%A7%D9%87%D9%8A/stores'), isTrue);
+    expect(z('/campaigns/باهي/stores'), isTrue);
     expect(z('https://baahy.com/api/proxy/categories'), isTrue);
   });
 
@@ -40,5 +43,24 @@ void main() {
     expect(z('/business/kit-catalog'), isFalse);
     expect(z('/reseller/catalog'), isFalse);
     expect(z('/products', {}, 'POST'), isFalse);
+  });
+
+  test('the area is sent only while the server switch is on', () {
+    final saved = (ApiClient.catalogueRadius, ApiClient.zone, ApiClient.zoneOff, ApiClient.outsideTripoli);
+    addTearDown(() {
+      ApiClient.catalogueRadius = saved.$1;
+      ApiClient.zone = saved.$2;
+      ApiClient.zoneOff = saved.$3;
+      ApiClient.outsideTripoli = saved.$4;
+    });
+    ApiClient.zone = 7;
+    ApiClient.zoneOff = false;
+    ApiClient.outsideTripoli = false;
+    ApiClient.catalogueRadius = false;
+    expect(ApiClient.catalogueZone, isNull);
+    ApiClient.catalogueRadius = true;
+    expect(ApiClient.catalogueZone, 7);
+    ApiClient.zoneOff = true;
+    expect(ApiClient.catalogueZone, isNull);
   });
 }

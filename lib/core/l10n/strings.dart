@@ -317,6 +317,10 @@ class AppStrings {
   // ── Checkout extras ──────────────────────────────────────────────────────────
   String get pleaseSelectAddr  => isAr ? 'يرجى اختيار عنوان التوصيل' : 'Please select a delivery address';
   String get orderError        => isAr ? 'حدث خطأ، حاول مجدداً'  : 'Something went wrong, please try again';
+  // `422 far_seller` at checkout: some products come from a seller too far to deliver from.
+  String get farSellerRemove   => isAr ? 'احذفها من السلة'        : 'Remove them from the cart';
+  String get farSellerFallback => isAr ? 'بعض المنتجات في سلتك من متجر بعيد عن عنوان التوصيل ولا يمكن توصيلها إليه.'
+                                       : 'Some products in your cart come from a store too far from your delivery address to be delivered there.';
   String get whereToDeliver    => isAr ? 'أين نوصل الطلب؟'       : 'Where should we deliver?';
   String get notesOptional     => isAr ? 'ملاحظات (اختياري)'     : 'Notes (optional)';
   String get codTripiliOnly    => isAr ? 'الدفع عند الاستلام متاح فقط لمناطق طرابلس. يرجى اختيار طريقة دفع إلكترونية.' : 'Cash on delivery is available for Tripoli area only. Please choose an electronic payment method.';
@@ -396,8 +400,14 @@ class AppStrings {
   String get whatsapp          => isAr ? 'واتساب'                  : 'WhatsApp';
   String get viaSMS            => isAr ? 'رسالة'                   : 'Message';
   String get moreOptions       => isAr ? 'المزيد'                  : 'More';
-  // A friend's gift of 0 is never promised («0 د.ل»): only the inviter's reward is shown then.
-  String referralSubtitle(int friendGets, int youGet, int minOrder) => friendGets <= 0
+  // A gift of 0 is never promised («0 د.ل»): a friend's 0 or the inviter's 0 leaves that sentence out.
+  String referralSubtitle(int friendGets, int youGet, int minOrder) => youGet <= 0
+      ? (friendGets <= 0
+          ? (isAr ? 'شارك كودك مع أصدقائك.' : 'Share your code with friends.')
+          : isAr
+          ? 'شارك كودك — يحصل صديقك على $friendGets د.ل في محفظته بعد توصيل طلبه الأول.'
+          : 'Share your code — your friend gets $friendGets LD in their wallet after their first order is delivered.')
+      : friendGets <= 0
       ? (isAr
           ? 'شارك كودك مع أصدقائك، وتحصل على $youGet د.ل بعد أول طلب لصديقك بقيمة $minOrder د.ل أو أكثر ويتم استلامه.'
           : 'Share your code with friends, and you get $youGet LD after a friend\'s first order of $minOrder LD or more is delivered.')

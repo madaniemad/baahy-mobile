@@ -663,6 +663,54 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return true;
   }
 
+  /// `422 far_seller`: some products come from a seller too far from her delivery address. Show the
+  /// server's message with one button that takes those products (far_ids = product ids) out of what she
+  /// is ordering; she then places the order again. False for any other error.
+  Future<bool> _onFarSeller(Object e) async {
+    if (e is! DioException) return false;
+    final d = e.response?.data;
+    if (e.response?.statusCode != 422 || d is! Map || d['code'] != 'far_seller') return false;
+    final farIds = <int>{
+      if (d['far_ids'] is List)
+        for (final v in d['far_ids'] as List)
+          if ((v is num ? v.toInt() : int.tryParse('$v')) case final int id) id,
+    };
+    if (!mounted) return true;
+    setState(() => _loading = false);
+    final message = d['message']?.toString().trim() ?? '';
+    final remove = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        content: Text(message.isNotEmpty ? message : context.s.farSellerFallback,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.5)),
+        actions: [
+          farIds.isEmpty
+              ? TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: Text(context.s.close))
+              : TextButton(onPressed: () => Navigator.of(dCtx).pop(true), child: Text(context.s.farSellerRemove)),
+        ],
+      ),
+    );
+    if (remove != true || !mounted) return true;
+    // A reorder orders its own lines, not the cart: take them out there.
+    final rs = ref.read(reorderSessionProvider);
+    if (rs != null) {
+      final left = rs.items.where((i) => !farIds.contains(i.productId)).toList();
+      ref.read(reorderSessionProvider.notifier).state = left.isEmpty
+          ? null
+          : ReorderSession(items: left, address: rs.address, paymentMethod: rs.paymentMethod);
+      if (left.isEmpty && mounted) context.go('/cart');
+      return true;
+    }
+    final cart = ref.read(cartProvider.notifier);
+    final keys = [for (final i in ref.read(cartProvider).items) if (farIds.contains(i.productId)) i.key];
+    for (final k in keys) {
+      await cart.remove(k);
+    }
+    // Nothing left to order: back to the (empty) cart.
+    if (mounted && ref.read(cartProvider).items.isEmpty) context.go('/cart');
+    return true;
+  }
+
   /// Staff restricted this account from ordering: known from the profile, or from a refusal here.
   bool get _orderingBlocked =>
       _restriction != null || ref.read(currentUserProvider)?.orderingBlocked == true;
@@ -1213,6 +1261,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (e is DioException && e.response != null) _idemKey = null;
       if (_onAccountRestricted(e)) return;
       if (await _onItemsUnavailable(e)) return;
+      if (await _onFarSeller(e)) return;
       if (!mounted) return;
       setState(() => _loading = false);
       if (mounted) {

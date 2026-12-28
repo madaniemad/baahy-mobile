@@ -381,7 +381,9 @@ final bizHubProvider = FutureProvider<BizHub>((ref) async {
     if (res.data is! Map) throw const BizUnexpectedAnswer();
     final hub = _lastHub = BizHub.fromJson(res.data as Map);
     // A promoter browses every seller to share from, wherever she is (catalogue radius, 2026-12-27).
-    if (hub.isMember) unawaited(ref.read(zoneProvider.notifier).setOpenToAll());
+    // Only while her membership is active, as the server decides: a paused member stays in her area
+    // (syncFromServer() closes it), so this must not open it again on every hub read.
+    if (hub.member?.active == true) unawaited(ref.read(zoneProvider.notifier).setOpenToAll());
     return hub;
   } on DioException catch (e) {
     // Only the server saying no turns the programme off; a blip or a 429 keeps the last hub (audit 2026-12-16).

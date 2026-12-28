@@ -54,6 +54,8 @@
                 <data android:scheme="https" android:host="baahy.com" android:pathPrefix="/products"/>
                 <!-- «بزنس مع باهي» promoter links baahy.com/r/CODE (the trailing slash keeps /rewards out). -->
                 <data android:scheme="https" android:host="baahy.com" android:pathPrefix="/r/"/>
+                <!-- The QR profile link baahy.com/u/USERNAME (qr_profile_screen): opens the app like /invite. -->
+                <data android:scheme="https" android:host="baahy.com" android:pathPrefix="/u/"/>
             </intent-filter>
         </activity>
         <!-- «بزنس مع باهي» direct sharing: pictures handed to Facebook / WhatsApp / Instagram (MainActivity.kt). -->

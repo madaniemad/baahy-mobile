@@ -311,10 +311,16 @@ class _InviteCardState extends ConsumerState<_InviteCard> {
               Text(context.tr('ادع أصدقاءك واربح مكافآت', 'Invite friends & earn rewards'),
                 style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], fontSize: 15, fontWeight: FontWeight.w800, height: 1.3)),
               const SizedBox(height: 5),
+              // Never «0 د.ل»: an amount of 0 (the friend's or hers) leaves its sentence out.
               Text(
                 widget.receiver <= 0
-                  ? context.tr('تحصل على ${widget.giver} د.ل بعد أول طلب لصديقك',
-                      'You get ${widget.giver} LD after your friend\'s first order')
+                  ? (widget.giver <= 0
+                      ? context.tr('شارك كودك مع أصدقائك', 'Share your code with friends')
+                      : context.tr('تحصل على ${widget.giver} د.ل بعد أول طلب لصديقك',
+                          'You get ${widget.giver} LD after your friend\'s first order'))
+                  : widget.giver <= 0
+                  ? context.tr('صديقك يحصل على ${widget.receiver} د.ل بعد توصيل طلبه الأول',
+                      'Your friend gets ${widget.receiver} LD after their first order is delivered')
                   : context.isAr
                   ? 'صديقك يحصل على ${widget.receiver} د.ل بعد توصيل طلبه الأول،\nوتحصل أنت على ${widget.giver} د.ل بعد أول طلب له'
                   : 'Your friend gets ${widget.receiver} LD after their first order is delivered,\nand you get ${widget.giver} LD after their first order',

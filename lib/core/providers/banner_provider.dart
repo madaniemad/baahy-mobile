@@ -22,7 +22,14 @@ final bannersProvider = StateNotifierProvider<BannersNotifier, BannersData>((ref
 });
 
 class BannersNotifier extends StateNotifier<BannersData> {
-  static const _cacheKey = 'banners_v2';
+  // Per area: the server leaves out banners that would open empty there, so each area keeps its own copy.
+  // No area sent (switch off, outside Tripoli, «بزنس مع باهي» open view) = the old shared key.
+  static String get _cacheKey {
+    final z = ApiClient.catalogueZone;
+    return z == null ? 'banners_v2' : 'banners_v2:$z';
+  }
+
+  int _seq = 0;
 
   BannersNotifier() : super(const BannersData()) {
     _load();
@@ -30,8 +37,10 @@ class BannersNotifier extends StateNotifier<BannersData> {
 
   Future<void> _load() async {
     // 1. Load stale cache so banner data is ready.
+    final seq = _seq;
     final stale = await CacheService.instance.getStale(_cacheKey);
-    if (stale != null) {
+    // A refresh for her (new) area has already started: its answer wins over this cache.
+    if (stale != null && seq == _seq) {
       try { state = BannersData.fromJson(stale); } catch (_) {}
     }
 
@@ -78,12 +87,18 @@ class BannersNotifier extends StateNotifier<BannersData> {
   }
 
   Future<void> refresh() async {
+    // Key and number taken now: only the latest refresh is applied and saved, so an answer for an
+    // area she has since left never overwrites the newer one (or lands under the wrong key).
+    final seq = ++_seq;
+    final key = _cacheKey;
     try {
       final res = await ApiClient.instance.dio.get('/content/banners',
           options: Options(headers: {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}));
+      if (seq != _seq || !mounted) return;
       final data = res.data['data'] as Map<String, dynamic>?;
       if (data != null) {
-        await CacheService.instance.set(_cacheKey, data);
+        await CacheService.instance.set(key, data);
+        if (seq != _seq || !mounted) return;
         state = BannersData.fromJson(data);
       }
     } catch (e, st) {
