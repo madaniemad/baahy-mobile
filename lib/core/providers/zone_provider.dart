@@ -34,7 +34,14 @@ class ZoneNotifier extends StateNotifier<int?> {
   static Future<void> preload() async {
     final prefs = await SharedPreferences.getInstance();
     ApiClient.zone = prefs.getInt(_kZone);
-    ApiClient.zoneOff = prefs.getBool(_kOpenAll) ?? false;
+    var open = prefs.getBool(_kOpenAll) ?? false;
+    final until = prefs.getInt(_kOpenUntil) ?? 0;
+    if (open && until > 0 && DateTime.now().millisecondsSinceEpoch > until) {
+      open = false; // the days a promoter's link gives are over (Business settings, 28 Dec 2026)
+      await prefs.remove(_kOpenAll);
+      await prefs.remove(_kOpenUntil);
+    }
+    ApiClient.zoneOff = open;
     // The city she chose on this phone, the same rule CityNotifier applies, so the splash's home
     // load and resolve() already know she is outside Tripoli on the first open.
     final city = prefs.getString('city')?.trim();
@@ -42,14 +49,56 @@ class ZoneNotifier extends StateNotifier<int?> {
   }
 
   static const _kOpenAll = 'zone_open_all_business';
+  static const _kOpenUntil = 'zone_open_all_until'; // ms since epoch; absent = no end
 
-  /// «بزنس مع باهي»: a promoter, or someone who opened a promoter's link, sees every seller (kept on this phone).
-  Future<void> setOpenToAll() async {
-    if (ApiClient.zoneOff) return;
+  /// «بزنس مع باهي»: a promoter, or a customer linked to one, sees every seller. The server decides who and for how
+  /// long (Business settings → «Customers linked to a promoter», Emad 28 Dec 2026); until = when it ends, null = no end.
+  Future<void> setOpenToAll({DateTime? until}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kOpenAll, true);
+    if (until == null) {
+      await prefs.remove(_kOpenUntil);
+    } else {
+      await prefs.setInt(_kOpenUntil, until.millisecondsSinceEpoch);
+    }
+    if (ApiClient.zoneOff) return;
     ApiClient.zoneOff = true;
     state = null; // home reloads with the whole catalogue
+  }
+
+  /// Back to the area limit: the server says she is not (or no longer) a promoter's customer, or she signed out.
+  Future<void> closeOpenToAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kOpenAll);
+    await prefs.remove(_kOpenUntil);
+    if (!ApiClient.zoneOff) return;
+    ApiClient.zoneOff = false;
+    state = ApiClient.zone; // lists reload for her area
+    if (ApiClient.zone == null) unawaited(resolve());
+  }
+
+  /// A promoter's link on a phone that is not signed in: the server's answer says whether it opens every seller and for
+  /// how many days (open_all / open_all_days; older servers send neither = open, no end).
+  Future<void> openFromLink(Map d) async {
+    if (d['open_all'] == false) return;
+    final days = d['open_all_days'];
+    await setOpenToAll(until: days is num && days > 0 ? DateTime.now().add(Duration(days: days.toInt())) : null);
+  }
+
+  /// Signed in: ask the server (on start, on sign-in, after linking). Only a promoter or her linked customer sees every
+  /// seller; anyone else who once tapped a link goes back to her area, so what she sees is what she can order.
+  Future<void> syncFromServer() async {
+    try {
+      if (!await ApiClient.instance.isLoggedIn) return;
+      final res = await ApiClient.instance.dio.get('/business/catalogue-open');
+      final d = res.data;
+      if (d is! Map || d['success'] != true) return;
+      if (d['open'] == true) {
+        await setOpenToAll(until: DateTime.tryParse('${d['until'] ?? ''}'));
+      } else {
+        await closeOpenToAll();
+      }
+    } catch (_) {/* no answer (network, an older server): keep what this phone had */}
   }
 
   static Future<String?> savedName() async => (await SharedPreferences.getInstance()).getString(_kName);

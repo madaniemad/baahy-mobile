@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +28,8 @@ class CityNotifier extends StateNotifier<String> {
     _ref.listen<int?>(authProvider.select((a) => a.user?.id), (prev, next) {
       if (prev == next) return;
       Future.microtask(() => next != null ? _load() : _signedOut());
+      // «بزنس مع باهي»: whether she sees every seller is the server's answer for this account (28 Dec 2026).
+      if (next != null) unawaited(_ref.read(zoneProvider.notifier).syncFromServer());
     });
   }
 
@@ -56,6 +59,7 @@ class CityNotifier extends StateNotifier<String> {
     // On startup, try to pull city from saved delivery address.
     // This is a best-effort call — fails silently if not logged in.
     await _load();
+    unawaited(_ref.read(zoneProvider.notifier).syncFromServer());
   }
 
   /// The start-up load and the sign-in load share one request when they overlap.
@@ -70,6 +74,8 @@ class CityNotifier extends StateNotifier<String> {
     final saved = (await SharedPreferences.getInstance()).getString('city')?.trim();
     if (saved != null && saved.isNotEmpty && saved != 'كل ليبيا') state = saved;
     await _ref.read(zoneProvider.notifier).clearAddressZone();
+    // Whoever uses the phone next starts from the area limit, not her «بزنس مع باهي» view.
+    await _ref.read(zoneProvider.notifier).closeOpenToAll();
   }
 
   Future<void> _refreshFromAddress() async {

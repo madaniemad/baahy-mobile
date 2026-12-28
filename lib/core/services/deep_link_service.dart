@@ -99,7 +99,7 @@ class DeepLinkService {
       final code = '${d['code'] ?? ''}'.toUpperCase();
       if (code.isEmpty) return;
       await prefs.setString(_kPendingReferralCode, code);
-      unawaited(_container?.read(zoneProvider.notifier).setOpenToAll());
+      unawaited(_container?.read(zoneProvider.notifier).openFromLink(d));
       await _container?.read(bizOfferProvider.notifier).save(code, '${d['bar'] ?? ''}');
     } catch (_) {}
   }
@@ -111,11 +111,16 @@ class DeepLinkService {
       final res = await ApiClient.instance.dio.get('/business/code/$code');
       final d = res.data as Map;
       if (d['valid'] != true) return;
-      // Whatever a promoter shares opens in full for whoever she sends it to (2026-12-27).
-      unawaited(_container?.read(zoneProvider.notifier).setOpenToAll());
+      // What a promoter shares opens in full for a phone not signed in, as Business settings say (open_all_days);
+      // signed in, the server decides once she is linked (only a new customer is).
+      if (!_isLoggedIn) unawaited(_container?.read(zoneProvider.notifier).openFromLink(d));
       final bar = '${d['bar'] ?? ''}';
       if (_isLoggedIn) {
-        await ApiClient.instance.dio.post('/business/attach', data: {'code': code});
+        try {
+          await ApiClient.instance.dio.post('/business/attach', data: {'code': code});
+        } finally {
+          unawaited(_container?.read(zoneProvider.notifier).syncFromServer());
+        }
       }
       await _container?.read(bizOfferProvider.notifier).save(code, bar);
       if (_isLoggedIn) _container?.invalidate(bizHubProvider);
