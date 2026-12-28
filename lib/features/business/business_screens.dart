@@ -1429,6 +1429,7 @@ Future<void> _showLevelSheet(BuildContext context, BizHub hub) {
   final nextRepeat = nextLevel?.repeatRate;
   return showModalBottomSheet(
     context: context,
+    useRootNavigator: true, // above the tab bar
     isScrollControlled: true,
     barrierColor: const Color(0xFF08122B).withValues(alpha: 0.45),
     backgroundColor: context.col.surface,
@@ -1825,6 +1826,7 @@ Future<void> _showSettings(BuildContext context, WidgetRef ref, BizMember m) asy
   var show = m.showName;
   await showModalBottomSheet(
     context: context,
+    useRootNavigator: true, // above the tab bar
     backgroundColor: context.col.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
     builder: (ctx) => StatefulBuilder(
@@ -2343,6 +2345,7 @@ Future<void> showBizShareSheet(BuildContext context,
     {int? productId, String? productName, String? image, int? price, int? oldPrice, String? url}) {
   return showModalBottomSheet(
     context: context,
+    useRootNavigator: true, // above the tab bar
     isScrollControlled: true,
     backgroundColor: context.col.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -3089,6 +3092,7 @@ Future<void> showBizWithdrawSheet(BuildContext context, WidgetRef ref, BizHub hu
   }
   final result = await showModalBottomSheet<Map>(
     context: context,
+    useRootNavigator: true, // above the tab bar
     isScrollControlled: true,
     backgroundColor: context.col.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
