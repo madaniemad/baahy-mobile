@@ -15,6 +15,9 @@ TextStyle _t(double size, FontWeight w, Color c, {double? h, double? ls}) => Tex
 /// «10 د.ل» with the number isolated so it never mirrors in Arabic.
 String _lyd(BuildContext c, double v) => '\u2066${cardAmount(v)}\u2069 ${c.s.lydUnit}';
 
+/// What a bought card is: its face value («1$») for international cards, else its dinar amount.
+String _cardWhat(BuildContext c, CardRow r) => r.label != null ? '\u2066${r.label}\u2069' : _lyd(c, r.value);
+
 /// «بطاقة واحدة» / «بطاقتان» / «3 بطاقات» (the cap is 5, so no larger forms are needed).
 String _cardsCount(BuildContext c, int n) {
   if (!c.isAr) return n == 1 ? '1 card' : '$n cards';
@@ -509,7 +512,7 @@ class _BrandLine extends StatelessWidget {
       const SizedBox(width: 10),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('${b?.label(context.isAr) ?? ''} · ${_lyd(context, card.value)}',
+          Text('${b?.label(context.isAr) ?? ''} · ${_cardWhat(context, card)}',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(15, FontWeight.w700, p.i0)),
         ]),
       ),
@@ -712,7 +715,7 @@ class _CardGroupState extends State<_CardGroup> {
           Expanded(
             child: Text.rich(
               TextSpan(children: [
-                TextSpan(text: '${b?.label(context.isAr) ?? ''} · ${_lyd(context, first.value)}'),
+                TextSpan(text: '${b?.label(context.isAr) ?? ''} · ${_cardWhat(context, first)}'),
                 if (n > 1) TextSpan(text: '  × \u2066$n\u2069', style: _t(13, FontWeight.w500, p.i3)),
               ]),
               maxLines: 1,
@@ -737,7 +740,7 @@ class _CardGroupState extends State<_CardGroup> {
 List<List<CardRow>> _groupCards(Iterable<CardRow> cards) {
   final groups = <String, List<CardRow>>{};
   for (final c in cards) {
-    groups.putIfAbsent('${c.brand?.productId}|${c.value}', () => []).add(c);
+    groups.putIfAbsent('${c.brand?.productId}|${c.label ?? c.value}', () => []).add(c);
   }
   return groups.values.toList();
 }
@@ -798,7 +801,7 @@ class _HiddenCodeBlockState extends State<_HiddenCodeBlock> {
       const SizedBox(width: 10),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('${b?.label(context.isAr) ?? ''} · ${_lyd(context, card.value)}',
+          Text('${b?.label(context.isAr) ?? ''} · ${_cardWhat(context, card)}',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: _t(14.5, FontWeight.w700, p.i0)),
           if (widget.sub != null) Text(widget.sub!, style: _t(11, FontWeight.w400, p.i3)),
         ]),

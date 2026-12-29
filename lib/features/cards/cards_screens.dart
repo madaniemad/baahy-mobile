@@ -673,6 +673,17 @@ class _ValueTile extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         card,
         const SizedBox(height: 7),
+        // International card: its face value big («1$»), what she pays under it (29 Dec 2026).
+        if (value.label != null) ...[
+          Text('\u2066${value.label}\u2069', textAlign: TextAlign.center, style: _t(18, FontWeight.w800, p.i0)),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '\u2066${cardAmount(value.price)}\u2069', style: _t(13, FontWeight.w700, p.i1)),
+              TextSpan(text: ' ${context.s.lydUnit}', style: _t(11.5, FontWeight.w500, p.i2)),
+            ]),
+            textAlign: TextAlign.center,
+          ),
+        ] else
         Text.rich(
           TextSpan(children: [
             TextSpan(text: '\u2066${cardAmount(value.value)}\u2069', style: _t(18, FontWeight.w800, p.i0)),
@@ -834,7 +845,7 @@ class _CardsReadyScreenState extends ConsumerState<CardsReadyScreen> {
               if (c.brand != null) _BrandArt(c.brand!, small: true),
               const SizedBox(width: 12),
               Expanded(
-                child: Text('${c.brand?.label(context.isAr) ?? ''} · ${_lyd(context, c.value)}',
+                child: Text('${c.brand?.label(context.isAr) ?? ''} · ${_cardWhat(context, c)}',
                     style: _t(14.5, FontWeight.w500, p.i0)),
               ),
               _state(context, c),

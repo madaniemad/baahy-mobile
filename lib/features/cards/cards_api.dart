@@ -110,13 +110,16 @@ class CardValue {
   final int variationId;
   final double value, price;
   final bool inStock;
-  const CardValue({required this.variationId, required this.value, required this.price, required this.inStock});
+  /// The card's own face value when it is not in dinars («1$», «50 SAR»; international cards, 29 Dec 2026).
+  final String? label;
+  const CardValue({required this.variationId, required this.value, required this.price, required this.inStock, this.label});
 
   factory CardValue.fromJson(Map j) => CardValue(
         variationId: (j['variation_id'] as num).toInt(),
         value: (j['value'] as num?)?.toDouble() ?? 0,
         price: (j['price'] as num?)?.toDouble() ?? 0,
         inStock: j['in_stock'] == true,
+        label: j['label'] is String && (j['label'] as String).trim().isNotEmpty ? (j['label'] as String).trim() : null,
       );
 }
 
@@ -155,6 +158,8 @@ class CardRow {
   final int? orderId;
   final String status; // pending | reserved (issuing) | issued | failed | refunded
   final double value;
+  /// Face value of an international card («1$»); null for dinar cards (the value is then the amount).
+  final String? label;
   final bool used, canDial;
   final String? howToUse;
   final DateTime? boughtAt;
@@ -164,6 +169,7 @@ class CardRow {
     this.orderId,
     required this.status,
     required this.value,
+    this.label,
     this.used = false,
     this.canDial = false,
     this.howToUse,
@@ -180,6 +186,7 @@ class CardRow {
         orderId: orderId,
         status: status,
         value: value,
+        label: label,
         used: u,
         canDial: canDial,
         howToUse: howToUse,
@@ -192,6 +199,7 @@ class CardRow {
         orderId: (j['order_id'] as num?)?.toInt(),
         status: '${j['status'] ?? 'pending'}',
         value: (j['value'] as num?)?.toDouble() ?? 0,
+        label: j['label'] is String && (j['label'] as String).trim().isNotEmpty ? (j['label'] as String).trim() : null,
         used: j['used'] == true,
         canDial: j['can_dial'] == true,
         howToUse: j['how_to_use']?.toString().trim(),
@@ -225,7 +233,8 @@ class CardSecret {
 class CardsApi {
   static Future<CardsCatalog> catalog() async {
     if (cardsDemoOn) return CardsCatalog.fromJson(_demoCatalog);
-    final r = await _dio.get('/cards');
+    // intl=1: this app shows a non-dinar card's face value, so the server may list international cards.
+    final r = await _dio.get('/cards', queryParameters: {'intl': 1});
     return CardsCatalog.fromJson(r.data as Map);
   }
 
@@ -331,8 +340,8 @@ class CardsApi {
               VariationAttribute(
                 typeName: 'Value',
                 typeNameAr: 'القيمة',
-                value: '${cardAmount(v.value)} LD',
-                valueAr: '${cardAmount(v.value)} د.ل',
+                value: v.label ?? '${cardAmount(v.value)} LD',
+                valueAr: v.label ?? '${cardAmount(v.value)} د.ل',
               ),
             ],
           ),
