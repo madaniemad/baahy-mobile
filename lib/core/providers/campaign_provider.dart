@@ -18,7 +18,7 @@ class CampaignNotifier extends StateNotifier<AsyncValue<Campaign?>> {
   }
 
   // Per area: the campaign's counts and stores follow the sellers she sees (catalogue radius).
-  static String get _cacheKey => 'campaign_current_v1:${ApiClient.catalogueZone ?? 0}';
+  static String get _cacheKey => 'campaign_current_v1:${ApiClient.catalogueCacheKey}';
   static const _cacheTtl = Duration(minutes: 5);
   int _seq = 0;
 

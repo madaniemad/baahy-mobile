@@ -104,6 +104,11 @@ class ApiClient {
   /// data use it, so each area keeps its own copy.
   static int? get catalogueZone => (!catalogueRadius || outsideTripoli || zoneOff) ? null : (pinKey ?? zone);
 
+  /// The name of the catalogue this phone is shown, for the phone's own saved copies (home, offers, banners): outside
+  /// Tripoli is its own catalogue (chosen sellers), so it never shares a copy with Tripoli's whole catalogue, which a
+  /// «بزنس مع باهي» partner or a switched-off limit also sends with no area (29 Dec 2026).
+  static String get catalogueCacheKey => outsideTripoli ? 'out' : '${catalogueZone ?? 0}';
+
   /// Her delivery pin (DeliveryPinNotifier), snapped to the server's ~500 m grid (CatalogueRadius::GRID = 0.005)
   /// so nearby pins send the same value and share the server's and the edge's caches. Wins over [zone]:
   /// the server measures sellers' distance from it (Emad 29 Dec 2026: «It has to be by pin»).

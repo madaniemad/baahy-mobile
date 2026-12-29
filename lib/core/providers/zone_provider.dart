@@ -110,7 +110,7 @@ class ZoneNotifier extends StateNotifier<int?> {
     }
     if (ApiClient.zoneOff) return;
     ApiClient.zoneOff = true;
-    state = null; // home reloads with the whole catalogue
+    state = _shown(ApiClient.zone); // home reloads with the whole catalogue (-1 outside Tripoli, so crossing the line reloads too)
   }
 
   /// Back to the area limit: the server says she is not (or no longer) a promoter's customer, or she signed out.

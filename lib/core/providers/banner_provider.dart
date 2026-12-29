@@ -25,6 +25,7 @@ class BannersNotifier extends StateNotifier<BannersData> {
   // Per area: the server leaves out banners that would open empty there, so each area keeps its own copy.
   // No area sent (switch off, outside Tripoli, «بزنس مع باهي» open view) = the old shared key.
   static String get _cacheKey {
+    if (ApiClient.outsideTripoli) return 'banners_v2:out';
     final z = ApiClient.catalogueZone;
     return z == null ? 'banners_v2' : 'banners_v2:$z';
   }

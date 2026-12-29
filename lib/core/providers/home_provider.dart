@@ -257,7 +257,7 @@ class HomeNotifier extends StateNotifier<HomeData> {
 
   // Per customer area: each area sees its own sellers (catalogue radius, 2026-12-27).
   static const _cachePrefix = 'home_data_v';
-  static String get _cacheKey => 'home_data_v14:${ApiClient.catalogueZone ?? 0}';
+  static String get _cacheKey => 'home_data_v14:${ApiClient.catalogueCacheKey}';
   static const _cacheTtl = Duration(minutes: 5);
 
   /// Each fetch takes a number; only the latest one's result is shown or saved. Her area can change
