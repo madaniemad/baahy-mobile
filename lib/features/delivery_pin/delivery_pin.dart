@@ -68,7 +68,7 @@ Future<void> changeDeliveryPinFromHome(BuildContext context, WidgetRef ref) asyn
 }
 
 /// 2A: a customer with no pin yet (any city) sets it once, before home. No X, no skip. If one of her saved addresses
-/// already has a map point, the map opens there and she only confirms.
+/// already has a map point, the map starts there, then moves to where the phone is as soon as location answers.
 class DeliveryPinGateScreen extends ConsumerStatefulWidget {
   const DeliveryPinGateScreen({super.key});
   @override
@@ -102,6 +102,7 @@ class _DeliveryPinGateScreenState extends ConsumerState<DeliveryPinGateScreen> {
     final res = await Navigator.of(context, rootNavigator: true).push<MapPickResult>(MaterialPageRoute(
       builder: (_) => MapLocationPicker(
         initial: saved,
+        preferGps: true,
         centreOn: MapLocationPicker.cityCentre(ref.read(cityProvider)),
         askArea: false,
         closable: false,

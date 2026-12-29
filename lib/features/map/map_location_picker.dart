@@ -271,8 +271,11 @@ class MapLocationPicker extends StatefulWidget {
   final bool askArea;
   /// Where the map opens when there is no [initial] (the city she chose). The pin is not placed by this.
   final LatLng? centreOn;
+  /// Opens at [initial] but moves to the phone's own location as soon as it is known; [initial] stays only when
+  /// location is off or refused (the first delivery pin: she is setting where she is, not an old address, 29 Dec 2026).
+  final bool preferGps;
   const MapLocationPicker({this.initial, this.title, this.headline, this.subline, this.footnote,
-      this.closable = true, this.askArea = true, this.centreOn, super.key});
+      this.closable = true, this.askArea = true, this.centreOn, this.preferGps = false, super.key});
 
   /// The centre of a delivery city by name (for [centreOn]); null when unknown.
   static LatLng? cityCentre(String city) {
@@ -328,6 +331,11 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
       _center = widget.initial!;
       _city   = '';
       _reverseGeocode(_center);
+      if (widget.preferGps) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _goToMyLocation(showError: false);
+        });
+      }
     } else {
       if (widget.centreOn != null) _center = widget.centreOn!;
       // Auto-detect GPS on open; suppress error snackbar if silently denied
