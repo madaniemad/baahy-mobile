@@ -49,8 +49,11 @@ class CityNotifier extends StateNotifier<String> {
   /// catalogue leaves out the Tripoli-only large items (2026-11-17). 'ليبيا' = not chosen yet.
   @override
   set state(String value) {
+    final was = ApiClient.outsideTripoli;
     ApiClient.outsideTripoli = cityIsOutsideTripoli(value);
     super.state = value;
+    // Into or out of Tripoli: the lists reload for the other catalogue (ZoneNotifier's state tells them, 29 Dec 2026).
+    if (was != ApiClient.outsideTripoli) Future.microtask(() => _ref.read(zoneProvider.notifier).pinChanged());
   }
 
   Future<void> _init() async {

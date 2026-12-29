@@ -25,7 +25,12 @@ class ZoneNotifier extends StateNotifier<int?> {
   /// The zone the lists follow: none while the switch is off or she sees every seller.
   /// Her delivery pin (29 Dec 2026) wins over an area: the state is then the pin cell (negative), so the lists reload
   /// when she moves the pin.
-  static int? _shown(int? id) => (!ApiClient.catalogueRadius || ApiClient.zoneOff) ? null : (ApiClient.pinKey ?? id);
+  /// Without a limit (switch off, or a «بزنس مع باهي» partner who sees every seller) it still tells inside from outside
+  /// Tripoli (-1), so moving the pin across the city line reloads the lists: a partner's Stores list kept Tripoli's
+  /// shops after her pin left Tripoli and their pages opened empty (Emad 29 Dec 2026, Saraya Optics).
+  static int? _shown(int? id) => (!ApiClient.catalogueRadius || ApiClient.zoneOff)
+      ? (ApiClient.outsideTripoli ? -1 : null)
+      : (ApiClient.pinKey ?? id);
 
   /// DeliveryPinNotifier set a new pin (ApiClient.pin already holds it): the lists reload for it.
   void pinChanged() {
