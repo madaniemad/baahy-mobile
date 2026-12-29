@@ -1159,7 +1159,7 @@ class _GuestAccountView extends ConsumerWidget {
             ),
             _MenuRow(
               icon: Icons.location_city_outlined,
-              label: context.tr('المدينة', 'City'),
+              label: context.tr('موقع التوصيل', 'Delivery location'),
               onTap: () => safePush(context, '/city'),
             ),
             _MenuRow(

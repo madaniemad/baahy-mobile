@@ -102,7 +102,22 @@ class ApiClient {
 
   /// The area actually sent on catalogue lists right now (null: none). Cache keys of catalogue
   /// data use it, so each area keeps its own copy.
-  static int? get catalogueZone => (!catalogueRadius || outsideTripoli || zoneOff) ? null : zone;
+  static int? get catalogueZone => (!catalogueRadius || outsideTripoli || zoneOff) ? null : (pinKey ?? zone);
+
+  /// Her delivery pin (DeliveryPinNotifier), snapped to the server's ~500 m grid (CatalogueRadius::GRID = 0.005)
+  /// so nearby pins send the same value and share the server's and the edge's caches. Wins over [zone]:
+  /// the server measures sellers' distance from it (Emad 29 Dec 2026: «It has to be by pin»).
+  static String? pin;
+
+  /// The pin cell as a number for cache keys and the zone provider's state (negative: never an area id).
+  static int? pinKey;
+
+  static const _grid = 0.005;
+  static void setPin(double lat, double lng) {
+    final a = (lat / _grid).round(), b = (lng / _grid).round();
+    pin = '${(a * _grid).toStringAsFixed(3)},${(b * _grid).toStringAsFixed(3)}';
+    pinKey = -(a * 100000 + b);
+  }
 
   /// The catalogue lists the server narrows by area (CatalogueRadius: Vendor::hideStorefrontOnly and
   /// the vendors list). Everything else never carries ?zone=: product pages, app config, other content,
@@ -186,6 +201,9 @@ class ApiClient {
         if (_deviceId != null) options.headers['X-Device-Id'] = _deviceId;
         if (outsideTripoli && options.method.toUpperCase() == 'GET') {
           options.queryParameters = {...options.queryParameters, 'outside_tripoli': '1'};
+        } else if (catalogueRadius && pin != null && !zoneOff &&
+            zoneApplies(options.method, options.path, options.queryParameters)) {
+          options.queryParameters = {...options.queryParameters, 'pin': pin!};
         } else if (catalogueRadius && zone != null && !zoneOff &&
             zoneApplies(options.method, options.path, options.queryParameters)) {
           options.queryParameters = {...options.queryParameters, 'zone': '$zone'};

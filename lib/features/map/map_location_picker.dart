@@ -22,10 +22,13 @@ class MapPickResult {
   /// The area (server `areas`) the customer confirmed — drivers see it (2026-10-18).
   final int? areaId;
   final String? areaName;
+  /// The street alone (address = street، district), for «بن عاشور، شارع الجمهورية» labels (29 Dec 2026).
+  final String road;
   const MapPickResult({
     required this.city,
     required this.address,
     this.district = '',
+    this.road = '',
     required this.lat,
     required this.lng,
     this.areaId,
@@ -66,7 +69,10 @@ const _districtAr = <String, String>{
   'al andalus': 'حي الأندلس',                       'ben ashour': 'بن عاشور',
   'bin ashur': 'بن عاشور', 'salah aldeen': 'صلاح الدين',
   'salah al din': 'صلاح الدين',                     'fashloum': 'فشلوم',
-  'souq al jumaa': 'سوق الجمعة',                    'suq al jum\'ah': 'سوق الجمعة',
+  'souq al jumaa': 'سوق الجمعة',                    'suq al jumla': 'سوق الجمعة',
+  'suq al juma': 'سوق الجمعة',                      'souq al juma': 'سوق الجمعة',
+  'souk al jumaa': 'سوق الجمعة',                    'suq al jumaa': 'سوق الجمعة',
+  'suq al jum ah': 'سوق الجمعة',                    'suq al jum\'ah': 'سوق الجمعة',
   'sidi al masri': 'سيدي المصري',                   'ghout shaal': 'غوط الشعال',
   'dahra': 'الظهرة',       'zanata': 'زناتة',       'zanatah': 'زناتة',
   'furnaj': 'الفرناج',     'hadba': 'الهضبة',       'seraj': 'السراج',
@@ -76,8 +82,12 @@ const _districtAr = <String, String>{
 
 /// The Arabic name for a district OSM answered in Latin, or the raw value when
 /// we have no alias for it — never drop what the geocoder found.
-String _arabicDistrict(String raw) =>
-    _districtAr[raw.trim().toLowerCase()] ?? raw.trim();
+String _arabicDistrict(String raw) {
+  final k = raw.trim().toLowerCase();
+  // Spellings vary in hyphens and apostrophes («Suq Al-Jumla», «Souq al-Juma'a»): compare without them too.
+  final loose = k.replaceAll(RegExp(r"[-'’ʼ`]"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return _districtAr[k] ?? _districtAr[loose] ?? _districtAr[loose.replaceAll(' ', '')] ?? raw.trim();
+}
 
 /// Greater-Tripoli districts. Mirrors CityNormalizer::TRIPOLI_DISTRICTS on the
 /// backend: Tripoli is ONE city however far out the address is, and a district
@@ -247,7 +257,28 @@ const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#212121"}]},
 
 class MapLocationPicker extends StatefulWidget {
   final LatLng? initial;
-  const MapLocationPicker({this.initial, super.key});
+  /// Delivery pin mode (Emad 29 Dec 2026, board customer-delivery-pin): a title row above the search,
+  /// no «confirm the area» sheet (the pin is the answer), a note when the phone refuses location.
+  final String? title;
+  /// Bold line + line under it at the top of the bottom card (the one-time «أين نوصّل طلباتك؟» screen).
+  final String? headline;
+  final String? subline;
+  /// One quiet line under «تأكيد الموقع» («تتغير المتاجر والمنتجات حسب الموقع الجديد.»).
+  final String? footnote;
+  /// false: no back button and the system back does nothing (a required pin).
+  final bool closable;
+  /// Ask to confirm the area after the pin (addresses). The delivery pin does not.
+  final bool askArea;
+  /// Where the map opens when there is no [initial] (the city she chose). The pin is not placed by this.
+  final LatLng? centreOn;
+  const MapLocationPicker({this.initial, this.title, this.headline, this.subline, this.footnote,
+      this.closable = true, this.askArea = true, this.centreOn, super.key});
+
+  /// The centre of a delivery city by name (for [centreOn]); null when unknown.
+  static LatLng? cityCentre(String city) {
+    final c = _resolveCity(city);
+    return _libyanCityCoords[c];
+  }
 
   @override
   State<MapLocationPicker> createState() => _MapLocationPickerState();
@@ -265,6 +296,14 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
   String _city     = 'طرابلس';
   String _address  = '';
   String _district = '';
+  String _road     = '';
+  // The phone refused location (delivery pin mode shows how to go on without it).
+  bool   _denied   = false;
+
+  /// Map padding = the bottom card's height, which grows with the headline and the footnote blocks (fixed heights).
+  double get _sheetH => _sheetHeight + (widget.headline != null ? _headH : 0) + (widget.footnote != null ? _footH : 0);
+  static const _headH = 64.0;
+  static const _footH = 30.0;
 
   // Where the GPS actually put us, and how sure it was. Kept apart from _center
   // (which the customer drags) so the accuracy ring stays on the real fix.
@@ -290,6 +329,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
       _city   = '';
       _reverseGeocode(_center);
     } else {
+      if (widget.centreOn != null) _center = widget.centreOn!;
       // Auto-detect GPS on open; suppress error snackbar if silently denied
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _goToMyLocation(showError: false);
@@ -392,7 +432,8 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
       if (!mounted) return;
       if (perm == LocationPermission.denied ||
           perm == LocationPermission.deniedForever) {
-        setState(() => _locating = false);
+        setState(() { _locating = false; _denied = true; });
+        if (_city.isEmpty || !_placed) _reverseGeocode(_center);
         return;
       }
       // `high` is only ~10 m on iOS and settles for the first fix that clears it;
@@ -412,6 +453,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
         _gpsAccuracy   = pos.accuracy;
         _hasPermission = true;
         _placed        = true;
+        _denied        = false;
       });
       _reverseGeocode(ll);
     } catch (_) {
@@ -472,6 +514,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
         // room the street name needed.
         final parts = [road, district].where((s) => s.isNotEmpty).toList();
         setState(() {
+          _road      = road;
           _district  = district;
           _address   = parts.isNotEmpty ? parts.join('، ') : display.split(',').first;
           _city      = _matchCity(addr, display, ll);
@@ -490,7 +533,12 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
   static String _pick(Map<String, dynamic> addr, List<String> keys) {
     for (final k in keys) {
       final v = addr[k];
-      if (v is String && v.trim().isNotEmpty) return v.trim();
+      if (v is String) {
+        // OSM carries some Tripoli names in Tifinagh too («الطريق الساحلي، ⵜⴰⵔⵓⵜ…»): keep only what customers read.
+        final c = v.replaceAll(RegExp(r'[\u2D30-\u2D7F]+'), ' ').replaceAll(RegExp(r'\s*[،,/]\s*(?=[،,/]|$)'), '')
+            .replaceAll(RegExp(r'\s+'), ' ').trim().replaceAll(RegExp(r'^[،,/\s]+|[،,/\s]+$'), '');
+        if (c.isNotEmpty) return c;
+      }
     }
     return '';
   }
@@ -576,6 +624,11 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
       return;
     }
     final lat = _center.latitude, lng = _center.longitude;
+    if (!widget.askArea) {
+      Navigator.of(context).pop(MapPickResult(
+        city: _city, address: _address, district: _district, road: _road, lat: lat, lng: lng));
+      return;
+    }
     final picked = await showModalBottomSheet<_AreaChoice>(
       context: context,
       isScrollControlled: true,
@@ -584,7 +637,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
     );
     if (picked == null || !mounted) return;
     Navigator.of(context).pop(MapPickResult(
-      city: _city, address: _address, district: _district, lat: lat, lng: lng,
+      city: _city, address: _address, district: _district, road: _road, lat: lat, lng: lng,
       areaId: picked.id, areaName: picked.name,
     ));
   }
@@ -623,14 +676,17 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
     // this, the pin was nudged up by a bare padding while the target stayed at
     // the middle of the full screen — the confirmed coordinate sat ~300 m south
     // of the pin the customer was aiming.
-    final mapPad  = _sheetHeight + bottom;
+    final mapPad  = _sheetH + bottom;
     // Scaffold hands the body `size.height - viewInsets.bottom` when the
     // keyboard is up, and the map is laid out in that same box.
     final bodyH   = MediaQuery.of(context).size.height
         - MediaQuery.of(context).viewInsets.bottom;
     final pinTipY = (bodyH - mapPad) / 2;
 
-    return Scaffold(
+    return PopScope(
+      // A required pin (the one-time screen) cannot be left with the system back.
+      canPop: widget.closable,
+      child: Scaffold(
       body: Stack(
         children: [
           // ── Google Map ─────────────────────────────────────────────────────
@@ -641,7 +697,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
             child: GoogleMap(
             initialCameraPosition: CameraPosition(
               target: _center,
-              zoom: widget.initial != null ? _addressZoom : 12,
+              zoom: widget.initial != null ? _addressZoom : (widget.centreOn != null ? 13 : 12),
             ),
             padding: EdgeInsets.only(bottom: mapPad),
             circles: _accuracyRing(),
@@ -702,22 +758,36 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Delivery pin mode: «موقع التوصيل» with the back button, the search under it (board 1B).
+                if (widget.title != null) ...[
+                  Row(children: [
+                    if (widget.closable || _searching)
+                      _MapBtn(
+                        icon: _searching ? Icons.close_rounded : Icons.arrow_back_rounded,
+                        onTap: _backOrCloseSearch,
+                      ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 8, offset: const Offset(0, 2))],
+                      ),
+                      child: Text(widget.title!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.col.ink0)),
+                    )),
+                  ]),
+                  const SizedBox(height: 10),
+                ],
                 Row(children: [
+                  if (widget.title == null && (widget.closable || _searching)) ...[
                   _MapBtn(
                     icon: _searching ? Icons.close_rounded : Icons.arrow_back_rounded,
-                    onTap: () {
-                      if (_searching) {
-                        setState(() {
-                          _searching = false;
-                          _resetSearch();
-                        });
-                        FocusScope.of(context).unfocus();
-                      } else {
-                        Navigator.of(context).pop();
-                      }
-                    },
+                    onTap: _backOrCloseSearch,
                   ),
                   const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: GestureDetector(
                       onTap: () {
@@ -813,7 +883,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
                 if (_searching && _suggestions.isEmpty && !_loadingSuggestions &&
                     _suggestQuery.isNotEmpty && _searchCtrl.text.trim().isNotEmpty)
                   Container(
-                    margin: const EdgeInsetsDirectional.only(top: 6, start: 54),
+                    margin: EdgeInsetsDirectional.only(top: 6, start: widget.title == null && widget.closable ? 54 : 0),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF2C2C2C) : Colors.white,
@@ -849,7 +919,7 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
                 // Suggestions dropdown
                 if (_searching && _suggestions.isNotEmpty)
                   Container(
-                    margin: const EdgeInsetsDirectional.only(top: 6, start: 54),
+                    margin: EdgeInsetsDirectional.only(top: 6, start: widget.title == null && widget.closable ? 54 : 0),
                     constraints: const BoxConstraints(maxHeight: 260),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF2C2C2C) : Colors.white,
@@ -903,6 +973,28 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
                       },
                     ),
                   ),
+
+                // The phone refused location (board 1D): never a dead end, she drags the map herself.
+                if (_denied && !widget.askArea && !_searching)
+                  Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 10, offset: const Offset(0, 3))],
+                    ),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: context.tr('تعذّر تحديد موقعك. حرّك الخريطة حتى يكون الدبوس على منزلك. ',
+                          'We couldn\'t find your location. Move the map until the pin is on your home. ')),
+                      WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic,
+                        child: GestureDetector(
+                          onTap: () async { await Geolocator.openAppSettings(); },
+                          child: Text(context.tr('فعّل الموقع', 'Turn on location'),
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                        )),
+                    ]), style: TextStyle(fontSize: 12.5, height: 1.5, color: context.col.ink1)),
+                  ),
               ],
             ),
           ),
@@ -929,6 +1021,20 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
                     color: context.col.border,
                     borderRadius: BorderRadius.circular(99)),
                 ),
+
+                // The one-time screen's heading (board 2A). Fixed height: the map padding counts it (_headH).
+                if (widget.headline != null)
+                  SizedBox(
+                    height: _headH,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(widget.headline!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: context.col.ink0)),
+                      const SizedBox(height: 4),
+                      if (widget.subline != null)
+                        Text(widget.subline!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, height: 1.35, color: context.col.ink2)),
+                    ]),
+                  ),
 
                 // Location info row
                 Row(children: [
@@ -1062,12 +1168,33 @@ class _MapLocationPickerState extends State<MapLocationPicker> {
                     ),
                   ),
                 ),
+                // Board 3B: one quiet line under the button. Fixed height: counted in the map padding (_footH).
+                if (widget.footnote != null)
+                  SizedBox(
+                    height: _footH,
+                    child: Align(alignment: Alignment.bottomCenter, child: Text(widget.footnote!,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11.5, color: context.col.ink3))),
+                  ),
               ]),
             ),
           ),
         ],
       ),
+    ),
     );
+  }
+
+  void _backOrCloseSearch() {
+    if (_searching) {
+      setState(() {
+        _searching = false;
+        _resetSearch();
+      });
+      FocusScope.of(context).unfocus();
+    } else if (widget.closable) {
+      Navigator.of(context).pop();
+    }
   }
 }
 

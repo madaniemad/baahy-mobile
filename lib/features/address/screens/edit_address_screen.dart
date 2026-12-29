@@ -1,3 +1,4 @@
+import '../../../core/providers/delivery_pin_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -107,9 +108,13 @@ class _EditAddressScreenState extends ConsumerState<EditAddressScreen> {
 
   Future<void> _openMapPicker() async {
     if (_mapOpen) return;
+    // No point yet: start on her delivery pin when it is in this address's city (29 Dec 2026), so a first
+    // address is not placed twice. She still confirms it.
+    final dpin = ref.read(deliveryPinProvider);
     final initial = (_lat != null && _lng != null)
         ? LatLng(_lat!, _lng!)
-        : null;
+        : (dpin != null && (_city == null || _city!.isEmpty || sameDeliveryCity(_city!, dpin.city))
+            ? LatLng(dpin.lat, dpin.lng) : null);
     _mapOpen = true;
     final result = await Navigator.of(context).push<MapPickResult>(
       MaterialPageRoute(builder: (_) => MapLocationPicker(initial: initial)),

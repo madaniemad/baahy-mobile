@@ -23,7 +23,15 @@ class ZoneNotifier extends StateNotifier<int?> {
   ZoneNotifier() : super(_shown(ApiClient.zone));
 
   /// The zone the lists follow: none while the switch is off or she sees every seller.
-  static int? _shown(int? id) => (!ApiClient.catalogueRadius || ApiClient.zoneOff) ? null : id;
+  /// Her delivery pin (29 Dec 2026) wins over an area: the state is then the pin cell (negative), so the lists reload
+  /// when she moves the pin.
+  static int? _shown(int? id) => (!ApiClient.catalogueRadius || ApiClient.zoneOff) ? null : (ApiClient.pinKey ?? id);
+
+  /// DeliveryPinNotifier set a new pin (ApiClient.pin already holds it): the lists reload for it.
+  void pinChanged() {
+    final shown = _shown(ApiClient.zone);
+    if (state != shown) state = shown;
+  }
 
   static const _kRadius = 'zone_catalogue_radius'; // the switch as the last app-config read gave it
 
@@ -169,7 +177,7 @@ class ZoneNotifier extends StateNotifier<int?> {
 
   /// A position the app already has (onboarding's city detection): ask the server which area.
   Future<void> setFromPoint(double lat, double lng) async {
-    if (!ApiClient.catalogueRadius || ApiClient.zoneOff) return;
+    if (!ApiClient.catalogueRadius || ApiClient.zoneOff || ApiClient.pin != null) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_kFromAddress) ?? false) return;
     try {
@@ -211,6 +219,8 @@ class ZoneNotifier extends StateNotifier<int?> {
   /// force: look it up now whatever the daily limit (her address's area has just gone).
   Future<void> resolve({bool askOnce = false, bool force = false}) async {
     if (!ApiClient.catalogueRadius || ApiClient.outsideTripoli || ApiClient.zoneOff) return;
+    // Her delivery pin is exact: the phone's position is not needed (and never asked for) once she has one.
+    if (ApiClient.pin != null) return;
     if (_resolving) {
       // A forced look-up (her address's area just went) must not be lost to one already running.
       if (force) _forceAgain = true;

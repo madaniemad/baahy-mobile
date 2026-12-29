@@ -8,6 +8,8 @@ class _CityLabel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cityAr = ref.watch(cityProvider);
+    // Her delivery pin (29 Dec 2026, board 3A): where she is, not only the city; tap = change the pin (3B–3C).
+    final pin = ref.watch(deliveryPinProvider);
     final fromAddress = ref.watch(cityFromAddressProvider);
     final address = ref.watch(primaryAddressProvider);
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
@@ -17,7 +19,9 @@ class _CityLabel extends ConsumerWidget {
 
     // When city is from a saved delivery address, show neighborhood if available
     final String displayLabel;
-    if (fromAddress && address != null) {
+    if (pin != null) {
+      displayLabel = pin.label.isNotEmpty ? pin.label : (pin.city.isNotEmpty ? pin.city : cityAr);
+    } else if (fromAddress && address != null) {
       final neighborhood = (address['neighborhood'] as String?)?.trim();
       final city = (address['city'] as String?)?.trim() ?? cityAr;
       displayLabel = isAr
@@ -30,19 +34,25 @@ class _CityLabel extends ConsumerWidget {
     }
 
     return GestureDetector(
-      onTap: () => fromAddress
-          ? safePush(context, '/addresses')
-          : safePush(context, '/city'),
+      onTap: () => pin != null
+          ? changeDeliveryPinFromHome(context, ref)
+          : fromAddress
+              ? safePush(context, '/addresses')
+              : safePush(context, '/city'),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(
-          fromAddress ? Icons.home_outlined : Icons.location_on_outlined,
+          pin == null && fromAddress ? Icons.home_outlined : Icons.location_on_outlined,
           size: 15,
           color: isDark ? AppColors.adaptive(context) : Colors.white,
         ),
         const SizedBox(width: 3),
-        Text(displayLabel, style: TextStyle(
+        // A long place name is cut with «…» (board 3A).
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.62),
+          child: Text(displayLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(
             fontSize: 13, fontWeight: FontWeight.w700,
             fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], color: labelColor)),
+        ),
         const SizedBox(width: 2),
         Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: labelColor.withValues(alpha: 0.7)),
       ]),

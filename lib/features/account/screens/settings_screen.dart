@@ -36,7 +36,7 @@ class SettingsScreen extends ConsumerWidget {
           _Section([
             _SettingsRow(
               icon: Icons.location_city_outlined,
-              label: isAr ? 'تغيير المدينة' : 'Change City',
+              label: isAr ? 'تغيير موقع التوصيل' : 'Change delivery location',
               trailing: Icon(Icons.arrow_forward_ios, size: 14, color: context.col.ink3),
               onTap: () => safePush(context, '/city'),
             ),

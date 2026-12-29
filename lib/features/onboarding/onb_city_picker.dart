@@ -5,7 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../core/providers/delivery_pin_provider.dart';
 import '../../core/providers/shipping_provider.dart';
+import '../delivery_pin/delivery_pin.dart';
+import '../map/map_location_picker.dart' show MapLocationPicker, sameDeliveryCity;
 import '../../core/providers/address_provider.dart';
 import '../../core/utils/arabic_text.dart';
 import '../../core/utils/l10n.dart';
@@ -40,6 +44,8 @@ class _OnbCityPickerState extends ConsumerState<OnbCityPicker> {
   bool _inService = true;
   bool _manual = false;                    // picked from the sheet, not detected
   String _cityAr = '';
+  // The pin moved her to another city than the one shown (board 4B): one small note under the city row.
+  bool _cityFromPin = false;
 
   bool _sheet = false;
   bool _showAll = false;
@@ -136,8 +142,25 @@ class _OnbCityPickerState extends ConsumerState<OnbCityPicker> {
   // sheet instead of sitting disabled.
   void _start() {
     if (_cityAr.isEmpty) { _openSheet(); return; }
-    ref.read(cityProvider.notifier).setCity(_cityAr);
+    // An exact pin is required in every city (Emad 29 Dec 2026): without one the button opens the map.
+    final pin = ref.read(deliveryPinProvider);
+    if (pin == null) { _pickPin(); return; }
+    ref.read(cityProvider.notifier).setCity(pin.city.isNotEmpty ? pin.city : _cityAr);
     widget.onContinue();
+  }
+
+  /// Board 1B: the map picker, centred on the city shown; GPS (if allowed) places the pin, she confirms.
+  Future<void> _pickPin() async {
+    final before = _cityAr;
+    final r = await pickDeliveryPin(context, ref, mode: DeliveryPinMode.onboarding, city: _cityAr.isEmpty ? 'طرابلس' : _cityAr);
+    if (r == null || !mounted) return;
+    final pin = ref.read(deliveryPinProvider);
+    if (pin == null) return;
+    setState(() {
+      _cityFromPin = before.isNotEmpty && pin.city.isNotEmpty && !sameDeliveryCity(before, pin.city);
+      if (pin.city.isNotEmpty) _cityAr = _serviceable(pin.city);
+      _manual = true; _detecting = false; _denied = false; _inService = true;
+    });
   }
 
   void _openSheet() {
@@ -157,6 +180,10 @@ class _OnbCityPickerState extends ConsumerState<OnbCityPicker> {
   // so they can switch language after choosing.
   void _pickManual(({String ar, String en}) c) {
     FocusScope.of(context).unfocus();
+    // A pin already set in another city no longer fits the city she picked: she sets it again there.
+    final pin = ref.read(deliveryPinProvider);
+    if (pin != null && !sameDeliveryCity(pin.city, c.ar)) ref.read(deliveryPinProvider.notifier).clear();
+    _cityFromPin = false;
     setState(() {
       _manual = true; _cityAr = c.ar; _detecting = false; _denied = false; _inService = true;
       _sheet = false; _q = ''; _searchCtl.clear();
@@ -199,9 +226,8 @@ class _OnbCityPickerState extends ConsumerState<OnbCityPicker> {
             padding: EdgeInsets.fromLTRB(24, 0, 24, botPad + 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                // No logo (Emad, 2026-10-23), but the controls stay where they sat under
-                // it: 64 above + 30 logo + 72 below.
-                const SizedBox(height: 166),
+                // No logo (Emad, 2026-10-23). Less room above since the delivery pin card joined the page (29 Dec 2026).
+                const SizedBox(height: 120),
 
                 _Label(t.language),
                 const SizedBox(height: 12),
@@ -214,12 +240,22 @@ class _OnbCityPickerState extends ConsumerState<OnbCityPicker> {
                 const SizedBox(height: 12),
                 // Fixed height: the note changes as detection runs, and with the column
                 // bottom-aligned a growing note would push everything above it up.
-                SizedBox(height: 44, child: Align(alignment: AlignmentDirectional.topStart, child: _Helper(
+                SizedBox(height: 44, child: Align(alignment: AlignmentDirectional.topStart, child: _cityFromPin
+                    ? Text(t.cityFromPin, style: const TextStyle(fontFamily: Onb.font, fontFamilyFallback: Onb.fontFallback,
+                        fontSize: 13.5, fontWeight: FontWeight.w600, color: _teal, height: 1.4))
+                    : _Helper(
                   t: t, detecting: _detecting, manual: _manual, hasCity: _cityAr.isNotEmpty,
                   denied: _denied, inService: _inService, onEnable: _enableLocation,
                 ))),
+
+                // Board 1A/1C: the exact delivery pin, required in every city (Emad 29 Dec 2026).
+                _Label(t.pinLabel),
+                const SizedBox(height: 12),
+                _PinCard(t: t, pin: ref.watch(deliveryPinProvider), city: _cityAr, onTap: _pickPin),
+                const SizedBox(height: 16),
               ]))),
-              _Cta(label: widget.hasNext ? t.next : t.start, onTap: _start),
+              _Cta(label: widget.hasNext ? t.next : t.start, onTap: _start,
+                  enabled: _cityAr.isNotEmpty && ref.watch(deliveryPinProvider) != null),
             ]),
           )),
 
@@ -348,17 +384,88 @@ class _Helper extends StatelessWidget {
 // Primary button — flat brand tiffany, no shadow.
 class _Cta extends StatelessWidget {
   final String label; final VoidCallback onTap;
-  const _Cta({required this.label, required this.onTap});
+  /// Grey until a city and a pin are set (board 1A); a tap then still helps (opens the sheet or the map).
+  final bool enabled;
+  const _Cta({required this.label, required this.onTap, this.enabled = true});
 
   @override
   Widget build(BuildContext context) => GestureDetector(
     onTap: onTap,
     child: Container(
       height: 56, width: double.infinity, alignment: Alignment.center,
-      decoration: BoxDecoration(color: _teal, borderRadius: BorderRadius.circular(12)),
-      child: Text(label, style: const TextStyle(fontFamily: Onb.font, fontFamilyFallback: Onb.fontFallback, fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white)),
+      decoration: BoxDecoration(color: enabled ? _teal : const Color(0xFFE4E7E7), borderRadius: BorderRadius.circular(12)),
+      child: Text(label, style: TextStyle(fontFamily: Onb.font, fontFamilyFallback: Onb.fontFallback, fontSize: 19,
+          fontWeight: FontWeight.w700, color: enabled ? Colors.white : _muted)),
     ),
   );
+}
+
+// ============================================================ delivery pin card (board 1A / 1C)
+class _PinCard extends StatelessWidget {
+  final _CityStr t; final DeliveryPin? pin; final String city; final VoidCallback onTap;
+  const _PinCard({required this.t, required this.pin, required this.city, required this.onTap});
+
+  static const _style = TextStyle(fontFamily: Onb.font, fontFamilyFallback: Onb.fontFallback);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = pin;
+    final tripoli = city.isEmpty || sameDeliveryCity(city, 'طرابلس');
+    final centre = p != null ? LatLng(p.lat, p.lng)
+        : (MapLocationPicker.cityCentre(city.isEmpty ? 'طرابلس' : city) ?? const LatLng(32.8967, 13.1778));
+    final map = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(height: 132, child: IgnorePointer(child: GoogleMap(
+        key: ValueKey('${centre.latitude},${centre.longitude}'),
+        initialCameraPosition: CameraPosition(target: centre, zoom: p != null ? 15.5 : 12),
+        liteModeEnabled: true,
+        zoomControlsEnabled: false, myLocationButtonEnabled: false, mapToolbarEnabled: false, compassEnabled: false,
+        markers: p != null ? {Marker(markerId: const MarkerId('pin'), position: centre)} : const {},
+      ))),
+    );
+    if (p == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        GestureDetector(onTap: onTap, child: Stack(alignment: Alignment.center, children: [
+          map,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12),
+                boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 10, offset: Offset(0, 3))]),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(t.pinTitle, style: _style.copyWith(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
+              const SizedBox(height: 2),
+              Text(tripoli ? t.pinSubTripoli : t.pinSubOther, style: _style.copyWith(fontSize: 12.5, color: _muted)),
+            ]),
+          ),
+        ])),
+        const SizedBox(height: 10),
+        GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: Container(
+          height: 52,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: _line)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Icon(Icons.my_location_rounded, color: _teal, size: 20),
+            const SizedBox(width: 8),
+            Text(t.useMyLocation, style: _style.copyWith(fontSize: 15.5, fontWeight: FontWeight.w600, color: _ink)),
+          ]),
+        )),
+        const SizedBox(height: 8),
+        Text(t.pinNeeded, style: _style.copyWith(fontSize: 12.5, color: _muted)),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GestureDetector(onTap: onTap, child: map),
+      const SizedBox(height: 10),
+      GestureDetector(onTap: onTap, behavior: HitTestBehavior.opaque, child: Row(children: [
+        const Icon(Icons.location_on_rounded, color: _teal, size: 20),
+        const SizedBox(width: 6),
+        Expanded(child: Text(p.label.isNotEmpty ? p.label : p.city, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: _style.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700, color: _ink))),
+        Text(t.change, style: _style.copyWith(fontSize: 14.5, fontWeight: FontWeight.w600, color: _muted)),
+      ])),
+      const SizedBox(height: 4),
+      Text(t.pinSet, style: _style.copyWith(fontSize: 12.5, color: _muted)),
+    ]);
+  }
 }
 
 // ============================================================ strings
@@ -382,6 +489,15 @@ class _CityStr {
   String get showAll => ar ? 'عرض جميع المدن' : 'Show all cities';
   String get showLess => ar ? 'عرض أقل' : 'Show less';
   String get noResults => ar ? 'لا توجد نتائج' : 'No results';
+  // Delivery pin (board customer-delivery-pin, 29 Dec 2026)
+  String get pinLabel => ar ? 'موقع التوصيل' : 'Delivery location';
+  String get pinTitle => ar ? 'حدّد موقعك على الخريطة' : 'Set your location on the map';
+  String get pinSubTripoli => ar ? 'نعرض لك المتاجر القريبة منك' : 'We show you the stores near you';
+  String get pinSubOther => ar ? 'ليصلك طلبك إلى الباب بدقة' : 'So your order reaches your door';
+  String get useMyLocation => ar ? 'استخدم موقعي الحالي' : 'Use my current location';
+  String get pinNeeded => ar ? 'اختر موقع التوصيل للمتابعة.' : 'Set your delivery location to continue.';
+  String get pinSet => ar ? 'تم تحديد موقعك.' : 'Location set.';
+  String get cityFromPin => ar ? 'تغيّرت المدينة حسب موقع الدبوس.' : 'The city now follows your pin.';
 }
 
 // ============================================================ manual sheet

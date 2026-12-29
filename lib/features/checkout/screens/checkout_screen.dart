@@ -1,3 +1,4 @@
+import '../../../core/providers/delivery_pin_provider.dart';
 import 'dart:convert';
 import '../../cards/cards_screens.dart' show CardThumbOr;
 import 'dart:math';
@@ -26,6 +27,7 @@ import '../../../core/services/pending_checkout_service.dart';
 import '../../../shared/widgets/pending_payment_watcher.dart';
 import '../../../shared/widgets/account_restricted.dart';
 import '../../../core/utils/delivery.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import '../../map/map_location_picker.dart';
 import '../../../core/l10n/city_names.dart';
 import '../../../core/utils/format.dart';
@@ -898,8 +900,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Future<void> _setLocationForSelected() async {
     final addr = _selectedAddress;
     if (addr == null) return;
+    // Start on her delivery pin when it is in this address's city (29 Dec 2026); she still confirms it.
+    final dpin = ref.read(deliveryPinProvider);
+    final selCity = '${addr['city'] ?? ''}'.trim();
+    final start = dpin != null && (selCity.isEmpty || sameDeliveryCity(selCity, dpin.city))
+        ? LatLng(dpin.lat, dpin.lng) : null;
     final result = await Navigator.of(context).push<MapPickResult>(
-      MaterialPageRoute(builder: (_) => const MapLocationPicker()),
+      MaterialPageRoute(builder: (_) => MapLocationPicker(initial: start)),
     );
     if (result == null || !mounted) return;
     // A pin in another city is another address: priced and routed as this one it would send the

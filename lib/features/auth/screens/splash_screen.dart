@@ -1,3 +1,4 @@
+import '../../../core/api/api_client.dart';
 import '../../../core/providers/zone_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -176,8 +177,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     final v2Done  = prefs.getBool('onboarding_v2_done') ?? false;
     if (!mounted) return;
     // Onboarding is one swipeable flow (city → products → rewards); city is its
-    // first page, so route straight there for any non-finished user.
-    context.go(v2Done ? '/home' : '/rewards-intro');
+    // first page, so route straight there for any non-finished user. Finished but no delivery pin yet
+    // (everyone before 29 Dec 2026): the one-time pin screen first, then home.
+    context.go(v2Done ? (ApiClient.pin == null ? '/delivery-pin' : '/home') : '/rewards-intro');
   }
 
   @override
@@ -206,7 +208,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         final prefs = await SharedPreferences.getInstance();
         final v2Done = prefs.getBool('onboarding_v2_done') ?? false;
         if (!context.mounted) return;
-        context.go(v2Done ? '/home' : '/rewards-intro');
+        context.go(v2Done ? (ApiClient.pin == null ? '/delivery-pin' : '/home') : '/rewards-intro');
       },
       child: Scaffold(
         backgroundColor: _teal,

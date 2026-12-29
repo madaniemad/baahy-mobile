@@ -11,6 +11,7 @@ import 'core/utils/l10n.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/providers/zone_provider.dart';
+import 'core/providers/delivery_pin_provider.dart';
 import 'shared/theme/app_theme.dart';
 import 'shared/widgets/pending_payment_watcher.dart';
 
@@ -48,6 +49,7 @@ Future<void> main() async {
   await _firebaseInit;
   // The customer's area before the first catalogue request (catalogue radius, 2026-12-27).
   await ZoneNotifier.preload();
+  await DeliveryPinNotifier.preload(); // her delivery pin (29 Dec 2026): sent on the first catalogue reads
 
   await SentryFlutter.init(
     (options) {

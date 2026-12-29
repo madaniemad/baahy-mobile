@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
 import 'auth_provider.dart';
 import 'zone_provider.dart';
+import 'delivery_pin_provider.dart';
 import '../../features/map/map_location_picker.dart' show sameDeliveryCity;
 
 // Holds the user's primary/default delivery address (null = no address saved yet)
@@ -30,6 +31,8 @@ class CityNotifier extends StateNotifier<String> {
       Future.microtask(() => next != null ? _load() : _signedOut());
       // «بزنس مع باهي»: whether she sees every seller is the server's answer for this account (28 Dec 2026).
       if (next != null) unawaited(_ref.read(zoneProvider.notifier).syncFromServer());
+      // The server keeps her delivery pin too (deals and new-store messages offer only sellers she can order from).
+      if (next != null) _ref.read(deliveryPinProvider.notifier).syncAfterSignIn();
     });
   }
 
@@ -96,7 +99,9 @@ class CityNotifier extends StateNotifier<String> {
         orElse: () => list.first,
       ) as Map<String, dynamic>;
       final city = (def['city'] as String?)?.trim();
-      if (city != null && city.isNotEmpty) {
+      // Her delivery pin decides the city once she has one (29 Dec 2026): a saved address elsewhere does not move it.
+      final hasPin = ApiClient.pin != null;
+      if (city != null && city.isNotEmpty && !hasPin) {
         state = city;
         _ref.read(primaryAddressProvider.notifier).state = def;
         _ref.read(cityFromAddressProvider.notifier).state = true;

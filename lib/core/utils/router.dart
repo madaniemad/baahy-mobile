@@ -1,3 +1,4 @@
+import '../../features/delivery_pin/delivery_pin.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,7 +84,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         final g = state.extra as VersionGateResult?;
         return ForceUpdateScreen(messageAr: g?.messageAr ?? '', messageEn: g?.messageEn ?? '', storeUrl: g?.storeUrl ?? '');
       }),
-      GoRoute(path: '/city',          builder: (_, __) => const CityScreen()),
+      // With a delivery pin the city follows the pin: «change city» opens the pin instead (29 Dec 2026).
+      GoRoute(path: '/city',          builder: (_, __) => ApiClient.pin != null ? const DeliveryPinChangeScreen() : const CityScreen()),
+      // The one-time delivery pin screen (29 Dec 2026, board 2A): every customer with no pin yet, before home.
+      GoRoute(path: '/delivery-pin',  builder: (_, __) => const DeliveryPinGateScreen()),
       GoRoute(path: '/rewards-intro', builder: (_, __) => const OnboardingFlow()),
       GoRoute(path: '/onboarding',    builder: (_, __) => const OnboardingScreen()),
       // Auth is a single phone-first screen: enter phone → OTP → (new users) name popup.
