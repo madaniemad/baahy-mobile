@@ -6,6 +6,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/models/product.dart';
 import '../../../core/providers/home_provider.dart';
 import '../../../core/utils/l10n.dart';
+import '../../../core/utils/banner_link.dart';
 import '../../../core/utils/navigation.dart';
 import '../../../core/utils/price_input.dart';
 import '../../../shared/theme/app_theme.dart';
@@ -1101,9 +1102,11 @@ class _BannerSliderState extends State<_BannerSlider> {
           return AspectRatio(
             aspectRatio: 2.6,
             child: GestureDetector(
+              // The server sends the banner's web link (/products?category_id=…): BannerLink turns it into the
+              // app's page; pushed raw it hit «تعذّر فتح هذا الرابط» (Emad, 29 Dec 2026).
               onTap: () {
                 if (banner.action != null && banner.action!.isNotEmpty) {
-                  safePush(context, banner.action!);
+                  BannerLink.navigate(context, banner.action);
                 }
               },
               child: ClipRRect(
@@ -1142,7 +1145,7 @@ class _BannerSliderState extends State<_BannerSlider> {
                       onTap: () {
                         if (banner.action != null &&
                             banner.action!.isNotEmpty) {
-                          safePush(context, banner.action!);
+                          BannerLink.navigate(context, banner.action);
                         }
                       },
                       child: ClipRRect(

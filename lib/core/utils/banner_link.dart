@@ -87,6 +87,11 @@ class BannerLink {
       return;
     }
 
+    // /search/results?… — already the app's own results page (brand row links; the server's app form of /products)
+    if (path == '/search/results') { safePush(context, dest); return; }
+    // /product/123 — the app's product page (the server's app form of /products/123)
+    if (RegExp(r'^/product/\d+$').hasMatch(path)) { safePush(context, path); return; }
+
     // /products or /products?... — map query params to search results
     if (path == '/products') {
       // Uri encodes the values (a brand like "H&M" or one with spaces stays intact).

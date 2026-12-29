@@ -487,11 +487,12 @@ class BizProductRewardLine extends ConsumerWidget {
                     alignment: AlignmentDirectional.centerStart,
                     child: Text.rich(
                       TextSpan(children: [
-                        TextSpan(text: r.varies ? 'مكافأتك: حتى ' : 'مكافأتك: '),
+                        // Emad's wording (29 Dec 2026), replacing «مكافأتك: … على أول طلب لعميل جديد بكودك».
+                        TextSpan(text: context.isAr
+                            ? (r.varies ? 'سوّق هذا المنتج واكسب: حتى ' : 'سوّق هذا المنتج واكسب: ')
+                            : (r.varies ? 'Promote this product and earn: up to ' : 'Promote this product and earn: ')),
                         TextSpan(text: '${r.reward.toInt()}', style: _t(12.5, FontWeight.w800, context.col.ink0)),
                         TextSpan(text: context.isAr ? ' د.ل' : ' LYD'),
-                        // When it is earned, so the number is not read as «on any sale» (audit 16 Dec).
-                        const TextSpan(text: ' على أول طلب لعميل جديد بكودك'),
                       ]),
                       maxLines: 1,
                       style: _t(12.5, FontWeight.w500, context.col.ink1),

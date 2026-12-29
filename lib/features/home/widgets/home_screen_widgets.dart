@@ -1570,7 +1570,7 @@ class _BrandCarousel extends StatelessWidget {
             itemBuilder: (_, i) {
               final brand = brands[i];
               return GestureDetector(
-                onTap: () => safePush(context, brand.link),
+                onTap: () => BannerLink.navigate(context, brand.link),
                 child: SizedBox(
                   width: _tileW,
                   height: _tileH,
