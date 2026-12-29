@@ -2211,17 +2211,31 @@ class _WhatPicker extends StatelessWidget {
       hint = 'احفظ المنتجات في قوائم من صفحة المنتج («احفظ»)';
     } else {
       for (final s in mine.saved.where((s) => s.kind == kind)) {
+        // The server sends each saved page's picture (category photo, store / brand logo) and a category's parent:
+        // shown here (Emad 29 Dec: «why the categories don't have thumbnail images?»); the bookmark only without one.
+        final mark = Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
+          child: const Icon(Icons.bookmark_rounded, color: AppColors.teal700),
+        );
         rows.add(_row(
             context,
-            Container(
-              width: 48,
-              height: 48,
-              decoration:
-                  BoxDecoration(color: _tealSoft.withValues(alpha: context.isDark ? 0.14 : 1), borderRadius: BorderRadius.circular(10)),
-              child: const Icon(Icons.bookmark_rounded, color: AppColors.teal700),
-            ),
+            s.image == null
+                ? mark
+                : Container(
+                    width: 48,
+                    height: 48,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(color: AppColors.cardImageBg, borderRadius: BorderRadius.circular(10)),
+                    child: CachedNetworkImage(
+                        imageUrl: Product.resolveImageUrl(s.image) ?? s.image!,
+                        fit: kind == 'category' ? BoxFit.cover : BoxFit.contain,
+                        memCacheWidth: 150,
+                        errorWidget: (_, __, ___) => mark),
+                  ),
             s.label,
-            null,
+            s.sub,
             (w: (kind: s.kind, ref: s.ref), label: s.label)));
       }
       hint = switch (kind) {
@@ -2613,7 +2627,10 @@ class _AppStep extends StatelessWidget {
 
   /// A list's stories, saved to Photos: one story per picture, posted from the app's story screen.
   final bool stories;
-  const _AppStep({required this.app, required this.count, this.direct, this.stories = false});
+
+  /// Board share 2C (29 Dec 2026): «حُفظت الصورة في صورك، ونُسخ النص» on top, the steps without «(حُفظت في صورك)».
+  final bool savedTitle;
+  const _AppStep({required this.app, required this.count, this.direct, this.stories = false, this.savedTitle = false});
   @override
   Widget build(BuildContext context) {
     final tiktok = app == 'tiktok';
@@ -2646,7 +2663,12 @@ class _AppStep extends StatelessWidget {
             child: const Icon(Icons.check_rounded, color: Colors.white, size: 32),
           ),
           const SizedBox(height: 14),
-          Text(stories ? 'حُفظت ${kitImages(count)} في صورك' : 'تم نسخ النص، الصقه في $name',
+          Text(
+              stories
+                  ? 'حُفظت ${kitImages(count)} في صورك'
+                  : savedTitle
+                      ? 'حُفظت الصورة في صورك، ونُسخ النص'
+                      : 'تم نسخ النص، الصقه في $name',
               textAlign: TextAlign.center, style: _t(19, FontWeight.w900, context.col.ink0, h: 1.35)),
           const SizedBox(height: 6),
           Text(stories ? '$name يستقبل قصة واحدة من التطبيقات الأخرى، فانشر القصص من صورك' : '$name لا يستقبل النص من التطبيقات الأخرى',
@@ -2661,7 +2683,9 @@ class _AppStep extends StatelessWidget {
             step(2, 'اضغط «التالي»، ثم اضغط مطولاً في خانة الوصف'),
             step(3, 'اختر «لصق»'),
           ] else ...[
-          step(1, tiktok
+          step(1, savedTitle && tiktok
+              ? 'اضغط «+» ثم «تحميل»، واختر الصورة'
+              : tiktok
               ? (count == 1 ? 'اضغط «+» ثم «تحميل»، واختر الصورة (حُفظت في صورك)' : 'اضغط «+» ثم «تحميل»، واختر الصور (حُفظت في صورك)')
               : (count == 1 ? 'اختر الصورة في إنستغرام (حُفظت في صورك)' : 'اختر الصور في إنستغرام (حُفظت في صورك)')),
           step(2, 'اضغط مطولاً في خانة الوصف'),

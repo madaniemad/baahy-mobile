@@ -1875,6 +1875,180 @@ Future<void> _showSettings(BuildContext context, WidgetRef ref, BizMember m) asy
   );
 }
 
+/// «صور جاهزة للنشر» (board share round 3, Emad 29 Dec 2026: «all channel options, nothing default»): the picture's six
+/// equal choices, each app once, nothing preselected.
+class _PictureChannels extends StatelessWidget {
+  final bool busy;
+  final ValueChanged<String> onPick; // whatsapp | instagram | facebook | tiktok | other | save
+  const _PictureChannels({required this.busy, required this.onPick});
+
+  Widget _one(String key, String label, Widget icon) => Expanded(
+        child: GestureDetector(
+          onTap: busy ? null : () => onPick(key),
+          behavior: HitTestBehavior.opaque,
+          child: Opacity(
+            opacity: busy ? 0.5 : 1,
+            child: Column(children: [
+              Container(
+                width: 58,
+                height: 58,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: icon,
+              ),
+              const SizedBox(height: 7),
+              Text(label, maxLines: 1, style: _t(13.5, FontWeight.w600, Colors.white)),
+            ]),
+          ),
+        ),
+      );
+
+  static Widget _logo(String name, Color c) => Image.asset('assets/images/share_$name.png', width: 28, height: 28, color: c);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('شارك الصورة في', style: _t(14.5, FontWeight.w600, const Color(0xCCFFFFFF))),
+          const SizedBox(height: 12),
+          Row(children: [
+            _one('whatsapp', 'واتساب', _logo('whatsapp', const Color(0xFF25A35A))),
+            _one('instagram', 'ستوري إنستغرام', _logo('instagram', const Color(0xFFD1309A))),
+            _one('facebook', 'فيسبوك', _logo('facebook', const Color(0xFF1877F2))),
+          ]),
+          const SizedBox(height: 16),
+          Row(children: [
+            _one('tiktok', 'تيك توك', _logo('tiktok', const Color(0xFF111111))),
+            _one('other', 'تطبيق آخر', const Icon(Icons.ios_share_rounded, size: 26, color: Color(0xFF1B1F24))),
+            _one('save', 'حفظ في الصور', const Icon(Icons.download_rounded, size: 28, color: Color(0xFF1B1F24))),
+          ]),
+        ]),
+      );
+}
+
+/// Sends the picture [file] where she picked (board share round 3). The text is copied first: apps that drop it
+/// (Instagram, Facebook, TikTok) get it pasted. [post] = Facebook's 4:5 post picture, fetched when she picks «منشور»
+/// (null = the 9:16 picture is posted).
+Future<void> _sendPicture(BuildContext context, String ch, String file, String caption,
+    {int? productId, Future<String?> Function()? post}) async {
+  XFile x(String f) => XFile(f, mimeType: _kitMime(f));
+  Future<void> menu(String f) =>
+      SharePlus.instance.share(ShareParams(files: [x(f)], text: caption, sharePositionOrigin: _kitOrigin(context)));
+  await Clipboard.setData(ClipboardData(text: caption));
+  if (!context.mounted) return;
+  switch (ch) {
+    case 'whatsapp':
+      BizApi.shared('whatsapp', productId: productId);
+      if (await DirectShare.send('whatsapp', [file], caption)) return;
+      // iPhone: WhatsApp keeps the picture but drops the text, which is on the clipboard.
+      if (Platform.isIOS && context.mounted) _kitToast(context, 'النص منسوخ، الصقه في واتساب');
+      await menu(file);
+    case 'instagram':
+      BizApi.shared('instagram', productId: productId);
+      if (await DirectShare.story('instagram', file, text: caption)) return;
+      if (!context.mounted) return;
+      // No story editor reachable: the picture goes to Photos and the steps show.
+      if (await _kitToPhotos([file])) {
+        if (context.mounted) await showDialog(context: context, builder: (_) => const _AppStep(app: 'instagram', count: 1));
+      } else {
+        await menu(file);
+      }
+    case 'facebook':
+      final kind = await showModalBottomSheet<String>(
+          context: context,
+          useRootNavigator: true,
+          backgroundColor: context.col.surface,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+          builder: (_) => const _FacebookKind());
+      if (kind == null || !context.mounted) return;
+      if (kind == 'story') {
+        BizApi.shared('facebook', productId: productId);
+        if (await DirectShare.story('facebook', file, text: caption)) return;
+        if (context.mounted) await menu(file);
+        return;
+      }
+      BizApi.shared('facebook_post', productId: productId);
+      final f = (post == null ? null : await post()) ?? file;
+      if (!context.mounted) return;
+      _kitToast(context, 'تم نسخ النص، الصقه في المنشور');
+      if (await DirectShare.facebookPost([f]) || await DirectShare.send('facebook', [f], caption)) return;
+      if (context.mounted) await menu(f);
+    case 'tiktok':
+      BizApi.shared('tiktok', productId: productId);
+      if (await _kitToPhotos([file])) {
+        if (context.mounted) {
+          await showDialog(context: context, builder: (_) => const _AppStep(app: 'tiktok', count: 1, savedTitle: true));
+        }
+      } else if (context.mounted) {
+        _kitToast(context, 'اسمح لباهي بحفظ الصور من إعدادات الهاتف، أو استخدم «تطبيق آخر» بدلاً من ذلك');
+      }
+    case 'save':
+      BizApi.shared('save', productId: productId);
+      final ok = await _kitToPhotos([file]);
+      if (context.mounted) _kitToast(context, ok ? 'تم حفظ الصورة في صورك' : 'اسمح لباهي بحفظ الصور من إعدادات الهاتف');
+    default: // other: the phone's share menu, WITH the picture
+      BizApi.shared('share', productId: productId);
+      await menu(file);
+  }
+}
+
+/// Board share 2B: Facebook takes a story (the 9:16 picture) or a post (the 4:5 picture with the text and link).
+class _FacebookKind extends StatelessWidget {
+  const _FacebookKind();
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String key, IconData icon, String title, String sub) => InkWell(
+          onTap: () => Navigator.pop(context, key),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.col.border))),
+            child: Row(children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                    color: const Color(0xFFE7F0FE).withValues(alpha: context.isDark ? 0.15 : 1), borderRadius: BorderRadius.circular(12)),
+                child: Icon(icon, color: const Color(0xFF1877F2), size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: _t(16, FontWeight.w800, context.col.ink0)),
+                  Text(sub, style: _t(13, FontWeight.w500, context.col.ink2)),
+                ]),
+              ),
+              Icon(Icons.chevron_left_rounded, color: context.col.ink3),
+            ]),
+          ),
+        );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(
+              child: Container(
+                  width: 44, height: 5, decoration: BoxDecoration(color: context.col.border, borderRadius: BorderRadius.circular(9999)))),
+          const SizedBox(height: 14),
+          Text('انشر على فيسبوك', style: _t(20, FontWeight.w900, context.col.ink0)),
+          const SizedBox(height: 6),
+          row('story', Icons.smartphone_rounded, 'قصة', 'الصورة الطولية 9:16'),
+          row('post', Icons.image_outlined, 'منشور', 'الصورة 4:5 مع النص والرابط'),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 50,
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                  backgroundColor: context.col.surfaceSoft, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              child: Text('إلغاء', style: _t(15.5, FontWeight.w700, context.col.ink0)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class _PrimaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -2387,7 +2561,7 @@ class _ShareSheet extends ConsumerWidget {
 
   Future<void> _go(BuildContext context, BizHub hub, String format, _ShareItem? it) async {
     final m = hub.member!;
-    BizApi.shared(format, productId: it?.id);
+    if (format != 'pictures') BizApi.shared(format, productId: it?.id);
     switch (format) {
       case 'message':
         final text = _message(hub, it);
@@ -2485,9 +2659,11 @@ class _ShareSheet extends ConsumerWidget {
         const SizedBox(height: 16),
         _CodeCard(code: m.code, onCopied: () => BizApi.shared('code', productId: item?.id)),
         const SizedBox(height: 22),
-        Text('بطريقتك', style: _t(18, FontWeight.w800, context.col.ink0)),
+        // Board share round 3 (Emad 29 Dec 2026): no app buttons on the sheet; her link first, then the pictures.
+        Text('شارك الرابط', style: _t(18, FontWeight.w800, context.col.ink0)),
         const SizedBox(height: 2),
-        Text('انشر كودك في محتواك بالطريقة التي تناسبك', style: _t(14, FontWeight.w500, context.col.ink2)),
+        Text(item != null ? 'الرابط يحمل كودك، فيفتح المنتج بخصم عميلك' : 'الرابط يحمل كودك، فيفتح باهي بخصم عميلك',
+            style: _t(14, FontWeight.w500, context.col.ink2)),
         const SizedBox(height: 12),
         Row(children: [
           _WayButton(
@@ -2508,56 +2684,13 @@ class _ShareSheet extends ConsumerWidget {
                 Clipboard.setData(ClipboardData(text: _link(m, item)));
                 _kitToast(context, 'تم نسخ الرابط');
               }),
-          const SizedBox(width: 10),
-          _WayButton(
-              icon: Icons.copy_rounded,
-              label: 'نسخ الكود',
-              onTap: () {
-                BizApi.shared('code', productId: item?.id);
-                Clipboard.setData(ClipboardData(text: m.code));
-                _kitToast(context, 'تم نسخ كودك ${m.code}');
-              }),
         ]),
         const SizedBox(height: 22),
-        Row(children: [
-          Expanded(child: Divider(color: context.col.border)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text('أو استخدم منشوراً جاهزاً (اختياري)', style: _t(13.5, FontWeight.w500, context.col.ink2)),
-          ),
-          Expanded(child: Divider(color: context.col.border)),
-        ]),
-        const SizedBox(height: 14),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _Format(
-              icon: Icons.donut_large_rounded,
-              bg: const Color(0xFFE6F8EC),
-              fg: const Color(0xFF25A35A),
-              label: 'حالة واتساب',
-              onTap: () => _go(context, hub, 'status', item)),
-          _Format(
-              icon: Icons.chat_bubble_outline_rounded,
-              bg: const Color(0xFFE6F8EC),
-              fg: const Color(0xFF25A35A),
-              label: 'رسالة واتساب',
-              onTap: () => _go(context, hub, 'message', item)),
-          _Format(
-              icon: Icons.camera_alt_outlined,
-              bg: const Color(0xFFFBE4F2),
-              fg: const Color(0xFFD1309A),
-              label: 'ستوري إنستغرام',
-              onTap: () => _go(context, hub, 'story', item)),
-          _Format(
-              icon: Icons.qr_code_2_rounded,
-              bg: context.col.border,
-              fg: context.col.ink0,
-              label: 'كود QR',
-              onTap: () => _go(context, hub, 'qr', item)),
-        ]),
+        Text('أو انشر صورة', style: _t(18, FontWeight.w800, context.col.ink0)),
+        const SizedBox(height: 12),
+        _PicturesEntry(item: item, code: m.code, link: _link(m, item), onTap: () => _go(context, hub, 'pictures', item)),
         if (picks.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Divider(color: context.col.border),
-          const SizedBox(height: 12),
+          const SizedBox(height: 22),
           Text('منتجات مقترحة للمشاركة اليوم', style: _t(18, FontWeight.w800, context.col.ink0)),
           const SizedBox(height: 12),
           // Board S6: four tiles across, the rest scroll.
@@ -2620,18 +2753,6 @@ class _ShareSheet extends ConsumerWidget {
             ),
           ),
         ],
-        if (item != null || picks.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 52,
-            child: OutlinedButton(
-              onPressed: () => _go(context, hub, 'status', null),
-              style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: context.col.border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-              child: Text('مشاركة بطاقة باهي العامة', style: _t(15.5, FontWeight.w800, context.col.ink0)),
-            ),
-          ),
-        ],
         const SizedBox(height: 12),
         Center(child: Text(_footnote(context, p), style: _t(11.5, FontWeight.w400, context.col.ink3))),
       ]),
@@ -2639,33 +2760,73 @@ class _ShareSheet extends ConsumerWidget {
   }
 }
 
-class _Format extends StatelessWidget {
-  final IconData icon;
-  final Color bg, fg;
-  final String label;
+/// Board share round 3: the sheet's one way into the pictures («صور جاهزة للنشر»).
+class _PicturesEntry extends ConsumerWidget {
+  final _ShareItem? item;
+  final String code, link;
   final VoidCallback onTap;
-  const _Format({required this.icon, required this.bg, required this.fg, required this.label, required this.onTap});
+  const _PicturesEntry({required this.item, required this.code, required this.link, required this.onTap});
+
+  Widget _thumb(BuildContext context, Widget child) => Container(
+        width: 36,
+        height: 64,
+        margin: const EdgeInsetsDirectional.only(end: 5),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: AppColors.cardImageBg, borderRadius: BorderRadius.circular(6), border: Border.all(color: context.col.border)),
+        child: IgnorePointer(child: child),
+      );
+
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Column(children: [
-            // Quieter than the «بطريقتك» buttons (board v2: the ready posts are the optional shortcut).
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(color: context.isDark ? bg.withValues(alpha: 0.15) : bg, borderRadius: BorderRadius.circular(15)),
-              child: Icon(icon, color: fg, size: 24),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final List<Widget> thumbs;
+    if (item != null) {
+      // From a product: its picture is that product's story.
+      thumbs = [
+        _thumb(
+            context,
+            CachedNetworkImage(
+                imageUrl: Product.resolveImageUrl(item!.image) ?? '',
+                fit: BoxFit.contain,
+                memCacheWidth: 150,
+                errorWidget: (_, __, ___) => const SizedBox.shrink())),
+      ];
+    } else {
+      // The three designs of the general card, drawn small (as the picture screen's own picker).
+      final d = ref.watch(kitDataProvider((kind: 'app', ref: null))).valueOrNull;
+      final cfg = ref.watch(appConfigProvider);
+      final a = d == null ? null : AdvData.of(d, cfg, code: code, link: link.isEmpty ? null : link);
+      thumbs = [
+        for (final st in AdvStyle.values.reversed)
+          _thumb(context, a == null ? const SizedBox.shrink() : FittedBox(fit: BoxFit.cover, child: SizedBox(width: 108, height: 192, child: BizAdvert(style: st, story: true, data: a)))),
+      ];
+    }
+    return Material(
+      color: context.col.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: context.col.border, width: 1.2)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            ...thumbs,
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('صور جاهزة للنشر', style: _t(16, FontWeight.w800, context.col.ink0)),
+                const SizedBox(height: 3),
+                Text('بكودك وكود QR، لواتساب وإنستغرام وفيسبوك وتيك توك', style: _t(13, FontWeight.w500, context.col.ink2, h: 1.45)),
+              ]),
             ),
-            const SizedBox(height: 7),
-            Text(label, textAlign: TextAlign.center, style: _t(12.5, FontWeight.w600, context.col.ink2, h: 1.3)),
+            Icon(Icons.chevron_left_rounded, color: context.col.ink3),
           ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
-/// Board v2: «كودك» + the code large in Manrope 800 + «اضغط للنسخ», a dashed tiffany card; a tap anywhere copies.
 class _CodeCard extends StatelessWidget {
   final String code;
   final VoidCallback onCopied;
@@ -2751,12 +2912,12 @@ class _WayButton extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 22, color: fg),
-              const SizedBox(height: 6),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _t(15, FontWeight.w800, fg))),
+          child: SizedBox(
+            height: 54,
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 21, color: fg),
+              const SizedBox(width: 8),
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: _t(15.5, FontWeight.w800, fg)))),
             ]),
           ),
         ),
@@ -2860,32 +3021,37 @@ class _BizCardScreenState extends State<BizCardScreen> {
     }
   }
 
-  Future<void> _share() async {
-    if (_asking) return;
+  /// The picture as a file: baahy.com's story when it drew one, else the card drawn here at 1080 px.
+  Future<File> _file() async {
+    if (_serverFile != null) return File(_serverFile!);
+    final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/baahy-${widget.code}-${DateTime.now().millisecondsSinceEpoch}.png');
+    await f.writeAsBytes(data!.buffer.asUint8List());
+    return f;
+  }
+
+  /// Facebook «منشور»: baahy.com's 4:5 picture of this product (null = the story is posted).
+  Future<String?> _post() async {
+    final id = widget.productId;
+    if (id == null) return null;
+    final dir = await getTemporaryDirectory();
+    final files = await kitServerPictures((kind: 'product', ref: '$id'),
+        fmt: 'post45', grid: 4, style: 'white', price: widget.price != null, name: false, dir: dir.path);
+    return files?.first;
+  }
+
+  Future<void> _share(String ch) async {
+    if (_asking || _busy) return;
     setState(() => _busy = true);
     try {
-      File f;
-      if (_serverFile != null) {
-        f = File(_serverFile!);
-      } else {
-        final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-        final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
-        final data = await img.toByteData(format: ui.ImageByteFormat.png);
-        final dir = await getTemporaryDirectory();
-        f = File('${dir.path}/baahy-${widget.code}-${DateTime.now().millisecondsSinceEpoch}.png');
-        await f.writeAsBytes(data!.buffer.asUint8List());
-      }
-      await Clipboard.setData(ClipboardData(text: widget.caption));
-      final direct = switch (widget.target) {
-        'instagram' => await DirectShare.story('instagram', f.path, text: widget.caption),
-        'whatsapp' => await DirectShare.send('whatsapp', [f.path], widget.caption),
-        _ => false,
-      };
-      if (direct) return;
-      await SharePlus.instance
-          .share(ShareParams(files: [XFile(f.path, mimeType: f.path.endsWith('.jpg') ? 'image/jpeg' : 'image/png')], text: widget.caption));
+      final f = await _file();
+      if (!mounted) return;
+      await _sendPicture(context, ch, f.path, widget.caption, productId: widget.productId, post: _post);
     } catch (_) {
-      await SharePlus.instance.share(ShareParams(text: widget.caption));
+      if (mounted) _kitToast(context, 'تعذّرت المشاركة، حاول مرة أخرى');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2914,7 +3080,12 @@ class _BizCardScreenState extends State<BizCardScreen> {
       ? _BizAdvertCardScreen(w: widget)
       : Scaffold(
         backgroundColor: const Color(0xFF1B1F24),
-        appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0),
+        appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            centerTitle: true,
+            title: Text('صور جاهزة للنشر', style: _t(17, FontWeight.w700, Colors.white))),
         body: SafeArea(
           child: Column(children: [
             Expanded(
@@ -2929,17 +3100,8 @@ class _BizCardScreenState extends State<BizCardScreen> {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: _PrimaryButton(
-                  label: switch (widget.target) {
-                    'instagram' => 'انشر في ستوري إنستغرام',
-                    'whatsapp' => 'شارك على واتساب',
-                    _ => 'مشاركة',
-                  },
-                  busy: _busy,
-                  onTap: _share),
-            ),
+            const SizedBox(height: 16),
+            _PictureChannels(busy: _busy || _asking, onPick: _share),
           ]),
         ),
       );

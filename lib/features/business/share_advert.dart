@@ -998,39 +998,44 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
     }();
   }
 
-  Future<void> _share(AdvData a, KitAdvert? picked) async {
-    final w = widget.w;
-    if (_adsBusy) return;
+  /// The picture as a file: the advert baahy.com drew (as picked), else the one drawn here at 1080 px.
+  Future<File> _file(AdvData a, KitAdvert? picked) async {
+    if (picked != null) return File(picked.file);
+    await advertPrecache(context, a);
+    // Photos that just arrived are laid out on the next frame.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
+    final dir = await getTemporaryDirectory();
+    // A neutral name (it shows when the file is shared).
+    final f = File('${dir.path}/advert-${widget.w.code}-${DateTime.now().millisecondsSinceEpoch}.png');
+    await f.writeAsBytes(data!.buffer.asUint8List());
+    return f;
+  }
+
+  /// Facebook «منشور»: baahy.com's 4:5 advert in the picked design (null = the story is posted).
+  Future<String?> _post(KitAdvert? picked) async {
+    final dir = await getTemporaryDirectory();
+    final posts = await kitServerAdverts(fmt: 'post45', style: 'white', dir: dir.path);
+    if (posts == null || posts.isEmpty) return null;
+    for (final p in posts) {
+      if (picked != null && p.id == picked.id) return p.file;
+    }
+    return posts.first.file;
+  }
+
+  Future<void> _share(AdvData a, KitAdvert? picked, String ch) async {
+    if (_adsBusy || _busy) return;
     setState(() => _busy = true);
     try {
-      File f;
-      if (picked != null) {
-        f = File(picked.file);
-      } else {
-        await advertPrecache(context, a);
-        // Photos that just arrived are laid out on the next frame.
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-        await WidgetsBinding.instance.endOfFrame;
-        final boundary = _key.currentContext!.findRenderObject() as RenderRepaintBoundary;
-        final img = await boundary.toImage(pixelRatio: 1080 / boundary.size.width);
-        final data = await img.toByteData(format: ui.ImageByteFormat.png);
-        img.dispose();
-        final dir = await getTemporaryDirectory();
-        // A neutral name (it shows when the file is shared).
-        f = File('${dir.path}/advert-${w.code}-${DateTime.now().millisecondsSinceEpoch}.png');
-        await f.writeAsBytes(data!.buffer.asUint8List());
-      }
-      await Clipboard.setData(ClipboardData(text: w.caption));
-      final direct = switch (w.target) {
-        'instagram' => await DirectShare.story('instagram', f.path, text: w.caption),
-        'whatsapp' => await DirectShare.send('whatsapp', [f.path], w.caption),
-        _ => false,
-      };
-      if (direct) return;
-      await SharePlus.instance
-          .share(ShareParams(files: [XFile(f.path, mimeType: f.path.endsWith('.jpg') ? 'image/jpeg' : 'image/png')], text: w.caption));
+      final f = await _file(a, picked);
+      if (!mounted) return;
+      await _sendPicture(context, ch, f.path, widget.w.caption, post: () => _post(picked));
     } catch (_) {
-      await SharePlus.instance.share(ShareParams(text: w.caption));
+      if (mounted) _kitToast(context, 'تعذّرت المشاركة، حاول مرة أخرى');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1055,7 +1060,12 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
     final picked = ads == null ? null : advPicked(ads, ref.watch(advPickProvider));
     return Scaffold(
       backgroundColor: const Color(0xFF1B1F24),
-      appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0),
+      appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: true,
+          title: Text('صور جاهزة للنشر', style: _t(17, FontWeight.w700, Colors.white))),
       body: SafeArea(
         child: a == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -1080,17 +1090,8 @@ class _BizAdvertCardScreenState extends ConsumerState<_BizAdvertCardScreen> {
                       ads: ads, value: picked.id, story: true, dark: true, onPick: (id) => ref.read(advPickProvider.notifier).set(id))
                 else
                   AdvStylePicker(value: style, story: true, data: a, dark: true, onPick: (s) => ref.read(advStyleProvider.notifier).set(s)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                  child: _PrimaryButton(
-                      label: switch (w.target) {
-                        'instagram' => 'انشر في ستوري إنستغرام',
-                        'whatsapp' => 'شارك على واتساب',
-                        _ => 'مشاركة',
-                      },
-                      busy: _busy,
-                      onTap: () => _share(a, picked)),
-                ),
+                const SizedBox(height: 16),
+                _PictureChannels(busy: _busy || _adsBusy, onPick: (ch) => _share(a, picked, ch)),
               ]),
       ),
     );
