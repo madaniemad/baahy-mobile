@@ -33,12 +33,16 @@ class _CityLabel extends ConsumerWidget {
           : (cities.firstWhere((c) => c.ar == cityAr, orElse: () => CityEntry(ar: cityAr, en: cityAr)).en);
     }
 
+    // The whole strip up to the bell, at the full header height, takes the tap: it used to react only on the
+    // letters and icons, too small to hit on a phone (Emad, 31 Dec 2026).
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => pin != null
           ? changeDeliveryPinFromHome(context, ref)
           : fromAddress
               ? safePush(context, '/addresses')
               : safePush(context, '/city'),
+      child: SizedBox(height: 28, child: Align(alignment: AlignmentDirectional.centerStart, // 28 = the toolbar height
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(
           pin == null && fromAddress ? Icons.home_outlined : Icons.location_on_outlined,
@@ -55,7 +59,7 @@ class _CityLabel extends ConsumerWidget {
         ),
         const SizedBox(width: 2),
         Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: labelColor.withValues(alpha: 0.7)),
-      ]),
+      ]))),
     );
   }
 }

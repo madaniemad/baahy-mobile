@@ -186,8 +186,7 @@ class HomeScreen extends ConsumerWidget {
                 // 8 on the bell side (the bell carries its own 32pt box).
                 padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
                 child: Row(children: [
-                  const _CityLabel(),
-                  const Spacer(),
+                  const Expanded(child: _CityLabel()),
                   // While a campaign runs Wishlist leaves the bottom bar and takes the bell's place
                   // (Emad, 2026-11-16); notifications stay in Account (bell + menu row with count).
                   ref.watch(currentCampaignProvider.select((c) => c != null && !c.hasEnded))
