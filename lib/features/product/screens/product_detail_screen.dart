@@ -965,7 +965,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 const SizedBox(height: 12),
                               ],
                               if (product.variations.isNotEmpty) ...[
-                                _VariationPicker(
+                                VariationPicker(
                                   product: product,
                                   selections: _selections,
                                   onChanged: (type, value) {

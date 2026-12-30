@@ -904,4 +904,63 @@ Account Termination: We reserve the right to suspend any account that violates t
   String get campaignEnded          => isAr ? 'انتهت هذه العروض'          : 'These deals have ended';
   String get campaignEndedSub       => isAr ? 'تابع الصفحة الرئيسية لتعرف العروض القادمة.' : 'Keep an eye on the home page for the next deals.';
   String get backToHome             => isAr ? 'العودة للرئيسية'           : 'Back to home';
+
+  // ── «اختر البديل»: exchange with a chosen replacement (Emad 30 Dec 2026, board app-design-2026-12-30-exchange) ──
+  String get exReasonTitle          => isAr ? 'ما سبب الاستبدال؟'          : 'Reason for exchange?';
+  String get exPickTitle            => isAr ? 'اختر البديل'                 : 'Choose the replacement';
+  String exPickSub(String? paid)    => isAr ? 'أي منتج من باهي بالمقاس واللون الذي تريده، ويُحتسب لك ما دفعته${paid == null ? '' : ' ($paid د.ل)'}.'
+                                            : 'Any Baahy product in the size and colour you want; what you paid${paid == null ? '' : ' ($paid LYD)'} counts towards it.';
+  String get exReplacement          => isAr ? 'البديل'                      : 'Replacement';
+  String get exChange               => isAr ? 'تغيير'                       : 'Change';
+  String exStripTitle(String name)  => isAr ? 'استبدال: $name'              : 'Exchange: $name';
+  String get exReturnedValue        => isAr ? 'قيمة المنتج المُعاد'          : 'Returned item value';
+  String get exOnlyReachable        => isAr ? 'تظهر المنتجات المتوفرة التي تصل إلى موقعك فقط.' : 'Only products in stock that deliver to your location are shown.';
+  String get exDepartments          => isAr ? 'الأقسام'                     : 'Departments';
+  String get exAll                  => isAr ? 'الكل'                        : 'All';
+  String exSearchIn(String name)    => isAr ? 'ابحث في $name'               : 'Search in $name';
+  String get exSearchAll            => isAr ? 'ابحث في منتجات باهي'         : 'Search Baahy products';
+  String get exNoProducts           => isAr ? 'لا توجد منتجات متوفرة هنا تصل إلى موقعك.' : 'No products here deliver to your location.';
+  String exReturnedSize(String l)   => isAr ? 'مقاس المنتج المُعاد: $l'     : 'Returned item: $l';
+  String get exChooseThis           => isAr ? 'اختيار هذا البديل'           : 'Choose this replacement';
+  String get exViewDetails          => isAr ? 'عرض تفاصيل المنتج'           : 'View product details';
+  String get exPickOption           => isAr ? 'اختر المقاس واللون أولاً'     : 'Choose the size and colour first';
+  String get exSummaryTitle         => isAr ? 'ملخص الاستبدال'              : 'Exchange summary';
+  String get exGoesBack             => isAr ? 'يعود إلى البائع'             : 'Goes back to the seller';
+  String get exYouGet               => isAr ? 'يصلك'                        : 'You receive';
+  String get exTodayPrice           => isAr ? 'سعر اليوم'                   : "Today's price";
+  String get exTripFee              => isAr ? 'رسوم رحلة الاستبدال'          : 'Exchange trip fee';
+  String get exTripFeeNote          => isAr ? 'لأن سبب الاستبدال اختيارك. يأتي السائق مرة واحدة للمنتجين.' : 'Because the exchange is your choice. The driver comes once for both items.';
+  String get exNoFee                => isAr ? 'بدون رسوم'                   : 'No fee';
+  String get exNoFeeWrong           => isAr ? 'لأن المنتج وصلك خاطئاً.'      : 'Because you received the wrong item.';
+  String get exNoFeeOurs            => isAr ? 'لأن المشكلة من جهتنا.'        : 'Because the problem is on our side.';
+  String get exDueTitle             => isAr ? 'الفرق المطلوب دفعه'          : 'Difference to pay';
+  String get exPayHow               => isAr ? 'طريقة دفع الفرق'             : 'How to pay the difference';
+  String exPayCod(String n)         => isAr ? 'تدفع $n د.ل للسائق عند التسليم.' : 'You pay $n LYD to the driver on delivery.';
+  String exPayWallet(String n)      => isAr ? 'يُخصم $n د.ل من محفظتك.'     : '$n LYD is taken from your wallet.';
+  String get exPayOnline            => isAr ? 'تدفع الفرق فقط، ثم يُرسَل طلب الاستبدال.' : 'You pay only the difference, then the exchange is sent.';
+  String exPayButton(String n)      => isAr ? 'ادفع $n د.ل'                 : 'Pay $n LYD';
+  String get exSend                 => isAr ? 'إرسال طلب الاستبدال'         : 'Send exchange request';
+  String get exNoDiff               => isAr ? 'لا يوجد فرق'                 : 'No difference';
+  String get exNoDiffSub            => isAr ? 'سعر البديل يساوي ما دفعته، فلا تدفع شيئاً.' : 'The replacement costs what you paid, so you pay nothing.';
+  String get exToWallet             => isAr ? 'الفرق يُضاف إلى محفظتك'       : 'The difference goes to your wallet';
+  String get exToWalletSub          => isAr ? 'يُضاف بعد أن يستلم السائق المنتج المُعاد.' : 'Added once the driver collects the returned item.';
+  String get exWalletShort          => isAr ? 'رصيد المحفظة لا يكفي لدفع الفرق.' : 'Your wallet balance does not cover the difference.';
+  String get exSentTitle            => isAr ? 'تم إرسال طلب الاستبدال'      : 'Exchange request sent';
+  String get exSentBody             => isAr ? 'أرسلنا طلب البديل إلى البائع. يُحضره السائق خلال 24 ساعة من تأكيد البائع، ويستلم المنتج المُعاد في الزيارة نفسها.'
+                                            : 'Your replacement order went to the seller. The driver brings it within 24 hours of the seller confirming it, and collects the returned item on the same visit.';
+  String get exAwaitTitle           => isAr ? 'بانتظار التحويل'             : 'Waiting for your transfer';
+  String exAwaitBody(String n)      => isAr ? 'يُرسَل طلب البديل إلى البائع فور تأكيد تحويل $n د.ل إلى محفظتك.' : 'Your replacement order goes to the seller as soon as your $n LYD transfer to your wallet is confirmed.';
+  String get exFailedBody           => isAr ? 'تعذّر إرسال البديل الذي اخترته. سيتواصل معك فريقنا لاختيار بديل آخر.' : 'The replacement you chose could not be sent. Our team will contact you to choose another.';
+  String get exAtDoor               => isAr ? 'عند وصول السائق'             : 'When the driver arrives';
+  String get exStep1                => isAr ? 'تُسلّم السائق المنتج المُعاد أولاً' : 'You hand the driver the returned item first';
+  String get exStep1Sub             => isAr ? 'بحالته الأصلية مع العبوة'      : 'In its original condition, with the packaging';
+  String get exStep2                => isAr ? 'ثم يُسلّمك البديل'            : 'Then he hands you the replacement';
+  String exDiffLine(String n)       => isAr ? 'الفرق: $n د.ل'               : 'Difference: $n LYD';
+  String get exDiffAtDoor           => isAr ? 'تدفعه للسائق عند التسليم'     : 'You pay it to the driver on delivery';
+  String get exDiffPaidWallet       => isAr ? 'مدفوع من محفظتك'             : 'Paid from your wallet';
+  String exDiffPaidBy(String m)     => isAr ? 'مدفوع عبر $m'                : 'Paid by $m';
+  String exToWalletLine(String n)   => isAr ? 'يُضاف $n د.ل إلى محفظتك بعد استلام المنتج المُعاد' : '$n LYD goes to your wallet after the returned item is collected';
+  String get exPaidToWallet         => isAr ? 'تمت إضافة المبلغ إلى محفظتك.' : 'The amount was added to your wallet.';
+  String exPolicyLeft(String d, String date) => isAr ? 'متبقٍ $d للاستبدال — ينتهي $date' : '$d left to exchange — deadline $date';
+  String exPolicyLast(String date)  => isAr ? 'آخر يوم للاستبدال — ينتهي $date' : 'Last day to exchange — expires $date';
 }

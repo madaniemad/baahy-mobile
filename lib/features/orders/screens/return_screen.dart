@@ -15,6 +15,10 @@ import '../../../shared/widgets/personal_items_note.dart';
 import '../../../core/models/order.dart' show parsePersonalItem;
 import '../../../core/models/product.dart' show kPersonalItemNoteAr, kPersonalItemNoteEn;
 import 'package:sentry_flutter/sentry_flutter.dart';
+import '../../../core/providers/app_config_provider.dart';
+import '../../../core/utils/navigation.dart';
+import '../../wallet/screens/wallet_screen.dart' show showWalletTopUp;
+import 'exchange_pick_screen.dart';
 
 double _d(dynamic v) {
   if (v is num) return v.toDouble();
@@ -187,6 +191,287 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
     }
   }
 
+  // «اختر البديل» (Emad 30 Dec 2026): with «استبدال» she picks the replacement for each line here, sees what it
+  // costs against what she paid (POST /returns/exchange-quote), and how she pays a difference. On send the server
+  // places the replacement order at once: no staff review.
+  final Map<int, ExchangePickResult> _picks = {};
+  Map<String, dynamic>? _exQuote;
+  bool _exQuoting = false;
+  String? _exError;
+  int _exSeq = 0;
+  String _exPay = 'cash_on_delivery'; // preselected (Emad 30 Dec 2026, rule 6)
+  Map<String, dynamic>? _exDone; // what the server said after sending, for the done screen
+  String? _exPaidBy; // the online method the difference was paid with
+  double _exDue = 0, _exToWallet = 0;
+
+  bool get _isExchange => _exchangeAllowed && _resolution == 'exchange' && !_personalSelected;
+
+  List<Map<String, dynamic>> get _selectedLines =>
+      _items.where((i) => (_selected[i['id'] as int? ?? 0] ?? 0) > 0).toList();
+
+  bool get _allPicked => _selectedLines.isNotEmpty && _selectedLines.every((i) => _picks.containsKey(i['id'] as int? ?? 0));
+
+  /// What she paid for a line, from the server's quote (coupons and discounts spread over the order); null until
+  /// there is one: the list price would overstate it.
+  double? _paidFor(Map<String, dynamic> item) {
+    final id = item['id'] as int? ?? 0;
+    final row = ((_exQuote?['rows'] as List?) ?? const []).cast<Map>().where((r) => r['order_item_id'] == id).firstOrNull;
+    return row == null ? null : _d(row['paid']);
+  }
+
+  Future<void> _fetchExQuote() async {
+    final seq = ++_exSeq;
+    if (!_isExchange || _reasonKey == null || !_allPicked) {
+      setState(() { _exQuote = null; _exError = null; _exQuoting = false; });
+      return;
+    }
+    setState(() { _exQuoting = true; _exError = null; });
+    try {
+      final res = await ApiClient.instance.dio.post('/returns/exchange-quote', data: {
+        'order_id': widget.orderId,
+        'reason_key': _reasonKey,
+        'items': [
+          for (final i in _selectedLines)
+            {
+              'order_item_id': i['id'],
+              'qty_returned': _selected[i['id'] as int? ?? 0],
+              'product_id': _picks[i['id'] as int? ?? 0]!.product.id,
+              'variation_id': _picks[i['id'] as int? ?? 0]!.variation?.id,
+            }
+        ],
+      });
+      if (!mounted || seq != _exSeq) return;
+      setState(() { _exQuote = Map<String, dynamic>.from(res.data['data'] as Map); _exQuoting = false; });
+    } catch (e, st) {
+      if (!mounted || seq != _exSeq) return;
+      String? msg;
+      if (e is DioException && e.response?.data is Map) msg = (e.response!.data as Map)['message']?.toString();
+      if (msg == null) Sentry.captureException(e, stackTrace: st);
+      setState(() { _exQuote = null; _exQuoting = false; _exError = msg ?? (context.isAr ? 'حدث خطأ، حاول مجدداً' : 'Error, please try again'); });
+    }
+  }
+
+  Future<void> _openPick(Map<String, dynamic> item) async {
+    final id = item['id'] as int? ?? 0;
+    final name = (context.isAr && (item['product_name_ar']?.toString().isNotEmpty ?? false))
+        ? item['product_name_ar'].toString()
+        : (item['product_name'] ?? item['name'] ?? '').toString().split('\n').first;
+    final r = await safePush<ExchangePickResult>(context, '/returns/exchange-pick',
+        extra: ExchangePickArgs(
+          categoryId: (item['category_id'] as num?)?.toInt(),
+          returnedName: name,
+          returnedLabel: item['variation_label']?.toString(),
+          paid: _paidFor(item),
+        ));
+    if (r == null || !mounted) return;
+    setState(() => _picks[id] = r);
+    _fetchExQuote();
+  }
+
+  String _m(double n) => '${fmtPrice(n)} ${context.s.lydUnit}';
+
+  /// Board 01: one row per returned line. Not chosen = the dashed «اختر البديل» row; chosen = «البديل» · «تغيير».
+  Widget _exchangePicks() {
+    final s = context.s;
+    final col = context.col;
+    TextStyle st(double size, FontWeight w, Color c) =>
+        TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'], fontSize: size, fontWeight: w, color: c, height: 1.4);
+    return Column(children: [
+      for (final item in _selectedLines) () {
+        final id = item['id'] as int? ?? 0;
+        final p = _picks[id];
+        if (p == null) {
+          return GestureDetector(
+            onTap: () => _openPick(item),
+            child: CustomPaint(
+              painter: _DashedBorder(color: AppColors.primary),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.exPickTitle, style: st(14.5, FontWeight.w800, col.ink0)),
+                      const SizedBox(height: 2),
+                      Text(s.exPickSub(_paidFor(item) == null ? null : fmtPrice(_paidFor(item)!)), style: st(12, FontWeight.w500, col.ink2)),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(12)),
+                    child: Text(s.exPickTitle, style: st(12.5, FontWeight.w800, Colors.white)),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        }
+        final img = p.image;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: col.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: col.border),
+          ),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 52, height: 52,
+                child: img != null
+                    ? OptimizedNetworkImage(url: img, fit: BoxFit.cover, memCacheWidth: 120, variantWidth: 400)
+                    : Container(color: col.surfaceSoft),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.exReplacement, style: st(11.5, FontWeight.w600, col.ink3)),
+                Text(context.isAr && p.product.nameAr.isNotEmpty ? p.product.nameAr : p.product.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: st(13.5, FontWeight.w700, col.ink0)),
+                Text([if (p.optionLabel.isNotEmpty) '\u2067${p.optionLabel}\u2069', '\u2067${_m(p.unitPrice)}\u2069'].join(' · '),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: st(12, FontWeight.w500, col.ink2)),
+              ]),
+            ),
+            TextButton(
+              onPressed: () => _openPick(item),
+              child: Text(s.exChange, style: st(13, FontWeight.w700, AppColors.teal700)),
+            ),
+          ]),
+        );
+      }(),
+    ]);
+  }
+
+  /// Boards 04–07: what goes back, what comes, the trip fee, and the difference (to pay, none, or to her wallet).
+  Widget? _exchangeSummary() {
+    if (!_allPicked || _reasonKey == null) return null;
+    final s = context.s;
+    final col = context.col;
+    TextStyle st(double size, FontWeight w, Color c) =>
+        TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'], fontSize: size, fontWeight: w, color: c, height: 1.4);
+    if (_exError != null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.danger.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+        ),
+        child: Text(_exError!, style: st(13, FontWeight.w600, AppColors.danger)),
+      );
+    }
+    final q = _exQuote;
+    if (q == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+      );
+    }
+    final rows = ((q['rows'] as List?) ?? const []).cast<Map>();
+    final fee = _d(q['fee']);
+    final due = _d(q['due']);
+    final toWallet = _d(q['to_wallet']);
+    Widget line(String title, String sub, String amount, {Color? amountColor, String? note}) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: st(13.5, FontWeight.w700, col.ink0)),
+                if (sub.isNotEmpty) Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: st(12, FontWeight.w500, col.ink2)),
+                if (note != null) Text(note, style: st(11.5, FontWeight.w500, col.ink3)),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Text(amount, style: st(13.5, FontWeight.w700, amountColor ?? col.ink0)),
+          ]),
+        );
+    return AnimatedOpacity(
+      opacity: _exQuoting ? 0.5 : 1,
+      duration: const Duration(milliseconds: 150),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.6)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(s.exSummaryTitle, style: st(14.5, FontWeight.w800, col.ink0)),
+            const SizedBox(height: 10),
+            for (final r in rows) ...[
+              line(s.exGoesBack, '${r['returned_name'] ?? ''}${(r['qty'] ?? 1) > 1 ? ' ×${r['qty']}' : ''}',
+                  '− ${_m(_d(r['paid']))}', note: s.exReturnedValue),
+              line(s.exYouGet, [r['name'] ?? '', if ((r['label'] ?? '').toString().isNotEmpty) r['label']].join(' · '),
+                  _m(_d(r['total'])), note: s.exTodayPrice),
+            ],
+            if (fee > 0)
+              line(s.exTripFee, '', _m(fee), note: s.exTripFeeNote)
+            else
+              line(s.exTripFee, '', s.exNoFee, note: _reasonKey == 'wrong_item' ? s.exNoFeeWrong : s.exNoFeeOurs),
+            Divider(height: 14, color: AppColors.primary.withValues(alpha: 0.35)),
+            if (due > 0)
+              Row(children: [
+                Expanded(child: Text(s.exDueTitle, style: st(14, FontWeight.w800, col.ink0))),
+                Text(_m(due), style: st(15, FontWeight.w800, col.ink0)),
+              ])
+            else if (toWallet > 0) ...[
+              Row(children: [
+                Expanded(child: Text(s.exToWallet, style: st(14, FontWeight.w800, col.ink0))),
+                Text(_m(toWallet), style: st(15, FontWeight.w800, col.ink0)),
+              ]),
+              Text(s.exToWalletSub, style: st(11.5, FontWeight.w500, col.ink3)),
+            ] else
+              Row(children: [
+                const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(s.exNoDiff, style: st(14, FontWeight.w800, col.ink0)),
+                    Text(s.exNoDiffSub, style: st(12, FontWeight.w500, col.ink2)),
+                  ]),
+                ),
+              ]),
+          ]),
+        ),
+        if (due > 0) ...[
+          const SizedBox(height: 16),
+          Text(s.exPayHow, style: st(15, FontWeight.w700, col.ink0)),
+          const SizedBox(height: 10),
+          _ExPayCards(
+            selected: _exPay,
+            due: due,
+            walletBalance: _d(q['wallet_balance']),
+            onChanged: (m) => setState(() => _exPay = m),
+            onTopUp: () => safePush(context, '/wallet').then((_) { if (mounted) _fetchExQuote(); }),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  String? _exCaption() {
+    final q = _exQuote;
+    if (q == null || !_allPicked) return null;
+    final due = _d(q['due']);
+    if (due <= 0) return null;
+    if (_exPay == 'cash_on_delivery') return context.s.exPayCod(fmtPrice(due));
+    if (_exPay == 'wallet') return context.s.exPayWallet(fmtPrice(due));
+    return context.s.exPayOnline;
+  }
+
+  String _exButton() {
+    final q = _exQuote;
+    final due = q == null ? 0.0 : _d(q['due']);
+    if (due > 0 && _exPay != 'cash_on_delivery' && _exPay != 'wallet') return context.s.exPayButton(fmtPrice(due));
+    return context.s.exSend;
+  }
+
   // Populated from order data
   double _shippingCost = 0.0;
   List<Map<String, dynamic>> _items = [];
@@ -275,6 +560,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
         .map((e) => {'order_item_id': e.key, 'qty_returned': e.value})
         .toList();
     if (items.isEmpty) return;
+    if (_isExchange) return _submitExchange(items);
     setState(() => _loading = true);
     try {
       final formData = FormData();
@@ -323,6 +609,90 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(msg, style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal']))));
+    }
+  }
+
+  /// The exchange with her replacement (board 04–08). Online: the difference is paid first as a wallet top-up of that
+  /// amount, then the exchange is sent paid from the wallet; nothing is created if she gives up on the payment. A bank
+  /// transfer is not instant: the exchange is saved first and the server sends it when the transfer is credited.
+  Future<void> _submitExchange(List<Map<String, dynamic>> items) async {
+    final q = _exQuote;
+    if (!_allPicked || q == null || _exQuoting) return;
+    final due = _d(q['due']);
+    var pay = due > 0 ? _exPay : 'cash_on_delivery';
+    final s = context.s;
+    void snack(String m) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(m, style: const TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal']))));
+    if (pay == 'wallet' && _d(q['wallet_balance']) + 0.004 < due) {
+      snack(s.exWalletShort);
+      return;
+    }
+    final minTopup = ref.read(appConfigProvider).minWalletTopup;
+    // Whole dinars (the top-up field takes digits only); a few dirhams over stay in her wallet.
+    final topUp = (due < minTopup ? minTopup : due).ceilToDouble();
+    String? paidBy;
+    if (due > 0 && pay != 'cash_on_delivery' && pay != 'wallet' && pay != 'lypay') {
+      final r = await showWalletTopUp(context, amount: topUp, method: pay);
+      if (r == null || !mounted) return;
+      paidBy = pay;
+      // Paid: sent at once from the wallet. Not confirmed yet: saved as waiting, sent when the money lands.
+      if (r == 'paid') pay = 'wallet';
+    }
+    setState(() => _loading = true);
+    try {
+      final formData = FormData();
+      formData.fields.add(MapEntry('order_id', widget.orderId.toString()));
+      formData.fields.add(MapEntry('reason_key', _reasonKey!));
+      formData.fields.add(const MapEntry('resolution', 'exchange'));
+      formData.fields.add(MapEntry('description', _notesCtrl.text.trim()));
+      for (var i = 0; i < items.length; i++) {
+        final id = items[i]['order_item_id'] as int;
+        formData.fields.add(MapEntry('items[$i][order_item_id]', '$id'));
+        formData.fields.add(MapEntry('items[$i][qty_returned]', items[i]['qty_returned'].toString()));
+        final p = _picks[id]!;
+        formData.fields.add(MapEntry('exchange_items[$i][order_item_id]', '$id'));
+        formData.fields.add(MapEntry('exchange_items[$i][product_id]', '${p.product.id}'));
+        if (p.variation != null) formData.fields.add(MapEntry('exchange_items[$i][variation_id]', '${p.variation!.id}'));
+      }
+      formData.fields.add(MapEntry('exchange_pay', pay));
+      if (_images.isNotEmpty) {
+        final files = await Future.wait(_images.map((f) async => MultipartFile.fromFile(f.path, filename: f.name)));
+        for (final f in files) {
+          formData.files.add(MapEntry('images[]', f));
+        }
+      }
+      final res = await ApiClient.instance.dio.post('/returns', data: formData);
+      var state = (res.data is Map && res.data['exchange'] is Map) ? Map<String, dynamic>.from(res.data['exchange'] as Map) : null;
+      final rid = (res.data is Map && res.data['data'] is Map) ? (res.data['data'] as Map)['id'] : null;
+      // A bank transfer: show its details now; the server sends the exchange once it is credited.
+      if (pay == 'lypay' && state?['placed'] != true && rid != null && mounted) {
+        await showWalletTopUp(context, amount: topUp, method: 'lypay');
+        try {
+          final r2 = await ApiClient.instance.dio.post('/returns/$rid/exchange-place');
+          state = Map<String, dynamic>.from((r2.data as Map)['data'] as Map);
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _exDone = state ?? {'placed': false};
+        _exPaidBy = paidBy;
+        _exDue = due;
+        _exToWallet = _d(q['to_wallet']);
+        _step = 2;
+      });
+    } catch (e, st) {
+      Sentry.captureException(e, stackTrace: st);
+      if (!mounted) return;
+      String msg = context.isAr ? 'حدث خطأ، حاول مجدداً' : 'Error, please try again';
+      if (e is DioException && e.response?.data is Map) {
+        final m = (e.response!.data as Map)['message'];
+        if (m is String && m.isNotEmpty) msg = m;
+      }
+      setState(() => _loading = false);
+      // Her online payment is safe in her wallet whatever happened to the exchange.
+      snack(paidBy != null ? '$msg ${s.exPaidToWallet}' : msg);
+      if (e is DioException && (e.response?.data is Map) && (e.response!.data as Map)['code'] == 'exchange_pick') _fetchExQuote();
     }
   }
 
@@ -384,7 +754,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
 
           if (widget.returnDeadline != null && _step < 2) ...[
             const SizedBox(height: 8),
-            _ReturnPolicyBanner(deadline: widget.returnDeadline!),
+            _ReturnPolicyBanner(deadline: widget.returnDeadline!, exchange: _isExchange && _step == 1),
           ],
           const SizedBox(height: 16),
           Expanded(child: _buildStep()),
@@ -440,8 +810,14 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
           // The submit button is gated on the bank fields being filled, and those live in
           // controllers, so the parent has to rebuild as she types for the gate to lift.
           onBankDetailsChanged: () => setState(() {}),
-          onResolutionChanged: (r) { setState(() => _resolution = r); _fetchQuote(); },
-          onReasonChanged: (k) { setState(() => _reasonKey = k); _fetchQuote(); },
+          onResolutionChanged: (r) { setState(() => _resolution = r); _fetchQuote(); _fetchExQuote(); },
+          onReasonChanged: (k) { setState(() => _reasonKey = k); _fetchQuote(); _fetchExQuote(); },
+          isExchange:      _isExchange,
+          exchangePicks:   _isExchange ? _exchangePicks() : null,
+          exchangeSummary: _isExchange ? _exchangeSummary() : null,
+          exchangeReady:   _isExchange && _allPicked && _exQuote != null && !_exQuoting,
+          exchangeCaption: _isExchange ? _exCaption() : null,
+          exchangeButton:  _isExchange ? _exButton() : null,
           onImagesChanged: (imgs) => setState(() {
             _images.clear();
             _images.addAll(imgs);
@@ -449,6 +825,18 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
           onSubmit: _submit,
         );
       default:
+        if (_exDone != null) {
+          return _ExchangeDone(
+            state: _exDone!,
+            lines: [
+              for (final i in _selectedLines)
+                (i['variation_label']?.toString() ?? '', _picks[i['id'] as int? ?? 0]?.optionLabel ?? ''),
+            ],
+            due: _exDue,
+            toWallet: _exToWallet,
+            paidBy: _exPaidBy,
+          );
+        }
         return const _StepDone();
     }
   }
@@ -458,7 +846,9 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
 
 class _ReturnPolicyBanner extends StatelessWidget {
   final DateTime deadline;
-  const _ReturnPolicyBanner({required this.deadline});
+  /// «استبدال» ticked: the same deadline, worded for an exchange (Emad 30 Dec 2026).
+  final bool exchange;
+  const _ReturnPolicyBanner({required this.deadline, this.exchange = false});
 
   @override
   Widget build(BuildContext context) {
@@ -470,7 +860,11 @@ class _ReturnPolicyBanner extends StatelessWidget {
     final color = daysLeft <= 2 ? AppColors.danger : AppColors.primary;
     final dateStr = '${deadline.day}/${deadline.month}/${deadline.year}';
     final String label;
-    if (daysLeft <= 0) {
+    if (exchange) {
+      label = daysLeft <= 0
+          ? context.s.exPolicyLast(dateStr)
+          : context.s.exPolicyLeft(dayCountLabel(daysLeft, context.isAr), dateStr);
+    } else if (daysLeft <= 0) {
       label = context.isAr ? 'آخر يوم للإرجاع — ينتهي $dateStr' : 'Last day to return — expires $dateStr';
     } else {
       label = context.isAr
@@ -778,8 +1172,17 @@ class _StepReason extends StatelessWidget {
   final ValueChanged<String> onReasonChanged;
   final ValueChanged<List<XFile>> onImagesChanged;
   final VoidCallback onSubmit;
+  /// «استبدال» ticked: the replacement rows (under the choice), the summary (under the reasons), and the button.
+  final bool isExchange;
+  final Widget? exchangePicks;
+  final Widget? exchangeSummary;
+  final bool exchangeReady;
+  final String? exchangeCaption;
+  final String? exchangeButton;
 
   const _StepReason({
+    this.isExchange = false, this.exchangePicks, this.exchangeSummary, this.exchangeReady = false,
+    this.exchangeCaption, this.exchangeButton,
     required this.reasonKey, required this.notesCtrl, required this.images,
     required this.loading, required this.itemsValue, required this.collectionFee,
     required this.netRefund, required this.isFree, required this.isBlocked,
@@ -837,18 +1240,14 @@ class _StepReason extends StatelessWidget {
                       ),
                     ),
                 ]),
-                if (resolution == 'exchange') ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    isAr
-                        ? 'سنتواصل معك للاتفاق على البديل بعد استلام المنتج.'
-                        : 'We\'ll contact you to agree the replacement once the item is collected.',
-                    style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'],
-                      fontSize: 12, color: context.col.ink2, height: 1.4)),
+                // Was «سنتواصل معك للاتفاق على البديل…»: she now picks it here (Emad 30 Dec 2026).
+                if (exchangePicks != null) ...[
+                  const SizedBox(height: 12),
+                  exchangePicks!,
                 ],
                 const SizedBox(height: 20),
               ],
-              Text(isAr ? 'سبب الإرجاع' : 'Return Reason',
+              Text(isExchange ? context.s.exReasonTitle : (isAr ? 'سبب الإرجاع' : 'Return Reason'),
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
               // Personal item selected: the rule, then the reasons it cannot be returned for greyed out.
@@ -890,6 +1289,12 @@ class _StepReason extends StatelessWidget {
                   ),
                 );
               }),
+
+              if (exchangeSummary != null) ...[
+                const SizedBox(height: 8),
+                exchangeSummary!,
+                const SizedBox(height: 8),
+              ],
 
               // What she will get back, live, as she picks the reason (Emad, 2026-10-21).
               if (resolution == 'refund' && (quote != null || quoting)) ...[
@@ -1042,11 +1447,21 @@ class _StepReason extends StatelessWidget {
         ),
         Padding(
           padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).padding.bottom + 16),
-          child: AppButton(
-            label: isAr ? 'إرسال طلب الإرجاع' : 'Submit Return Request',
-            loading: loading,
-            onTap: (reasonKey != null && !isBlocked && !loading) ? onSubmit : null,
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (exchangeCaption != null && exchangeCaption!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(exchangeCaption!, textAlign: TextAlign.center,
+                  style: TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'], fontSize: 12.5, color: context.col.ink2)),
+              ),
+            AppButton(
+              label: isExchange ? (exchangeButton ?? context.s.exSend) : (isAr ? 'إرسال طلب الإرجاع' : 'Submit Return Request'),
+              loading: loading,
+              onTap: isExchange
+                  ? ((reasonKey != null && exchangeReady && !loading) ? onSubmit : null)
+                  : ((reasonKey != null && !isBlocked && !loading) ? onSubmit : null),
+            ),
+          ]),
         ),
       ],
     );
@@ -1206,6 +1621,245 @@ class _StepDone extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ── «اختر البديل»: the dashed row, the payment cards, the done screen ─────────
+
+class _DashedBorder extends CustomPainter {
+  final Color color;
+  _DashedBorder({required this.color});
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(Offset.zero & Size(size.width, size.height - 8), const Radius.circular(12));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    for (final m in (Path()..addRRect(rect)).computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, d + 6), paint);
+        d += 10;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color;
+}
+
+/// Checkout's payment cards for the difference: cash on delivery first (preselected), the wallet, then the online
+/// methods the server offers. An online method is paid as a wallet top-up of the difference (showWalletTopUp).
+class _ExPayCards extends ConsumerWidget {
+  final String selected;
+  final double due, walletBalance;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onTopUp;
+  const _ExPayCards({required this.selected, required this.due, required this.walletBalance, required this.onChanged, required this.onTopUp});
+
+  static String? _icon(String id) => switch (id) {
+        'cash_on_delivery' => 'assets/images/payment/cod.png',
+        'paypal' => 'assets/images/payment/paypal.png',
+        'moamlat' => 'assets/images/payment/moamlat.png',
+        'mobicash' => 'assets/images/payment/mobicash.png',
+        'tadawul' || 'tadawel' => 'assets/images/payment/tadawul.png',
+        'lypay' => 'assets/images/payment/lypay.png',
+        'sadad' => 'assets/images/payment/sadad.png',
+        'wallet' => 'assets/images/payment/wallet_pay.png',
+        _ => null,
+      };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isAr = context.isAr;
+    final col = context.col;
+    final methods = ref.watch(appConfigProvider).paymentMethods.where((m) => m.enabled && m.id != 'wallet').toList();
+    final cod = methods.where((m) => m.id == 'cash_on_delivery').firstOrNull;
+    final online = methods.where((m) => m.id != 'cash_on_delivery').toList();
+    final walletOk = walletBalance + 0.004 >= due;
+    TextStyle st(double size, FontWeight w, Color c) =>
+        TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'], fontSize: size, fontWeight: w, color: c, height: 1.35);
+
+    Widget card(String id, String title, String sub, {String? iconUrl, bool enabled = true, Widget? extra}) {
+      final on = selected == id;
+      final asset = _icon(id);
+      final fallback = asset != null ? Image.asset(asset, fit: BoxFit.contain) : Icon(Icons.credit_card_outlined, size: 18, color: col.ink3);
+      return GestureDetector(
+        onTap: enabled ? () => onChanged(id) : null,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: col.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: on ? AppColors.adaptive(context) : col.border, width: on ? 1.5 : 1),
+          ),
+          child: Row(children: [
+            Opacity(opacity: enabled ? 1 : 0.4, child: _ExRadio(selected: on)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: st(14, FontWeight.w700, enabled ? col.ink0 : col.ink3)),
+                Text(sub, style: st(11.5, FontWeight.w500, col.ink2)),
+              ]),
+            ),
+            if (extra != null) ...[const SizedBox(width: 8), extra],
+            const SizedBox(width: 8),
+            Container(
+              width: 40, height: 40, padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: col.surfaceSoft, borderRadius: BorderRadius.circular(12)),
+              child: iconUrl != null
+                  ? Image.network(iconUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback)
+                  : fallback,
+            ),
+          ]),
+        ),
+      );
+    }
+
+    String desc(dynamic m) => isAr
+        ? (m.descriptionAr.isNotEmpty ? m.descriptionAr : context.s.noFees)
+        : (m.descriptionEn.isNotEmpty ? m.descriptionEn : context.s.noFees);
+
+    return Column(children: [
+      card('cash_on_delivery', cod != null ? (isAr ? cod.labelAr : (cod.labelEn.isNotEmpty ? cod.labelEn : cod.labelAr)) : (isAr ? 'الدفع عند الاستلام' : 'Cash on delivery'),
+          cod != null ? desc(cod) : context.s.noFees, iconUrl: cod?.iconUrl),
+      card('wallet', context.s.walletTitle,
+          walletOk ? context.s.walletBalanceLabel(fmtPrice(walletBalance)) : '${context.s.walletBalanceLabel(fmtPrice(walletBalance))} · ${context.s.exWalletShort}',
+          enabled: walletOk,
+          extra: GestureDetector(
+            onTap: onTopUp,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: col.borderStrong)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.add, size: 10, color: col.ink2),
+                const SizedBox(width: 2),
+                Text(context.s.topUpShort, style: st(10, FontWeight.w700, col.ink2)),
+              ]),
+            ),
+          )),
+      for (final m in online)
+        card(m.id, isAr ? m.labelAr : (m.labelEn.isNotEmpty ? m.labelEn : m.labelAr), desc(m), iconUrl: m.iconUrl),
+    ]);
+  }
+}
+
+class _ExRadio extends StatelessWidget {
+  final bool selected;
+  const _ExRadio({required this.selected});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: selected ? null : Border.all(color: context.col.borderStrong, width: 1.5),
+          color: selected ? AppColors.adaptive(context) : Colors.transparent,
+        ),
+        child: selected
+            ? Center(child: Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: context.col.bg)))
+            : null,
+      );
+}
+
+/// Board 08, with no promise of a staff review (Emad 30 Dec 2026, rule 1): the replacement went to the seller, the
+/// driver brings it within 24 h of the seller confirming, and takes the old item first on the same visit.
+class _ExchangeDone extends StatelessWidget {
+  final Map<String, dynamic> state;
+  /// Per line: (returned option, replacement option).
+  final List<(String, String)> lines;
+  final double due, toWallet;
+  final String? paidBy;
+  const _ExchangeDone({required this.state, required this.lines, required this.due, required this.toWallet, this.paidBy});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final col = context.col;
+    final placed = state['placed'] == true;
+    final awaiting = !placed && state['pay_status'] == 'awaiting';
+    TextStyle st(double size, FontWeight w, Color c) =>
+        TextStyle(fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'], fontSize: size, fontWeight: w, color: c, height: 1.5);
+    final title = awaiting ? s.exAwaitTitle : s.exSentTitle;
+    final body = placed ? s.exSentBody : (awaiting ? s.exAwaitBody(fmtPrice(due)) : s.exFailedBody);
+    final returned = lines.map((l) => l.$1).where((x) => x.isNotEmpty).join('، ');
+    final coming = lines.map((l) => l.$2).where((x) => x.isNotEmpty).join('، ');
+    String? diff;
+    if (due > 0) {
+      final method = paidBy == null
+          ? null
+          : (context.isAr
+              ? const {'moamlat': 'بطاقة مصرفية', 'tadawel': 'تداول', 'paypal': 'PayPal', 'mobicash': 'موبي كاش', 'sadad': 'سداد'}[paidBy]
+              : const {'moamlat': 'bank card', 'tadawel': 'Tadawul', 'paypal': 'PayPal', 'mobicash': 'Mobicash', 'sadad': 'Sadad'}[paidBy]) ?? paidBy;
+      final how = paidBy != null
+          ? s.exDiffPaidBy(method!)
+          : (state['pay_method'] == 'wallet' ? s.exDiffPaidWallet : s.exDiffAtDoor);
+      diff = '${s.exDiffLine(fmtPrice(due))} · $how';
+    } else if (toWallet > 0) {
+      diff = s.exToWalletLine(fmtPrice(toWallet));
+    }
+    Widget step(int n, String t, String sub) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 24, height: 24, alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.primary.withValues(alpha: 0.12)),
+            child: Text('$n', style: st(12, FontWeight.w800, AppColors.teal700)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t, style: st(13.5, FontWeight.w700, col.ink0)),
+              if (sub.isNotEmpty) Text(sub, style: st(12, FontWeight.w500, col.ink2)),
+            ]),
+          ),
+        ]);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+      children: [
+        Center(
+          child: Container(
+            width: 90, height: 90,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primary.withValues(alpha: 0.1),
+              border: Border.all(color: AppColors.primary, width: 3)),
+            child: Icon(awaiting ? Icons.schedule_rounded : Icons.check_rounded, size: 44, color: AppColors.primary),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(title, textAlign: TextAlign.center, style: st(22, FontWeight.w800, col.ink0)),
+        const SizedBox(height: 8),
+        Text(body, textAlign: TextAlign.center, style: st(14, FontWeight.w500, col.ink2)),
+        if (placed || awaiting) ...[
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: col.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: col.border),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s.exAtDoor, style: st(14, FontWeight.w800, col.ink0)),
+              const SizedBox(height: 10),
+              step(1, s.exStep1, [s.exStep1Sub, if (returned.isNotEmpty) returned].join(' · ')),
+              const SizedBox(height: 10),
+              step(2, s.exStep2, coming),
+              if (diff != null) ...[
+                Divider(height: 22, color: col.border),
+                Text(diff, style: st(13, FontWeight.w600, col.ink1)),
+              ],
+            ]),
+          ),
+        ],
+        const SizedBox(height: 28),
+        AppButton(
+          label: context.isAr ? 'تم' : 'Done',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 }

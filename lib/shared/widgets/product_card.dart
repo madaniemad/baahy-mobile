@@ -15,7 +15,11 @@ import 'product_badges.dart';
 class ProductCard extends ConsumerWidget {
   final Product product;
   final double? width;
-  const ProductCard({required this.product, this.width, super.key});
+  /// A picker's own tap (the exchange picker, 30 Dec 2026); null = open the product page.
+  final VoidCallback? onTap;
+  /// Off in a picker, where the heart is not the point of the screen.
+  final bool showWishlist;
+  const ProductCard({required this.product, this.width, this.onTap, this.showWishlist = true, super.key});
 
   // IDs of clothing/fashion categories — use object-cover for these.
   // Women Clothing(2)+subs(3-13), Men Clothing(26)+subs(27-34),
@@ -110,7 +114,7 @@ class ProductCard extends ConsumerWidget {
     final imagePlaceholder = isDark ? context.col.surfaceSoft : context.col.cardImageBg;
 
     return GestureDetector(
-      onTap: () => safePush(context, '/product/${product.id}'),
+      onTap: onTap ?? () => safePush(context, '/product/${product.id}'),
       child: Container(
         width: width,
         clipBehavior: Clip.antiAlias,
@@ -137,7 +141,7 @@ class ProductCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Positioned(
+                if (showWishlist) Positioned(
                   // 3 = 8 - 5: the button is a 40x40 hit area around the 30pt circle.
                   top: 3,
                   right: isAr ? null : 3,

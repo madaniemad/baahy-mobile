@@ -795,9 +795,34 @@ class _TransactionsSection extends StatelessWidget {
 
 // ── Top-up sheet ──────────────────────────────────────────────────────────────
 
+/// The wallet top-up for a set amount by a set method: the exchange difference paid online («اختر البديل», 30 Dec
+/// 2026), the same gateways and Mobicash steps as «شحن المحفظة».
+/// 'paid' once the money is in, 'pending' when a payment was started but not confirmed yet (it is credited when
+/// the gateway confirms), null when she gave up before paying.
+Future<String?> showWalletTopUp(BuildContext context, {required double amount, required String method}) async {
+  String? out;
+  await showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _TopUpSheet(
+      fixedAmount: amount,
+      fixedMethod: method,
+      onSuccess: (_) => out = 'paid',
+      onPending: () => out ??= 'pending',
+    ),
+  );
+  return out;
+}
+
 class _TopUpSheet extends ConsumerStatefulWidget {
   final void Function(double amount) onSuccess;
-  const _TopUpSheet({required this.onSuccess});
+  /// Set by showWalletTopUp: the amount cannot be changed and only this method is offered.
+  final double? fixedAmount;
+  final String? fixedMethod;
+  /// A gateway payment was made but its confirmation has not arrived yet.
+  final VoidCallback? onPending;
+  const _TopUpSheet({required this.onSuccess, this.fixedAmount, this.fixedMethod, this.onPending});
 
   @override
   ConsumerState<_TopUpSheet> createState() => _TopUpSheetState();
@@ -866,6 +891,12 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
     final ms = _methodsFor(true);
     if (ms.isNotEmpty && !ms.any((m) => m.id == _paymentId)) {
       _paymentId = ms.first.id;
+    }
+    if (widget.fixedMethod != null) _paymentId = widget.fixedMethod!;
+    final fixed = widget.fixedAmount;
+    if (fixed != null) {
+      _selected = null;
+      _customCtrl.text = fixed == fixed.roundToDouble() ? fixed.toStringAsFixed(0) : fixed.toStringAsFixed(2);
     }
   }
 
@@ -962,6 +993,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
       if (approved) {
         _finishSuccess();
       } else {
+        widget.onPending?.call();
         setState(() {
           _loading = false;
           _error = tr(
@@ -1065,7 +1097,8 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
   Widget build(BuildContext context) {
     final config = ref.watch(appConfigProvider);
     final minTopup = config.minWalletTopup;
-    final methods = _methodsFor(context.isAr);
+    final methods = _methodsFor(context.isAr).where((m) => widget.fixedMethod == null || m.id == widget.fixedMethod).toList();
+    final fixedAmount = widget.fixedAmount != null;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
 
     return GestureDetector(
@@ -1094,7 +1127,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
               ),
             Expanded(
               child: Text(
-                _step == 0 ? context.tr('شحن المحفظة', 'Top Up Wallet')
+                _step == 0 ? (fixedAmount ? context.tr('دفع فرق الاستبدال', 'Pay the exchange difference') : context.tr('شحن المحفظة', 'Top Up Wallet'))
                     : _step == 1 ? context.tr('رقم بطاقة موبيكاش', 'Mobicash card number')
                     : context.tr('رمز التحقق OTP', 'OTP verification code'),
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
@@ -1102,7 +1135,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
           ]),
           const SizedBox(height: 4),
           Text(
-            _step == 0 ? context.tr('ادفع مرة، استخدمه عبر الطلبات.', 'Pay once, use it across orders.')
+            _step == 0 ? (fixedAmount ? context.tr('يصل المبلغ إلى محفظتك، ثم يُدفع منه الفرق ويُرسَل طلب الاستبدال.', 'The amount reaches your wallet, then pays the difference and the exchange is sent.') : context.tr('ادفع مرة، استخدمه عبر الطلبات.', 'Pay once, use it across orders.'))
                 : _step == 1 ? context.tr('أدخل رقم البطاقة لإرسال رمز OTP', 'Enter your card number to receive an OTP code')
                 : context.tr('تم إرسال رمز OTP إلى بطاقتك', 'An OTP code was sent to your card'),
             style: TextStyle(fontSize: 13, color: context.col.ink2)),
@@ -1130,6 +1163,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
             ),
             const SizedBox(height: 12),
 
+            if (!fixedAmount) ...[
             Row(children: _quickAmounts.asMap().entries.map((e) {
               final i = e.key; final amt = e.value;
               final isSelected = _customCtrl.text.trim().isEmpty && _selected == amt;
@@ -1165,6 +1199,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
                   width: _customCtrl.text.trim().isNotEmpty ? 1.5 : 1)),
               child: TextField(
                 controller: _customCtrl,
+                readOnly: widget.fixedAmount != null,
                 keyboardType: const TextInputType.numberWithOptions(decimal: false),
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 textAlign: TextAlign.center,
@@ -1179,6 +1214,7 @@ class _TopUpSheetState extends ConsumerState<_TopUpSheet> {
                 ),
               ),
             ),
+            ],
             const SizedBox(height: 20),
 
             ...methods.map((m) {

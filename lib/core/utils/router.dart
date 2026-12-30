@@ -35,6 +35,7 @@ import '../../features/address/screens/edit_address_screen.dart';
 import '../../features/wallet/screens/wallet_screen.dart';
 import '../../features/product/screens/reviews_screen.dart';
 import '../../features/orders/screens/return_screen.dart';
+import '../../features/orders/screens/exchange_pick_screen.dart';
 import '../../features/referral/screens/referral_screen.dart';
 import '../../features/account/screens/settings_screen.dart';
 import '../../features/account/screens/policy_screen.dart';
@@ -179,6 +180,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 orderId: id,
                 returnDeadline: state.extra is DateTime ? state.extra as DateTime : null,
               );
+      }),
+      // «اختر البديل»: the exchange replacement picker, opened from the return screen; pops an ExchangePickResult.
+      GoRoute(parentNavigatorKey: _rootNavKey, path: '/returns/exchange-pick', builder: (ctx, state) {
+        final args = state.extra;
+        return args is ExchangePickArgs ? ExchangePickScreen(args: args) : _badLink(ctx);
       }),
       // Prepaid cards «الكروت» (boards approved 17 Dec 2026).
       GoRoute(parentNavigatorKey: _rootNavKey, path: '/cards', builder: (_, __) => const CardsDepartmentScreen()),

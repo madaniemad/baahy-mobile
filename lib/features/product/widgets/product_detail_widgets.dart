@@ -545,11 +545,11 @@ class _ProductAttributesDisplay extends StatelessWidget {
 
 // ── Variation picker ──────────────────────────────────────────────────────────
 
-class _VariationPicker extends StatelessWidget {
+class VariationPicker extends StatelessWidget {
   final Product product;
   final Map<String, String> selections;
   final void Function(String type, String value) onChanged;
-  const _VariationPicker(
+  const VariationPicker(
       {required this.product,
       required this.selections,
       required this.onChanged});
