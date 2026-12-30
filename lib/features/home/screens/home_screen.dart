@@ -160,7 +160,7 @@ class HomeScreen extends ConsumerWidget {
                   isDark ? context.col.surface : const Color(0xFF1FD7E2),
               surfaceTintColor: Colors.transparent,
               elevation: 0,
-              toolbarHeight: 28,
+              toolbarHeight: 48, // two-line address row, option B (Emad 31 Dec 2026); was 28
               titleSpacing: 0,
               flexibleSpace: FlexibleSpaceBar(
                 collapseMode: CollapseMode.none,

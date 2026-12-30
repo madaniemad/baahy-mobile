@@ -116,7 +116,7 @@ Admin controls sections at `/admin/home-section-resources`. Sections API: `GET /
 
 ## Home Screen Header
 - `SliverAppBar` (pinned) with tiffany (`#32DDE5`) background + `onb-pattern.png` at 0.28 opacity
-- `toolbarHeight: 28` + `bottom: PreferredSize(height: 50)` — location row in title, outlined white search bar in bottom
+- `toolbarHeight: 48` + `bottom: PreferredSize(height: 50)` — two-line location row in title (small «التوصيل إلى» 12pt over the address 17pt, pin 22pt; option B of the studio board, Emad 31 Dec 2026; the whole strip to the bell is the tap target), outlined white search bar in bottom
 - Location tap → `/city`; notification icon top-right with red dot badge
 
 ## Banner Slots (BannersData model)

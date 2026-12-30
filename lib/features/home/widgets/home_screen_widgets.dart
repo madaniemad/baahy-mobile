@@ -33,8 +33,11 @@ class _CityLabel extends ConsumerWidget {
           : (cities.firstWhere((c) => c.ar == cityAr, orElse: () => CityEntry(ar: cityAr, en: cityAr)).en);
     }
 
-    // The whole strip up to the bell, at the full header height, takes the tap: it used to react only on the
-    // letters and icons, too small to hit on a phone (Emad, 31 Dec 2026).
+    // Option B of the address-row board (Emad 31 Dec 2026): a small «التوصيل إلى» line over the address, the biggest
+    // text in the header, pin centred on both lines. The whole strip up to the bell, at the full 48 pt header height,
+    // takes the tap (it used to react only on the letters).
+    TextStyle st(double size, FontWeight w, Color c) =>
+        TextStyle(fontSize: size, fontWeight: w, fontFamily: 'Manrope', fontFamilyFallback: const ['Tajawal'], color: c, height: 1.2);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => pin != null
@@ -42,24 +45,29 @@ class _CityLabel extends ConsumerWidget {
           : fromAddress
               ? safePush(context, '/addresses')
               : safePush(context, '/city'),
-      child: SizedBox(height: 28, child: Align(alignment: AlignmentDirectional.centerStart, // 28 = the toolbar height
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
+      child: SizedBox(height: 48, child: Row(children: [
         Icon(
           pin == null && fromAddress ? Icons.home_outlined : Icons.location_on_outlined,
-          size: 15,
+          size: 22,
           color: isDark ? AppColors.adaptive(context) : Colors.white,
         ),
-        const SizedBox(width: 3),
-        // A long place name is cut with «…» (board 3A).
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.62),
-          child: Text(displayLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(
-            fontSize: 13, fontWeight: FontWeight.w700,
-            fontFamily: 'Manrope', fontFamilyFallback: ['Tajawal'], color: labelColor)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.s.homeDeliverTo, maxLines: 1, style: st(12, FontWeight.w500, labelColor.withValues(alpha: 0.82))),
+            Row(children: [
+              // A long place name is cut with «…» at 75% of the width, or sooner if the bell side needs the room.
+              Flexible(child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+                child: Text(displayLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: st(17, FontWeight.w600, labelColor)),
+              )),
+              const SizedBox(width: 2),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: labelColor.withValues(alpha: 0.8)),
+            ]),
+          ]),
         ),
-        const SizedBox(width: 2),
-        Icon(Icons.keyboard_arrow_down_rounded, size: 15, color: labelColor.withValues(alpha: 0.7)),
-      ]))),
+      ])),
     );
   }
 }

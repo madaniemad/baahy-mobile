@@ -962,5 +962,6 @@ Account Termination: We reserve the right to suspend any account that violates t
   String exToWalletLine(String n)   => isAr ? 'يُضاف $n د.ل إلى محفظتك بعد استلام المنتج المُعاد' : '$n LYD goes to your wallet after the returned item is collected';
   String get exPaidToWallet         => isAr ? 'تمت إضافة المبلغ إلى محفظتك.' : 'The amount was added to your wallet.';
   String exPolicyLeft(String d, String date) => isAr ? 'متبقٍ $d للاستبدال — ينتهي $date' : '$d left to exchange — deadline $date';
+  String get homeDeliverTo            => isAr ? 'التوصيل إلى'                 : 'Deliver to';
   String exPolicyLast(String date)  => isAr ? 'آخر يوم للاستبدال — ينتهي $date' : 'Last day to exchange — expires $date';
 }
