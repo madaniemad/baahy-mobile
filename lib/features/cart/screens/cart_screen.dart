@@ -1119,6 +1119,12 @@ class _CartItemCard extends ConsumerWidget {
                     alignment: AlignmentDirectional.centerEnd,
                     child: GestureDetector(
                     onTap: () {
+                      // A guest has no wishlist: the item used to leave the cart with «saved» shown and was lost
+                      // (31 Dec 2026). Sign in first, keep it in the cart — as the product card's heart does.
+                      if (!ref.read(authProvider).isLoggedIn) {
+                        safePush(context, '/signin');
+                        return;
+                      }
                       // Only add if not already wishlisted — toggle() would remove it
                       if (!ref.read(wishlistProvider).contains(item.productId)) {
                         ref.read(wishlistProvider.notifier).toggle(item.productId);
